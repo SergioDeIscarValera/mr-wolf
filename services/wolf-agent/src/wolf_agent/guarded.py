@@ -60,7 +60,7 @@ class GuardedEngine(Engine):
         return await self._inner.usage()
 
     async def refusal(self) -> str | None:
-        await self._measure()
+        await self.measure()
         return self.guard.refusal()
 
     async def watch(self, every: float) -> None:
@@ -68,13 +68,13 @@ class GuardedEngine(Engine):
         while True:
             await asyncio.sleep(every)
             if any(session.busy for session in self.sessions):
-                await self._measure()
+                await self.measure()
 
     async def record(self, usage: wire.UsageReported) -> None:
         self.guard.record(usage)
         await self._enforce()
 
-    async def _measure(self) -> None:
+    async def measure(self) -> None:
         async with self._measuring:
             try:
                 usage = await self._inner.usage()
