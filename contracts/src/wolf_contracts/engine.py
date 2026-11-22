@@ -53,7 +53,7 @@ class TurnFinished(Message):
 
 class Window(Message):
     used: float = Field(ge=0)
-    resets_at: int
+    resets_at: int | None = None
 
 
 class UsageReported(Message):

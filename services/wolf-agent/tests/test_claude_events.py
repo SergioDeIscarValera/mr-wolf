@@ -1,6 +1,6 @@
 import claude_agent_sdk as sdk
 
-from wolf_agent.claude_events import translate
+from wolf_agent.claude_events import translate, usage
 from wolf_contracts import engine as wire
 
 
@@ -52,3 +52,19 @@ def test_a_rate_limit_becomes_the_usage_of_each_window() -> None:
     assert list(translate(event)) == [
         wire.UsageReported(windows={"five_hour": wire.Window(used=0.3, resets_at=1795365000)})
     ]
+
+
+def test_the_usage_answer_becomes_fractions_and_timestamps() -> None:
+    limits = {
+        "five_hour": {"utilization": 4, "resets_at": "2026-11-22T21:30:00+00:00"},
+        "seven_day": {"utilization": 0, "resets_at": None},
+        "seven_day_opus": None,
+        "extra_usage": {"is_enabled": True, "utilization": None},
+    }
+    assert usage({"rate_limits_available": True, "rate_limits": limits}) == wire.UsageReported(
+        windows={
+            "five_hour": wire.Window(used=0.04, resets_at=1795383000),
+            "seven_day": wire.Window(used=0),
+        }
+    )
+    assert usage({"rate_limits_available": False}) is None

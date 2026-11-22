@@ -115,3 +115,14 @@ async def test_a_reading_that_fails_does_not_end_the_watch() -> None:
     seen = [event async for event in until_finished(session)]
     watch.cancel()
     assert seen == [wire.TurnFinished(outcome="cancelled", detail=OVER)]
+
+
+async def test_every_prompt_is_checked_against_a_new_reading() -> None:
+    session, inner = await opened(usage(0.5), usage(0.9))
+    await session.send(PROMPT)
+    inner.session.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+    events = session.events()
+    assert await anext(events) == wire.TurnFinished(outcome="completed")
+    await session.send(PROMPT)
+    assert await anext(events) == wire.TurnFinished(outcome="refused", detail=OVER)
+    assert inner.session.received == [PROMPT]

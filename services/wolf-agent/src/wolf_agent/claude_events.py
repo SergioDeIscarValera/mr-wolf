@@ -2,6 +2,8 @@
 
 import json
 from collections.abc import Iterator
+from datetime import datetime
+from typing import Any
 
 import claude_agent_sdk as sdk
 
@@ -43,3 +45,18 @@ def translate(message: object) -> Iterator[wire.Event]:
                 outcome="failed" if is_error else "completed",
                 detail=result if is_error else None,
             )
+
+
+def usage(reply: dict[str, Any]) -> wire.UsageReported | None:
+    """The answer of the CLI to `get_usage`, which gives percentages and dates."""
+    if not reply.get("rate_limits_available"):
+        return None
+    windows = {}
+    for name, window in reply["rate_limits"].items():
+        if isinstance(window, dict) and window.get("utilization") is not None:
+            resets_at = window.get("resets_at")
+            windows[name] = wire.Window(
+                used=window["utilization"] / 100,
+                resets_at=resets_at and int(datetime.fromisoformat(resets_at).timestamp()),
+            )
+    return wire.UsageReported(windows=windows)

@@ -36,19 +36,17 @@ watch = asyncio.create_task(engine.watch(every=300))
   turn ends `refused`, with the window and its figures as `detail`.
 - Running turns are stopped the moment a reading goes over: each ends
   `cancelled` with the same `detail`.
-- Readings come from three places: the `usage` events of the sessions
-  themselves, a measurement before a prompt when the last reading is older than
-  `max_age` (15 minutes), and `watch`, which measures on a timer while any turn
-  runs.
+- Readings come from three places: a measurement before every prompt, the
+  `usage` events of the sessions themselves, and `watch`, which measures on a
+  timer while any turn runs.
 - Unknown counts as spent. With no reading newer than `max_age`, or a limited
   window missing from the reading, prompts are refused and running turns stop.
 
 The limits apply to the whole account, whoever spent it: other sessions on the
 same login count.
 
-`ClaudeEngine.usage()` measures by asking the smallest model for a one-word
-reply, about 600 tokens, because the allowance only arrives with a reply. It
-takes up to half a minute.
+`ClaudeEngine.usage()` asks the CLI for the figures of the account. It spends
+nothing and takes about a second.
 
 ## Persona
 
@@ -70,10 +68,10 @@ no reply under 3. Scores move by a point between runs.
 - A second `prompt` before `turn.finished` is not queued: do not send one.
 - If the SDK process dies mid-turn, the turn ends `failed` with the error as
   `detail`; the session is not restarted.
-- The usage by window comes from a field the SDK passes through without
-  documenting it. If it goes, readings come back empty, every prompt is refused
-  as unknown, and `test_live_usage_names_the_windows_the_limits_are_set_on`
-  fails.
+- The SDK has no public call for the usage: `ClaudeEngine.usage()` sends the
+  `get_usage` request of the CLI through a private method. If an update removes
+  either, every prompt is refused as unknown and
+  `test_live_usage_names_the_windows_the_limits_are_set_on` fails.
 - Between two readings a turn can overshoot: `watch(every=...)` bounds for how
   long.
 - Nothing answers a `permission.request` on its own: an unanswered one holds
