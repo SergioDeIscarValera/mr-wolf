@@ -55,7 +55,9 @@ fix(web): keep the scroll position when a message arrives
   in history.
 - Pull requests that build on each other form a stack: each one targets the
   branch of the one below it, says so, and merges after it. One stack, one
-  feature or issue: unrelated work never shares a stack.
+  feature or issue: unrelated work never shares a stack. Link it on GitHub
+  with [gh stack](https://github.com/github/gh-stack):
+  `gh stack link --base develop <pr> <pr> ...`, bottom first.
 
 ## Code
 
