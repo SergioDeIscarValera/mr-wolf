@@ -1,0 +1,44 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node, pnpm, Vite
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+.vite/
+.eslintcache
+playwright-report/
+test-results/
+
+# Agent workspaces and runtime state
+data/
+infra/**/volumes/
+compose.override.yaml
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*~
+
+# Worktrees Claude Code makes for its subagents
+.claude/worktrees/
