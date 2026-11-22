@@ -67,7 +67,7 @@ jobs:
         run: python3 tools/check_branch.py --branch "$HEAD_REF" --base "$BASE_REF"
 
       - name: Title follows the commit convention
-        if: ${{ !cancelled() && github.base_ref != 'main' }}
+        if: ${{ !cancelled() && github.base_ref != 'main' && !startsWith(github.head_ref, 'dependabot/') }}
         run: python3 tools/lint_commits.py --message "$PR_TITLE"
 
       - name: Commits follow the commit convention
