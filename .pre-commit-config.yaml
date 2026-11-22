@@ -45,6 +45,27 @@ repos:
         pass_filenames: false
         always_run: true
 
+      - id: python-lint
+        name: python lint and format
+        entry: bash -c 'uv run --frozen ruff check && uv run --frozen ruff format --check'
+        language: system
+        pass_filenames: false
+        files: (\.py|^pyproject\.toml)$
+
+      - id: contracts-gate
+        name: contracts gate
+        entry: bash -c 'uv run --frozen mypy contracts && uv run --frozen pytest contracts/tests'
+        language: system
+        pass_filenames: false
+        files: ^(contracts/|pyproject\.toml$|uv\.lock$)
+
+      - id: agent-gate
+        name: agent gate
+        entry: bash -c 'uv run --frozen mypy services/wolf-agent && uv run --frozen pytest services/wolf-agent/tests'
+        language: system
+        pass_filenames: false
+        files: ^(services/wolf-agent/|contracts/|pyproject\.toml$|uv\.lock$)
+
       - id: tools-tests
         name: tooling tests
         entry: env PYTHONPATH=tools python3 -m unittest discover -s tools/tests

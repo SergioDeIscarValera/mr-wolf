@@ -83,6 +83,7 @@ git clone https://github.com/SergioDeIscarValera/mr-wolf.git
 cd mr-wolf && git switch develop
 pip install pre-commit && pre-commit install
 PYTHONPATH=tools python3 -m unittest discover -s tools/tests
+uv sync --frozen --all-packages
 ```
 
 The hooks refuse commits on `main` and `develop`, and messages or branch names
