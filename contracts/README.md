@@ -41,4 +41,5 @@ sides in the same pull request. The JSON Schema for other languages:
 
 ```bash
 uv run python -m wolf_contracts.engine
+uv run python -m wolf_contracts.api      # the API models with the engine messages
 ```

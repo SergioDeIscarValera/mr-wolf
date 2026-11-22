@@ -1,8 +1,12 @@
 """What the API serves over HTTP, and the frames of a session stream."""
 
-from typing import Literal
+import json
+from typing import Any, Literal
 
-from wolf_contracts.engine import Event, Message, UsageReported
+from pydantic.json_schema import GenerateJsonSchema, models_json_schema
+from pydantic_core import CoreSchema
+
+from wolf_contracts.engine import COMMAND, EVENT, Event, Message, UsageReported
 
 VERSION = 1
 
@@ -35,3 +39,29 @@ class UsageStatus(Message):
 class Problem(Message):
     code: str
     message: str
+
+
+class _FieldsUntitled(GenerateJsonSchema):
+    """A title on every field becomes a type of its own in generated code."""
+
+    def field_title_should_be_set(self, schema: CoreSchema) -> bool:
+        return False
+
+
+def schema() -> dict[str, Any]:
+    """Every model a client needs, as the definitions of one JSON Schema."""
+    models = (Project, SessionRequest, SessionInfo, Frame, UsageStatus, Problem)
+    _, served = models_json_schema(
+        [(model, "serialization") for model in models], schema_generator=_FieldsUntitled
+    )
+    event = EVENT.json_schema(schema_generator=_FieldsUntitled)
+    command = COMMAND.json_schema(schema_generator=_FieldsUntitled)
+    definitions = served["$defs"] | event.pop("$defs") | command.pop("$defs")
+    return {
+        "$id": f"mr-wolf/api/v{VERSION}",
+        "$defs": definitions | {"Event": event, "Command": command},
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(schema(), indent=2))
