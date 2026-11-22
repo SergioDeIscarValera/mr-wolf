@@ -1,5 +1,37 @@
 from fastapi.testclient import TestClient
 
+from wolf_agent.fake import FakeEngine
+from wolf_agent.persona import WOLFE
+
 
 def test_projects_are_the_visible_directories_under_the_root(client: TestClient) -> None:
     assert client.get("/projects").json() == [{"name": "car"}, {"name": "house"}]
+
+
+def test_a_session_opens_in_its_project_as_wolfe_and_closes(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    opened = client.post("/sessions", json={"project": "car", "resume": "s1"})
+    info = opened.json()
+    assert (opened.status_code, info) == (
+        201,
+        {"id": info["id"], "project": "car", "state": "idle"},
+    )
+    spec = engine.opened[0][0]
+    assert (spec.cwd.name, spec.resume, spec.instructions) == ("car", "s1", WOLFE)
+    assert client.get("/sessions").json() == [info]
+    assert client.get(f"/sessions/{info['id']}").json() == info
+
+    assert client.delete(f"/sessions/{info['id']}").status_code == 204
+    assert client.get("/sessions").json() == []
+    assert client.get(f"/sessions/{info['id']}").json()["code"] == "session_not_found"
+
+
+def test_a_session_only_opens_in_a_listed_project(client: TestClient) -> None:
+    for project in ("garage", ".hidden", "../car", ""):
+        refused = client.post("/sessions", json={"project": project})
+        assert (refused.status_code, refused.json()["code"]) == (404, "project_not_found")
+    assert client.post("/sessions", json={}).json() == {
+        "code": "invalid_request",
+        "message": "body.project: Field required",
+    }

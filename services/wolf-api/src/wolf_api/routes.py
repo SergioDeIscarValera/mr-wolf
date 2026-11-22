@@ -4,9 +4,13 @@ from pathlib import Path
 
 from fastapi import APIRouter
 
+from wolf_agent.engine import SessionSpec
+from wolf_agent.persona import WOLFE
 from wolf_api.context import Wolf
+from wolf_api.errors import ApiError
+from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
-from wolf_contracts.api import Project
+from wolf_contracts.api import Project, SessionInfo, SessionRequest
 
 router = APIRouter()
 
@@ -25,3 +29,29 @@ def _projects(settings: Settings) -> dict[str, Path]:
 @router.get("/projects")
 async def projects(wolf: Wolf) -> list[Project]:
     return [Project(name=name) for name in _projects(wolf.settings)]
+
+
+@router.post("/sessions", status_code=201)
+async def open_session(request: SessionRequest, wolf: Wolf) -> SessionInfo:
+    directory = _projects(wolf.settings).get(request.project)
+    if directory is None:
+        raise ApiError(404, "project_not_found", f"No project {request.project}.")
+    spec = SessionSpec(cwd=directory, resume=request.resume, instructions=WOLFE)
+    session = LiveSession(request.project, await wolf.engine.open(spec))
+    wolf.registry.add(session)
+    return session.info
+
+
+@router.get("/sessions")
+async def sessions(wolf: Wolf) -> list[SessionInfo]:
+    return [session.info for session in wolf.registry.all()]
+
+
+@router.get("/sessions/{session_id}")
+async def session(session_id: str, wolf: Wolf) -> SessionInfo:
+    return wolf.registry.get(session_id).info
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def close_session(session_id: str, wolf: Wolf) -> None:
+    await wolf.registry.remove(session_id).close()
