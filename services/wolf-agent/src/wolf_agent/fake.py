@@ -32,9 +32,14 @@ class FakeSession(Session):
 class FakeEngine(Engine):
     def __init__(self, *readings: Reading) -> None:
         self.readings = list(readings)
-        self.session = FakeSession()
+        self.opened: list[tuple[SessionSpec, FakeSession]] = []
+
+    @property
+    def session(self) -> FakeSession:
+        return self.opened[-1][1]
 
     async def open(self, spec: SessionSpec) -> FakeSession:
+        self.opened.append((spec, FakeSession()))
         return self.session
 
     async def usage(self) -> wire.UsageReported | None:
