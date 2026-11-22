@@ -2,7 +2,8 @@ import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from wolf_agent.engine import Engine, Session, SessionSpec
+from wolf_agent.engine import Session, SessionSpec
+from wolf_agent.fake import FakeEngine, Reading
 from wolf_agent.guarded import GuardedEngine, GuardedSession
 from wolf_agent.usage import UsageGuard
 from wolf_contracts import engine as wire
@@ -10,46 +11,10 @@ from wolf_contracts import engine as wire
 SPEC = SessionSpec(cwd=Path("/srv/project"))
 PROMPT = wire.Prompt(text="Clean the car.")
 OVER = "The five_hour window is at 90% and its limit is 80%."
-type Reading = wire.UsageReported | Exception | None
 
 
 def usage(five_hour: float) -> wire.UsageReported:
     return wire.UsageReported(windows={"five_hour": wire.Window(used=five_hour, resets_at=0)})
-
-
-class FakeSession(Session):
-    """A turn stays open until the test emits its end or it is cancelled."""
-
-    def __init__(self) -> None:
-        self.queue: asyncio.Queue[wire.Event | None] = asyncio.Queue()
-        self.received: list[wire.Command] = []
-
-    async def events(self) -> AsyncIterator[wire.Event]:
-        while (event := await self.queue.get()) is not None:
-            yield event
-
-    async def send(self, command: wire.Command) -> None:
-        self.received.append(command)
-        if isinstance(command, wire.Cancel):
-            self.queue.put_nowait(wire.TurnFinished(outcome="cancelled", detail=command.reason))
-
-    async def close(self) -> None:
-        self.queue.put_nowait(None)
-
-
-class FakeEngine(Engine):
-    def __init__(self, *readings: Reading) -> None:
-        self.readings = list(readings)
-        self.session = FakeSession()
-
-    async def open(self, spec: SessionSpec) -> FakeSession:
-        return self.session
-
-    async def usage(self) -> wire.UsageReported | None:
-        reading = self.readings.pop(0)
-        if isinstance(reading, Exception):
-            raise reading
-        return reading
 
 
 async def opened(*readings: Reading) -> tuple[GuardedSession, FakeEngine]:
