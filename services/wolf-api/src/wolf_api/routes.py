@@ -1,8 +1,9 @@
 """The HTTP routes. Each one answers in the models of `wolf_contracts.api`."""
 
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Body
 
 from wolf_agent.engine import SessionSpec
 from wolf_agent.persona import WOLFE
@@ -11,6 +12,7 @@ from wolf_api.errors import ApiError
 from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
 from wolf_contracts.api import Project, SessionInfo, SessionRequest
+from wolf_contracts.engine import Command
 
 router = APIRouter()
 
@@ -55,3 +57,8 @@ async def session(session_id: str, wolf: Wolf) -> SessionInfo:
 @router.delete("/sessions/{session_id}", status_code=204)
 async def close_session(session_id: str, wolf: Wolf) -> None:
     await wolf.registry.remove(session_id).close()
+
+
+@router.post("/sessions/{session_id}/commands", status_code=202)
+async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wolf) -> None:
+    await wolf.registry.get(session_id).send(command)
