@@ -26,7 +26,8 @@ jobs:
       # Whoever opens the pull request chooses these: they reach the scripts
       # through the environment, never inlined into the shell.
       HEAD_REF: ${{ github.head_ref }}
-      BASE_REF: ${{ github.base_ref }}
+      # In a stack github.base_ref is the stack's trunk; this is the branch below.
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       PR_TITLE: ${{ github.event.pull_request.title }}
       PR_BODY: ${{ github.event.pull_request.body }}
