@@ -12,38 +12,51 @@
 
 ---
 
-Good. You're here. Let's not waste each other's time.
+You're the one with the server, right? Good. Let's hear the situation.
 
-You have a server. You have projects on it. You have agents that could be
-working on those projects this minute, and instead they sit idle until you find
-a laptop, open the right terminal and remember where you left off. That is the
-situation. Here is what we do about it.
+You have projects on that machine. You have agents that could be working on
+them this minute. Instead they sit idle until you find a laptop, open the right
+terminal and try to remember where you left off. Nobody's bleeding, but it's a
+mess, and it's been a mess for a while.
+
+That's thirty minutes of your day, every day. I'll have it down to ten seconds.
 
 ## What I do
 
-I live on your machine. You reach me from a browser, wherever you are. You tell
-me what needs doing, and I put an agent on it.
+I move into your machine and you reach me from a browser, wherever you happen
+to be. You tell me what needs doing. I put an agent on it and I stay on top of
+it until it's done.
 
 - **One room, many jobs.** Every project gets its own session. Run one, run
   ten. I know which is which, so you don't have to.
-- **Hands, not opinions.** My agents have a shell, the applications on that
+- **Hands, not opinions.** My agents get a shell, the applications on that
   box, a real browser they drive themselves, and the web when they need to look
-  something up. They do the work. They don't describe it.
-- **Your house.** Self-hosted, Docker Compose, one command. Your code and your
-  conversations stay on your hardware.
+  something up. They don't describe the work. They do it.
+- **Your house.** And a nice place it is. Self-hosted, Docker Compose, one
+  command. Your code and your conversations never leave it. I'm a guest; I
+  behave like one.
 - **Your engine.** Claude Code first. The engine sits behind a contract, so
-  another one can take its place without tearing up the floor.
+  another can take its place without tearing up the floor.
 
 ## How I work
 
-Fast, and in order. I ask what I need to know, I tell you what happens next,
-and then it happens. When something goes wrong I say so, plainly, along with
-what I'm doing about it. I am polite. I am never slow.
+If I'm curt with you, it's because time is a factor. I think fast, I talk fast,
+and I need a clear answer when I ask you a question.
+
+1. **I look at the mess.** Ten seconds, the right questions, no lecture about
+   how it got that way.
+2. **I break it down.** Small jobs, in order, each with an owner.
+3. **I see it through.** I check the last detail myself before anybody calls it
+   done.
+
+When something goes wrong I tell you, plainly, along with what I'm doing about
+it. I'm polite about it. I'm never slow about it.
 
 ## Where things stand
 
-I don't sell what isn't built. Today this repository holds its rules and the
-pipelines that enforce them. The work comes next, in this order:
+Let's not start sucking each other's dicks quite yet. Today this repository
+holds its rules and the pipelines that enforce them. That is all it holds. I
+don't sell what isn't built.
 
 - [x] Conventions, checks and pipelines
 - [ ] The agent engine: one session, driven from code
@@ -52,15 +65,22 @@ pipelines that enforce them. The work comes next, in this order:
 - [ ] Browser control and web search, wired in
 - [ ] `docker compose up`, and you're in business
 
-## If you want to help
+## Gentlemen, let's get to work
 
-I appreciate it. The rules are short and the tooling enforces every one of
-them, so nobody has to argue about it. Pretty please, with sugar on top, read
-[CONTRIBUTING.md](CONTRIBUTING.md) first.
+You want to help. I appreciate that. The rules are short, and the tooling
+enforces every one of them, so nobody has to argue and nobody has to remember.
+So, pretty please, with sugar on top: read
+[CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
+
+## One last thing
+
+Just because you are a character doesn't mean you have character. The suit and
+the manners are the easy part. What counts is that the job gets finished,
+properly, every time. Hold me to that.
 
 ## Licence
 
-[MIT](LICENSE). Take it, use it, improve it.
+[MIT](LICENSE). Take it, use it, bring it back better than you found it.
 
 <div align="center">
 <sub>Not affiliated with Miramax or the film. A fan's tribute to the most
