@@ -1,4 +1,5 @@
 import { Icon } from '@/components/Icon'
+import { Markdown } from '@/components/Markdown'
 import { Button } from '@/components/ui/button'
 import type { Item } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
@@ -33,7 +34,7 @@ export function TranscriptItem({ item, answered, onAnswer }: Props) {
         </p>
       )
     case 'text':
-      return <p className="leading-relaxed whitespace-pre-wrap">{item.text}</p>
+      return <Markdown>{item.text}</Markdown>
     case 'tool':
       return (
         <details className="rounded-lg border bg-card text-card-foreground">
