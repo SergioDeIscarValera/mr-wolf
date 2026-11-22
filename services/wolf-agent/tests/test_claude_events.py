@@ -1,0 +1,45 @@
+import claude_agent_sdk as sdk
+
+from wolf_agent.claude_events import translate
+from wolf_contracts import engine as wire
+
+
+def result(is_error: bool, text: str | None = None) -> sdk.ResultMessage:
+    return sdk.ResultMessage(
+        subtype="result",
+        duration_ms=1,
+        duration_api_ms=1,
+        is_error=is_error,
+        num_turns=1,
+        session_id="s1",
+        result=text,
+    )
+
+
+def test_a_turn_becomes_contract_events() -> None:
+    turn = [
+        sdk.SystemMessage(subtype="init", data={"session_id": "s1", "model": "opus"}),
+        sdk.AssistantMessage(
+            content=[
+                sdk.TextBlock(text="On it."),
+                sdk.ToolUseBlock(id="c1", name="Bash", input={"command": "ls"}),
+            ],
+            model="opus",
+        ),
+        sdk.UserMessage(content=[sdk.ToolResultBlock(tool_use_id="c1", content=[{"a": 1}])]),
+        result(is_error=False, text="On it."),
+    ]
+    assert [event for message in turn for event in translate(message)] == [
+        wire.SessionStarted(session_id="s1", engine="claude", model="opus"),
+        wire.Text(text="On it."),
+        wire.ToolCall(call_id="c1", tool="Bash", input={"command": "ls"}),
+        wire.ToolResult(call_id="c1", output='[{"a": 1}]'),
+        wire.TurnFinished(outcome="completed"),
+    ]
+
+
+def test_a_failed_turn_carries_its_error_and_noise_is_dropped() -> None:
+    assert list(translate(result(is_error=True, text="Out of credit."))) == [
+        wire.TurnFinished(outcome="failed", detail="Out of credit.")
+    ]
+    assert list(translate(sdk.UserMessage(content="Clean the car."))) == []
