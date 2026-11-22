@@ -1,6 +1,13 @@
 import unittest
 
-from check_pr import MAX_LINES, OVERSIZE_LABEL, changed_lines, check_description, check_size
+from check_pr import (
+    MAX_LINES,
+    OVERSIZE_LABEL,
+    changed_lines,
+    check_description,
+    check_sections,
+    check_size,
+)
 
 BODY = "## What\n\nThe chat streams the session's tool calls as they happen."
 
@@ -14,6 +21,16 @@ class CheckPrTest(unittest.TestCase):
         self.assertEqual(check_size(MAX_LINES, []), [])
         self.assertEqual(len(check_size(MAX_LINES + 1, [])), 1)
         self.assertEqual(check_size(MAX_LINES + 1, [OVERSIZE_LABEL]), [])
+
+    def test_description_keeps_the_sections_of_the_template(self) -> None:
+        self.assertEqual(check_sections(f"{BODY}\n\n## Why\n\nSo.\n\n## Evidence\n\nRan."), [])
+        self.assertEqual(
+            check_sections(f"{BODY}\n\nWhy: so."),
+            [
+                "the description lacks the template section: ## Why",
+                "the description lacks the template section: ## Evidence",
+            ],
+        )
 
     def test_description_is_present_short_and_unattributed(self) -> None:
         self.assertEqual(check_description(f"<!-- what changed -->\n{BODY}"), [])

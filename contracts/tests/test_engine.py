@@ -12,11 +12,12 @@ EVENTS = [
     {"type": "tool.result", "call_id": "c1", "output": "README.md", "is_error": False},
     {"type": "permission.request", "request_id": "r1", "tool": "Bash", "input": {}},
     {"type": "turn.finished", "outcome": "completed", "detail": None},
+    {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": 1795365000}}},
 ]
 COMMANDS = [
     {"type": "prompt", "text": "Clean the car."},
     {"type": "permission.answer", "request_id": "r1", "allow": True, "reason": None},
-    {"type": "cancel"},
+    {"type": "cancel", "reason": None},
 ]
 
 

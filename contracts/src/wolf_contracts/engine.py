@@ -47,8 +47,18 @@ class PermissionRequest(Message):
 
 class TurnFinished(Message):
     type: Literal["turn.finished"] = "turn.finished"
-    outcome: Literal["completed", "cancelled", "failed"]
+    outcome: Literal["completed", "cancelled", "failed", "refused"]
     detail: str | None = None
+
+
+class Window(Message):
+    used: float = Field(ge=0)
+    resets_at: int | None = None
+
+
+class UsageReported(Message):
+    type: Literal["usage"] = "usage"
+    windows: dict[str, Window]
 
 
 class Prompt(Message):
@@ -65,10 +75,17 @@ class PermissionAnswer(Message):
 
 class Cancel(Message):
     type: Literal["cancel"] = "cancel"
+    reason: str | None = None
 
 
 type Event = Annotated[
-    SessionStarted | Text | ToolCall | ToolResult | PermissionRequest | TurnFinished,
+    SessionStarted
+    | Text
+    | ToolCall
+    | ToolResult
+    | PermissionRequest
+    | TurnFinished
+    | UsageReported,
     Field(discriminator="type"),
 ]
 type Command = Annotated[Prompt | PermissionAnswer | Cancel, Field(discriminator="type")]

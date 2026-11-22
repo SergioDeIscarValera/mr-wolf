@@ -20,6 +20,7 @@ GENERATED = ("uv.lock", "pnpm-lock.yaml")
 DESCRIPTION_LENGTH = range(40, 1501)
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 ATTRIBUTION = re.compile(r"generated with|co-authored-by", re.IGNORECASE)
+SECTIONS = ("## What", "## Why", "## Evidence")
 
 
 def changed_lines(numstat: str) -> int:
@@ -53,6 +54,12 @@ def check_description(body: str) -> list[str]:
     return problems
 
 
+def check_sections(body: str) -> list[str]:
+    lines = [line.strip() for line in body.splitlines()]
+    missing = [section for section in SECTIONS if section not in lines]
+    return [f"the description lacks the template section: {section}" for section in missing]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--range", required=True, help="base...head, as git diff reads it")
@@ -63,6 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     problems = check_description(os.environ.get("PR_BODY", ""))
     if head.startswith(SIZED):
+        problems += check_sections(os.environ.get("PR_BODY", ""))
         numstat = subprocess.run(
             ["git", "diff", "--numstat", arguments.range],
             capture_output=True,

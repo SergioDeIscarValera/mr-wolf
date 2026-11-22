@@ -22,6 +22,32 @@ of its directory, as one started from a terminal there would.
 Every tool the settings do not already allow becomes a `permission.request`,
 and the turn waits for its `permission.answer`.
 
+## Usage limits
+
+`GuardedEngine` wraps any engine and holds it to a share of the account:
+
+```python
+guard = UsageGuard(limits={"five_hour": 0.8, "seven_day": 0.5})  # the defaults
+engine = GuardedEngine(ClaudeEngine(), guard)
+watch = asyncio.create_task(engine.watch(every=300))
+```
+
+- A `prompt` sent while a window is at its limit never reaches the engine: the
+  turn ends `refused`, with the window and its figures as `detail`.
+- Running turns are stopped the moment a reading goes over: each ends
+  `cancelled` with the same `detail`.
+- Readings come from three places: a measurement before every prompt, the
+  `usage` events of the sessions themselves, and `watch`, which measures on a
+  timer while any turn runs.
+- Unknown counts as spent. With no reading newer than `max_age`, or a limited
+  window missing from the reading, prompts are refused and running turns stop.
+
+The limits apply to the whole account, whoever spent it: other sessions on the
+same login count.
+
+`ClaudeEngine.usage()` asks the CLI for the figures of the account. It spends
+nothing and takes about a second.
+
 ## Persona
 
 `wolf_agent.persona.WOLFE` is the voice sessions speak in: Winston Wolfe's
@@ -42,6 +68,12 @@ no reply under 3. Scores move by a point between runs.
 - A second `prompt` before `turn.finished` is not queued: do not send one.
 - If the SDK process dies mid-turn, the turn ends `failed` with the error as
   `detail`; the session is not restarted.
+- The SDK has no public call for the usage: `ClaudeEngine.usage()` sends the
+  `get_usage` request of the CLI through a private method. If an update removes
+  either, every prompt is refused as unknown and
+  `test_live_usage_names_the_windows_the_limits_are_set_on` fails.
+- Between two readings a turn can overshoot: `watch(every=...)` bounds for how
+  long.
 - Nothing answers a `permission.request` on its own: an unanswered one holds
   the turn until `cancel` or `close`.
 

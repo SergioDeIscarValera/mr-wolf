@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import claude_agent_sdk as sdk
 
-from wolf_agent.claude_events import translate
+from wolf_agent.claude_events import translate, usage
 from wolf_agent.engine import Engine, Session, SessionSpec
 from wolf_contracts import engine as wire
 
@@ -21,7 +21,8 @@ class ClaudeSession(Session):
         self._events: asyncio.Queue[wire.Event | None] = asyncio.Queue()
         self._pending: dict[str, asyncio.Future[wire.PermissionAnswer]] = {}
         self._turn: asyncio.Task[None] | None = None
-        self._started = self._cancelled = False
+        self._started = False
+        self._cancel: wire.Cancel | None = None
         self._client = client(
             sdk.ClaudeAgentOptions(
                 cwd=spec.cwd,
@@ -47,13 +48,13 @@ class ClaudeSession(Session):
     async def send(self, command: wire.Command) -> None:
         match command:
             case wire.Prompt(text=text):
-                self._cancelled = False
+                self._cancel = None
                 await self._client.query(text)
                 self._turn = asyncio.create_task(self._run_turn())
             case wire.PermissionAnswer(request_id=request_id):
                 self._pending.pop(request_id).set_result(command)
             case wire.Cancel():
-                self._cancelled = True
+                self._cancel = command
                 await self._client.interrupt()
 
     async def close(self) -> None:
@@ -87,8 +88,8 @@ class ClaudeSession(Session):
             if self._started:
                 return
             self._started = True
-        if isinstance(event, wire.TurnFinished) and self._cancelled:
-            event = wire.TurnFinished(outcome="cancelled")
+        if isinstance(event, wire.TurnFinished) and self._cancel is not None:
+            event = wire.TurnFinished(outcome="cancelled", detail=self._cancel.reason)
         self._events.put_nowait(event)
 
 
@@ -97,3 +98,9 @@ class ClaudeEngine(Engine):
         session = ClaudeSession(spec)
         await session.connect()
         return session
+
+    async def usage(self) -> wire.UsageReported | None:
+        async with sdk.ClaudeSDKClient(sdk.ClaudeAgentOptions(setting_sources=[])) as client:
+            # The SDK has no public call for this request of the CLI. It spends nothing.
+            reply = await client._query._send_control_request({"subtype": "get_usage"})  # type: ignore[union-attr]
+        return usage(reply)
