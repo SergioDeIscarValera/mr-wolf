@@ -62,6 +62,7 @@ fix(web): keep the scroll position when a message arrives
   with [gh stack](https://github.com/github/gh-stack):
   `gh stack link --base develop <pr> <pr> ...`, bottom first. A change to a
   lower branch reaches the ones above with `gh stack rebase`, never a merge.
+  A stack lands whole, as one merge commit: `gh stack merge <stack> --merge`.
 
 ## Code
 
