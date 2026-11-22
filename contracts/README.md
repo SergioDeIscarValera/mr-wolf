@@ -1,0 +1,29 @@
+# Contracts
+
+The messages Mr. Wolf's units exchange, as Pydantic models. A unit imports the
+models; it never reaches into another unit's code.
+
+## Engine
+
+`wolf_contracts.engine` is what an agent session emits (`Event`) and accepts
+(`Command`), whatever engine runs underneath. It follows the shape of the
+[Agent Client Protocol](https://agentclientprotocol.com): a session, prompts,
+streamed updates, permission requests and cancellation.
+
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| Event | `session.started` | The session exists; `session_id` resumes it later |
+| Event | `text` | The agent said something |
+| Event | `tool.call`, `tool.result` | The agent used a tool, paired by `call_id` |
+| Event | `permission.request` | The agent waits for a `permission.answer` |
+| Event | `turn.finished` | The turn ended: `completed`, `cancelled` or `failed` |
+| Command | `prompt` | Start a turn |
+| Command | `permission.answer` | Allow or deny a request, by `request_id` |
+| Command | `cancel` | Stop the turn in progress |
+
+A change that breaks a reader bumps `VERSION` and updates both sides in the same
+pull request. The JSON Schema for other languages:
+
+```bash
+uv run python -m wolf_contracts.engine
+```
