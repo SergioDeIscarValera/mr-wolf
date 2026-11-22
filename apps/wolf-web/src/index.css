@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@import 'material-symbols/outlined.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The palette, once. Components name a role, never a colour. */
+:root {
+  --background: oklch(0.99 0 0);
+  --surface: oklch(0.97 0 0);
+  --border: oklch(0.9 0 0);
+  --foreground: oklch(0.2 0 0);
+  --muted: oklch(0.5 0 0);
+  --accent: oklch(0.62 0.15 160);
+  --accent-foreground: oklch(0.16 0.03 160);
+  --danger: oklch(0.58 0.2 25);
+  --warning: oklch(0.72 0.15 75);
+}
+
+.dark {
+  --background: oklch(0.17 0 0);
+  --surface: oklch(0.21 0 0);
+  --border: oklch(0.3 0 0);
+  --foreground: oklch(0.94 0 0);
+  --muted: oklch(0.66 0 0);
+  --accent: oklch(0.77 0.16 160);
+  --danger: oklch(0.68 0.19 25);
+  --warning: oklch(0.8 0.14 80);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+body {
+  @apply bg-background font-sans text-sm text-foreground antialiased;
+}
