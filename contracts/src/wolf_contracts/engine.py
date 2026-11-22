@@ -50,9 +50,27 @@ class TurnFinished(Message):
     detail: str | None = None
 
 
+class Prompt(Message):
+    type: Literal["prompt"] = "prompt"
+    text: str
+
+
+class PermissionAnswer(Message):
+    type: Literal["permission.answer"] = "permission.answer"
+    request_id: str
+    allow: bool
+    reason: str | None = None
+
+
+class Cancel(Message):
+    type: Literal["cancel"] = "cancel"
+
+
 type Event = Annotated[
     SessionStarted | Text | ToolCall | ToolResult | PermissionRequest | TurnFinished,
     Field(discriminator="type"),
 ]
+type Command = Annotated[Prompt | PermissionAnswer | Cancel, Field(discriminator="type")]
 
 EVENT: TypeAdapter[Event] = TypeAdapter(Event)
+COMMAND: TypeAdapter[Command] = TypeAdapter(Command)

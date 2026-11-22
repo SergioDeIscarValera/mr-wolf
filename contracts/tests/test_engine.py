@@ -1,7 +1,9 @@
-import pytest
-from pydantic import ValidationError
+from typing import Any
 
-from wolf_contracts.engine import EVENT
+import pytest
+from pydantic import TypeAdapter, ValidationError
+
+from wolf_contracts.engine import COMMAND, EVENT
 
 EVENTS = [
     {"type": "session.started", "session_id": "s1", "engine": "claude", "model": "opus"},
@@ -11,11 +13,24 @@ EVENTS = [
     {"type": "permission.request", "request_id": "r1", "tool": "Bash", "input": {}},
     {"type": "turn.finished", "outcome": "completed", "detail": None},
 ]
+COMMANDS = [
+    {"type": "prompt", "text": "Clean the car."},
+    {"type": "permission.answer", "request_id": "r1", "allow": True, "reason": None},
+    {"type": "cancel"},
+]
 
 
-def test_every_event_survives_the_wire() -> None:
-    for event in EVENTS:
-        assert EVENT.dump_python(EVENT.validate_python(event)) == event
+@pytest.mark.parametrize(("adapter", "messages"), [(EVENT, EVENTS), (COMMAND, COMMANDS)])
+def test_every_message_survives_the_wire(
+    adapter: TypeAdapter[Any], messages: list[dict[str, Any]]
+) -> None:
+    for message in messages:
+        assert adapter.dump_python(adapter.validate_python(message)) == message
+
+
+def test_a_command_is_not_an_event() -> None:
+    with pytest.raises(ValidationError):
+        EVENT.validate_python(COMMANDS[0])
 
 
 def test_unknown_fields_are_refused() -> None:
