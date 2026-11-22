@@ -1,5 +1,6 @@
 """The engine contract: what an agent session emits and what it accepts."""
 
+import json
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -74,3 +75,15 @@ type Command = Annotated[Prompt | PermissionAnswer | Cancel, Field(discriminator
 
 EVENT: TypeAdapter[Event] = TypeAdapter(Event)
 COMMAND: TypeAdapter[Command] = TypeAdapter(Command)
+
+
+def schema() -> dict[str, Any]:
+    return {
+        "$id": f"mr-wolf/engine/v{VERSION}",
+        "event": EVENT.json_schema(),
+        "command": COMMAND.json_schema(),
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(schema(), indent=2))
