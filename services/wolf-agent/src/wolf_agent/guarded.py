@@ -37,6 +37,8 @@ class GuardedSession(Session):
             self._events.put_nowait(event)
             if isinstance(event, wire.TurnFinished):
                 self.busy = False
+            if isinstance(event, wire.UsageReported):
+                await self._engine.record(event)
         self._events.put_nowait(None)
 
 
@@ -59,7 +61,17 @@ class GuardedEngine(Engine):
             await self._measure()
         return self._guard.refusal()
 
+    async def record(self, usage: wire.UsageReported) -> None:
+        self._guard.record(usage)
+        await self._enforce()
+
     async def _measure(self) -> None:
         async with self._measuring:
             if (usage := await self._inner.usage()) is not None:
                 self._guard.record(usage)
+        await self._enforce()
+
+    async def _enforce(self) -> None:
+        if reason := self._guard.refusal():
+            for session in [session for session in self.sessions if session.busy]:
+                await session.send(wire.Cancel(reason=reason))

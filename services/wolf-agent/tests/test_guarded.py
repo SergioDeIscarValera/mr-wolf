@@ -74,3 +74,20 @@ async def test_a_prompt_is_refused_when_the_usage_cannot_be_measured() -> None:
     assert await anext(session.events()) == wire.TurnFinished(
         outcome="refused", detail="The usage of the account is unknown."
     )
+
+
+async def test_a_running_turn_is_stopped_when_its_own_usage_goes_over() -> None:
+    session, inner = await opened(usage(0.5))
+    await session.send(PROMPT)
+    inner.session.queue.put_nowait(usage(0.85))
+    seen = [event async for event in until_finished(session)]
+    assert seen[-1] == wire.TurnFinished(
+        outcome="cancelled", detail="The five_hour window is at 85% and its limit is 80%."
+    )
+
+
+async def until_finished(session: Session) -> AsyncIterator[wire.Event]:
+    async for event in session.events():
+        yield event
+        if isinstance(event, wire.TurnFinished):
+            await session.close()
