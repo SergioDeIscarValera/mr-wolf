@@ -51,6 +51,16 @@ class TurnFinished(Message):
     detail: str | None = None
 
 
+class Window(Message):
+    used: float = Field(ge=0)
+    resets_at: int
+
+
+class UsageReported(Message):
+    type: Literal["usage"] = "usage"
+    windows: dict[str, Window]
+
+
 class Prompt(Message):
     type: Literal["prompt"] = "prompt"
     text: str
@@ -68,7 +78,13 @@ class Cancel(Message):
 
 
 type Event = Annotated[
-    SessionStarted | Text | ToolCall | ToolResult | PermissionRequest | TurnFinished,
+    SessionStarted
+    | Text
+    | ToolCall
+    | ToolResult
+    | PermissionRequest
+    | TurnFinished
+    | UsageReported,
     Field(discriminator="type"),
 ]
 type Command = Annotated[Prompt | PermissionAnswer | Cancel, Field(discriminator="type")]
