@@ -60,8 +60,7 @@ class GuardedEngine(Engine):
         return await self._inner.usage()
 
     async def refusal(self) -> str | None:
-        if self._guard.stale:
-            await self._measure()
+        await self._measure()
         return self._guard.refusal()
 
     async def watch(self, every: float) -> None:
