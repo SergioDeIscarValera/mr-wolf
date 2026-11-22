@@ -47,7 +47,7 @@ class PermissionRequest(Message):
 
 class TurnFinished(Message):
     type: Literal["turn.finished"] = "turn.finished"
-    outcome: Literal["completed", "cancelled", "failed"]
+    outcome: Literal["completed", "cancelled", "failed", "refused"]
     detail: str | None = None
 
 
