@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
-from wolf_api import errors, routes
+from wolf_api import errors, routes, stream
 from wolf_api.context import Context
 from wolf_api.registry import MemoryRegistry, SessionRegistry
 from wolf_api.settings import Settings
@@ -30,4 +30,5 @@ def create_app(
     app.state.context = context
     errors.install(app)
     app.include_router(routes.router)
+    app.include_router(stream.router)
     return app
