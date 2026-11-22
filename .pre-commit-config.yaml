@@ -66,6 +66,13 @@ repos:
         pass_filenames: false
         files: ^(services/wolf-agent/|contracts/|pyproject\.toml$|uv\.lock$)
 
+      - id: api-gate
+        name: api gate
+        entry: bash -c 'uv run --frozen mypy services/wolf-api && uv run --frozen pytest services/wolf-api/tests'
+        language: system
+        pass_filenames: false
+        files: ^(services/wolf-api/|services/wolf-agent/|contracts/|pyproject\.toml$|uv\.lock$)
+
       - id: tools-tests
         name: tooling tests
         entry: env PYTHONPATH=tools python3 -m unittest discover -s tools/tests

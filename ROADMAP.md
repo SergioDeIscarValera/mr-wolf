@@ -10,7 +10,7 @@ working on a project on the same machine.
       machine's own login, speaking as Winston Wolfe
 - [x] Usage limits: stop before a set share of the plan's five-hour and weekly
       allowance is spent
-- [ ] The API: sessions over HTTP and WebSocket, in the contract's messages
+- [x] The API: sessions over HTTP and WebSocket, in the contract's messages
 - [ ] The chat: one session from the browser, with tool calls and permission
       prompts
 - [ ] One command to start it on the machine the agent works on

@@ -1,0 +1,20 @@
+from pathlib import Path
+
+import pytest
+
+from wolf_agent.usage import LIMITS
+from wolf_api.settings import Settings
+
+
+def test_the_projects_root_is_all_a_deployment_must_set(tmp_path: Path) -> None:
+    settings = Settings.from_env({"WOLF_PROJECTS_ROOT": str(tmp_path)})
+    assert settings == Settings(projects_root=tmp_path, limits=LIMITS, usage_check_seconds=300)
+    with pytest.raises(KeyError):
+        Settings.from_env({})
+
+
+def test_the_limits_are_set_per_window(tmp_path: Path) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path), "WOLF_LIMITS": "five_hour=0.6, seven_day=0.3"}
+    assert Settings.from_env(env).limits == {"five_hour": 0.6, "seven_day": 0.3}
+    with pytest.raises(ValueError, match="outside 0 to 1"):
+        Settings.from_env(env | {"WOLF_LIMITS": "five_hour=80"})

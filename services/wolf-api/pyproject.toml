@@ -1,0 +1,20 @@
+[project]
+name = "wolf-api"
+version = "0.1.0"
+description = "Agent sessions over HTTP and WebSocket"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "fastapi==0.165.0",
+    "uvicorn==0.54.0",
+    "websockets==17.4",
+    "wolf-agent",
+    "wolf-contracts",
+]
+
+[tool.uv.sources]
+wolf-agent = { workspace = true }
+wolf-contracts = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.11,<0.14"]
+build-backend = "uv_build"

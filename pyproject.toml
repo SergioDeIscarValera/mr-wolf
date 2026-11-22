@@ -2,10 +2,16 @@
 # and one lockfile pins them all.
 
 [tool.uv.workspace]
-members = ["contracts", "services/wolf-agent"]
+members = ["contracts", "services/wolf-agent", "services/wolf-api"]
 
 [dependency-groups]
-dev = ["mypy==2.4.1", "pytest==9.2.0", "pytest-asyncio==1.5.0", "ruff==0.17.6"]
+dev = [
+    "httpx==0.28.1",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.6",
+]
 
 [tool.ruff]
 line-length = 100
