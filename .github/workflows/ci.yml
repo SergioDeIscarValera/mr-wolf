@@ -51,6 +51,10 @@ jobs:
         if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
         run: uv run --frozen ruff check && uv run --frozen ruff format --check
 
+      - name: Contracts gate
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
+        run: uv run --frozen mypy contracts && uv run --frozen pytest contracts/tests
+
       - name: No file over 512 KB
         if: ${{ !cancelled() }}
         run: |
