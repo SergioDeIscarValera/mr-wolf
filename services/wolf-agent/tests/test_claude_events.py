@@ -43,3 +43,12 @@ def test_a_failed_turn_carries_its_error_and_noise_is_dropped() -> None:
         wire.TurnFinished(outcome="failed", detail="Out of credit.")
     ]
     assert list(translate(sdk.UserMessage(content="Clean the car."))) == []
+
+
+def test_a_rate_limit_becomes_the_usage_of_each_window() -> None:
+    windows = {"five_hour": {"utilization": 0.3, "resetsAt": 1795365000, "status": "allowed"}}
+    info = sdk.RateLimitInfo(status="allowed", raw={"unifiedWindows": windows})
+    event = sdk.RateLimitEvent(rate_limit_info=info, uuid="u1", session_id="s1")
+    assert list(translate(event)) == [
+        wire.UsageReported(windows={"five_hour": wire.Window(used=0.3, resets_at=1795365000)})
+    ]

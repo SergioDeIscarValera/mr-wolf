@@ -30,6 +30,14 @@ def translate(message: object) -> Iterator[wire.Event]:
                         output=output if isinstance(output, str) else json.dumps(output),
                         is_error=bool(block.is_error),
                     )
+        case sdk.RateLimitEvent(rate_limit_info=info):
+            # The breakdown by window is outside the fields the SDK documents.
+            yield wire.UsageReported(
+                windows={
+                    name: wire.Window(used=window["utilization"], resets_at=window["resetsAt"])
+                    for name, window in info.raw.get("unifiedWindows", {}).items()
+                }
+            )
         case sdk.ResultMessage(is_error=is_error, result=result):
             yield wire.TurnFinished(
                 outcome="failed" if is_error else "completed",

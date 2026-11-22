@@ -105,14 +105,14 @@ async def test_a_denied_permission_reaches_the_agent_with_its_reason() -> None:
 async def test_cancel_interrupts_and_the_turn_ends_cancelled() -> None:
     async def cancel(session: ClaudeSession, event: wire.Event) -> None:
         if isinstance(event, wire.Text):
-            await session.send(wire.Cancel())
+            await session.send(wire.Cancel(reason="Over the limit."))
 
     async def stopped(client: FakeClient) -> sdk.ResultMessage:
         await client.interrupted.wait()
         return DONE
 
     seen, _ = await turn([says("Working."), stopped], cancel)
-    assert seen[-1] == wire.TurnFinished(outcome="cancelled")
+    assert seen[-1] == wire.TurnFinished(outcome="cancelled", detail="Over the limit.")
 
 
 @pytest.mark.live
@@ -131,3 +131,10 @@ async def test_live_turn_on_the_local_login(tmp_path: Path) -> None:
     assert isinstance(seen[0], wire.SessionStarted)
     assert seen[-1] == wire.TurnFinished(outcome="completed")
     assert any(isinstance(event, wire.Text) and "ready" in event.text.lower() for event in seen)
+
+
+@pytest.mark.live
+async def test_live_usage_names_the_windows_the_limits_are_set_on() -> None:
+    usage = await ClaudeEngine().usage()
+    assert usage is not None
+    assert {"five_hour", "seven_day"} <= usage.windows.keys()
