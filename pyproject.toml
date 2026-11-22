@@ -2,10 +2,10 @@
 # and one lockfile pins them all.
 
 [tool.uv.workspace]
-members = ["contracts"]
+members = ["contracts", "services/wolf-agent"]
 
 [dependency-groups]
-dev = ["mypy==2.4.0", "pytest==9.1.1", "ruff==0.16.10"]
+dev = ["mypy==2.4.0", "pytest==9.1.1", "pytest-asyncio==1.4.0", "ruff==0.16.10"]
 
 [tool.ruff]
 line-length = 100
@@ -30,4 +30,5 @@ warn_unreachable = true
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
+asyncio_mode = "auto"
 addopts = "-q --strict-markers --import-mode=importlib"
