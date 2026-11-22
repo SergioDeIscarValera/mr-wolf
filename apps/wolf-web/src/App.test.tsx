@@ -1,8 +1,55 @@
-import { render, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, test, vi } from 'vitest'
 import App from '@/App'
+import type { Frame } from '@/contracts.gen'
+import { api } from '@/lib/api'
 
-test('the app renders its name', () => {
-  render(<App />)
-  expect(screen.getByRole('heading').textContent).toBe('Mr. Wolf')
+const SESSION = { id: 'a1', project: 'car', state: 'idle' } as const
+let socket: { onmessage?: (message: { data: string }) => void; close: () => void }
+const receive = (...events: Frame['event'][]) =>
+  events.forEach((event, index) => socket.onmessage?.({ data: JSON.stringify({ seq: index + 1, event }) }))
+
+beforeEach(() => {
+  // jsdom has no layout, and the scroll area observes it.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  Element.prototype.scrollIntoView = () => Promise.resolve() as unknown as void
+  let sessions: (typeof SESSION)[] = []
+  vi.spyOn(api, 'projects').mockResolvedValue([{ name: 'car' }])
+  vi.spyOn(api, 'sessions').mockImplementation(async () => sessions)
+  vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: { five_hour: 0.8 } })
+  vi.spyOn(api, 'send').mockResolvedValue()
+  vi.spyOn(api, 'open').mockImplementation(async () => {
+    sessions = [SESSION]
+    return SESSION
+  })
+  vi.spyOn(api, 'stream').mockImplementation(() => {
+    socket = { close: vi.fn() }
+    return socket as unknown as WebSocket
+  })
+})
+
+test('a session opens from a project, takes a prompt and asks before using a tool', async () => {
+  const user = userEvent.setup()
+  const { unmount } = render(<App />)
+  await user.click(await screen.findByRole('button', { name: /car/ }))
+  await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
+  expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.' })
+
+  const request = { type: 'permission.request', request_id: 'r1', tool: 'Bash', input: { command: 'rm -rf seats' } }
+  await waitFor(() => receive({ type: 'prompt', text: 'Clean the car.' }, request as Frame['event']))
+  expect(await screen.findByText('rm -rf seats')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Deny' }))
+  expect(api.send).toHaveBeenLastCalledWith('a1', { type: 'permission.answer', request_id: 'r1', allow: false })
+  expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull()
+  // Opening, the prompt and the end of loading: the lists are not fetched on every render.
+  expect(vi.mocked(api.sessions).mock.calls.length).toBeLessThan(6)
+  unmount()
 })
