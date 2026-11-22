@@ -5,6 +5,7 @@ import pytest
 from wolf_agent.engine import SessionSpec
 from wolf_agent.fake import FakeEngine, FakeSession
 from wolf_api.errors import ApiError
+from wolf_api.registry import MemoryRegistry
 from wolf_api.sessions import LiveSession
 from wolf_contracts.api import Frame, SessionInfo
 from wolf_contracts.engine import Prompt, Text, TurnFinished
@@ -49,3 +50,14 @@ async def test_a_closed_session_ends_its_readers_and_takes_no_command() -> None:
     assert [frame async for frame in session.frames()] == []
     with pytest.raises(ApiError, match="closed"):
         await session.send(PROMPT)
+
+
+async def test_the_registry_keeps_sessions_until_they_are_removed() -> None:
+    registry = MemoryRegistry()
+    session, _ = await live()
+    registry.add(session)
+    assert registry.all() == [registry.get(session.id)] == [session]
+    assert registry.remove(session.id) is session
+    with pytest.raises(ApiError, match="No session"):
+        registry.get(session.id)
+    await session.close()
