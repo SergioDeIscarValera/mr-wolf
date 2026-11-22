@@ -53,7 +53,9 @@ fix(web): keep the scroll position when a message arrives
   characters and reads like a person wrote it for a person. No tool attribution.
 - Merge commits only: squash and rebase are disabled, so the small commits stay
   in history.
-- A pull request stacked on another says so and merges after it.
+- Pull requests that build on each other form a stack: each one targets the
+  branch of the one below it, says so, and merges after it. One stack, one
+  feature or issue: unrelated work never shares a stack.
 
 ## Code
 

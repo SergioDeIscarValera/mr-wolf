@@ -13,7 +13,9 @@ break most.
   no co-author. Each commit leaves imports working.
 - Pull requests: one logical unit, at most 400 changed lines, description from
   the template and short. No "Generated with" line, no co-authors.
-- Opening the pull request is the agent's job. Merging it is Sergio's.
+- Related pull requests stack: each targets the branch below it. Never stack
+  unrelated features or issues.
+- Open the pull request, then wait: merge only after Sergio's explicit OK.
 
 ## Code
 
