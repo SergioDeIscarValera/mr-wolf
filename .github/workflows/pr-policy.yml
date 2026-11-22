@@ -6,7 +6,6 @@ name: PR policy
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, labeled, unlabeled]
-    branches: [main, develop]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -67,7 +66,7 @@ jobs:
         run: python3 tools/check_branch.py --branch "$HEAD_REF" --base "$BASE_REF"
 
       - name: Title follows the commit convention
-        if: ${{ !cancelled() && github.base_ref == 'develop' }}
+        if: ${{ !cancelled() && github.base_ref != 'main' }}
         run: python3 tools/lint_commits.py --message "$PR_TITLE"
 
       - name: Commits follow the commit convention
