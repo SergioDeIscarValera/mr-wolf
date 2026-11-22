@@ -98,3 +98,15 @@ class ClaudeEngine(Engine):
         session = ClaudeSession(spec)
         await session.connect()
         return session
+
+    async def usage(self) -> wire.UsageReported | None:
+        # The allowance only comes with a reply, so this asks for the smallest one.
+        options = sdk.ClaudeAgentOptions(
+            model="haiku", max_turns=1, tools=[], setting_sources=[], system_prompt="Reply: ok"
+        )
+        seen = None
+        async for message in sdk.query(prompt="ok", options=options):
+            for event in translate(message):
+                if isinstance(event, wire.UsageReported):
+                    seen = event
+        return seen
