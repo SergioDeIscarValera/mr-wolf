@@ -79,6 +79,11 @@ jobs:
         working-directory: apps/wolf-web
         run: pnpm install --frozen-lockfile && pnpm check
 
+      - name: Web contract types are current
+        if: ${{ !cancelled() && steps.pnpm.outcome == 'success' && steps.workspace.outcome == 'success' }}
+        working-directory: apps/wolf-web
+        run: pnpm contracts && git diff --exit-code -- src/contracts.gen.ts
+
       - name: No file over 512 KB
         if: ${{ !cancelled() }}
         run: |
