@@ -36,8 +36,8 @@ commands and stream its events, so the two contracts share their messages.
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
 | `Problem` | Every error | A stable `code` and a `message` for a person |
 
-A change that breaks a reader bumps the `VERSION` of its module and updates both sides in the same
-pull request. The JSON Schema for other languages:
+A change that breaks a reader bumps the `VERSION` of its module and updates both
+sides in the same pull request. The JSON Schema for other languages:
 
 ```bash
 uv run python -m wolf_contracts.engine
