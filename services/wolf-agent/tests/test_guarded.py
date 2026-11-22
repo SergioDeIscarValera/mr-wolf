@@ -9,6 +9,8 @@ from wolf_contracts import engine as wire
 
 SPEC = SessionSpec(cwd=Path("/srv/project"))
 PROMPT = wire.Prompt(text="Clean the car.")
+OVER = "The five_hour window is at 90% and its limit is 80%."
+type Reading = wire.UsageReported | Exception | None
 
 
 def usage(five_hour: float) -> wire.UsageReported:
@@ -36,7 +38,7 @@ class FakeSession(Session):
 
 
 class FakeEngine(Engine):
-    def __init__(self, *readings: wire.UsageReported | None) -> None:
+    def __init__(self, *readings: Reading) -> None:
         self.readings = list(readings)
         self.session = FakeSession()
 
@@ -44,10 +46,13 @@ class FakeEngine(Engine):
         return self.session
 
     async def usage(self) -> wire.UsageReported | None:
-        return self.readings.pop(0)
+        reading = self.readings.pop(0)
+        if isinstance(reading, Exception):
+            raise reading
+        return reading
 
 
-async def opened(*readings: wire.UsageReported | None) -> tuple[GuardedSession, FakeEngine]:
+async def opened(*readings: Reading) -> tuple[GuardedSession, FakeEngine]:
     inner = FakeEngine(*readings)
     engine = GuardedEngine(inner, UsageGuard(limits={"five_hour": 0.8}))
     return await engine.open(SPEC), inner
@@ -91,3 +96,22 @@ async def until_finished(session: Session) -> AsyncIterator[wire.Event]:
         yield event
         if isinstance(event, wire.TurnFinished):
             await session.close()
+
+
+async def test_a_long_turn_is_stopped_by_the_periodic_check() -> None:
+    session, inner = await opened(usage(0.5), usage(0.6), usage(0.9))
+    watch = asyncio.create_task(session._engine.watch(every=0.01))
+    await session.send(PROMPT)
+    seen = [event async for event in until_finished(session)]
+    watch.cancel()
+    assert seen == [wire.TurnFinished(outcome="cancelled", detail=OVER)]
+    assert inner.readings == []
+
+
+async def test_a_reading_that_fails_does_not_end_the_watch() -> None:
+    session, _ = await opened(usage(0.5), RuntimeError("offline"), usage(0.9))
+    watch = asyncio.create_task(session._engine.watch(every=0.01))
+    await session.send(PROMPT)
+    seen = [event async for event in until_finished(session)]
+    watch.cancel()
+    assert seen == [wire.TurnFinished(outcome="cancelled", detail=OVER)]

@@ -1,11 +1,14 @@
 """Any engine, held to the usage limits of the deployment."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 
 from wolf_agent.engine import Engine, Session, SessionSpec
 from wolf_agent.usage import UsageGuard
 from wolf_contracts import engine as wire
+
+log = logging.getLogger(__name__)
 
 
 class GuardedSession(Session):
@@ -61,13 +64,27 @@ class GuardedEngine(Engine):
             await self._measure()
         return self._guard.refusal()
 
+    async def watch(self, every: float) -> None:
+        """Measures on a timer while turns run, so a long one cannot overspend."""
+        while True:
+            await asyncio.sleep(every)
+            if any(session.busy for session in self.sessions):
+                await self._measure()
+
     async def record(self, usage: wire.UsageReported) -> None:
         self._guard.record(usage)
         await self._enforce()
 
     async def _measure(self) -> None:
         async with self._measuring:
-            if (usage := await self._inner.usage()) is not None:
+            try:
+                usage = await self._inner.usage()
+            except Exception:
+                # A failed reading is no reading: the guard refuses once the last one ages.
+                log.exception("usage could not be measured")
+                usage = None
+            if usage is not None:
+                log.info("usage measured: %s", usage.model_dump_json())
                 self._guard.record(usage)
         await self._enforce()
 
