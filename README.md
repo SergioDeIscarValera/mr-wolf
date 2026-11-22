@@ -20,7 +20,7 @@ I am a control room for remote agent work, and I live on your server. You reach 
 
 I run on your own hardware with Docker Compose. Your code and your conversations stay there. Claude Code is the first engine. The engine sits behind a contract, so another one can be added later without touching the rest.
 
-Nothing in this repository runs yet. It holds the rules and the checks. The rest is planned.
+Today the agent engine runs, driven from code. The chat is next.
 
 ## What you do
 
@@ -32,14 +32,9 @@ If the job is not clear, I ask one question and wait for the answer.
 
 ## Status
 
-Let's not start sucking each other's dicks quite yet. Only the first box is ticked. I tick a box when the thing runs, and not before.
+Let's not start sucking each other's dicks quite yet. The engine runs. Nothing you can open in a browser does. I tick a box when the thing runs, and not before.
 
-- [x] Conventions, checks and pipelines
-- [ ] The agent engine: one session, driven from code
-- [ ] The chat: talk to a session from the browser
-- [ ] Many sessions and projects, side by side
-- [ ] Browser control and web search, wired in
-- [ ] A single `docker compose up`
+The plan, and how far along it is, lives in [ROADMAP.md](ROADMAP.md).
 
 ## Contributing
 
