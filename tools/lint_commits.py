@@ -39,7 +39,7 @@ def lint(text: str, author: str = "") -> list[str]:
         problems.append(f"type '{match['type']}' is not one of: {', '.join(TYPES)}")
     if match["scope"] not in SCOPES:
         problems.append(f"scope '{match['scope']}' is not one of: {', '.join(SCOPES)}")
-    if len(subject) not in SUBJECT_LENGTH:
+    if len(subject) not in SUBJECT_LENGTH and author != DEPENDABOT:
         problems.append(
             f"the subject is {len(subject)} characters, allowed is "
             f"{SUBJECT_LENGTH.start} to {SUBJECT_LENGTH.stop - 1}"

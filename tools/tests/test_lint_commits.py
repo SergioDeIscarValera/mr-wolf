@@ -32,3 +32,8 @@ class LintTest(unittest.TestCase):
     def test_dependabot_may_write_a_body(self) -> None:
         message = "build(repo): bump the action from 1 to 2\n\nBumps the action."
         self.assertEqual(lint(message, DEPENDABOT), [])
+
+    def test_dependabot_may_write_a_long_subject(self) -> None:
+        message = "build(repo): update the requirement" + " from one range to another" * 3
+        self.assertEqual(lint(message, DEPENDABOT), [])
+        self.assertNotEqual(lint(message), [])
