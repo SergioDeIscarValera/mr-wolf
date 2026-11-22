@@ -11,7 +11,7 @@ from wolf_api.context import Wolf
 from wolf_api.errors import ApiError
 from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
-from wolf_contracts.api import Project, SessionInfo, SessionRequest
+from wolf_contracts.api import Project, SessionInfo, SessionRequest, UsageStatus
 from wolf_contracts.engine import Command
 
 router = APIRouter()
@@ -62,3 +62,10 @@ async def close_session(session_id: str, wolf: Wolf) -> None:
 @router.post("/sessions/{session_id}/commands", status_code=202)
 async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wolf) -> None:
     await wolf.registry.get(session_id).send(command)
+
+
+@router.get("/usage")
+async def usage(wolf: Wolf) -> UsageStatus:
+    await wolf.engine.measure()
+    guard = wolf.engine.guard
+    return UsageStatus(usage=guard.last, limits=dict(guard.limits))

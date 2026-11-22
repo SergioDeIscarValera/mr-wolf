@@ -51,3 +51,10 @@ def test_a_command_reaches_the_session_and_a_second_prompt_waits_its_turn(
     assert (again.status_code, again.json()["code"]) == (409, "turn_running")
     unknown = client.post(f"/sessions/{session}/commands", json={"type": "dance"})
     assert (unknown.status_code, unknown.json()["code"]) == (422, "invalid_request")
+
+
+def test_usage_is_a_new_reading_beside_the_limits(client: TestClient) -> None:
+    assert client.get("/usage").json() == {
+        "usage": {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": None}}},
+        "limits": {"five_hour": 0.8},
+    }
