@@ -3,6 +3,9 @@
 Conventions are enforced by tooling, not by memory. A rule here that no hook or
 pipeline checks is a gap to close.
 
+Everything is in English: code, commits, issues, pull requests and
+documentation.
+
 ## Branching: Git Flow
 
 | Branch | From | Into | Purpose |
@@ -57,7 +60,8 @@ fix(web): keep the scroll position when a message arrives
   branch of the one below it, says so, and merges after it. One stack, one
   feature or issue: unrelated work never shares a stack. Link it on GitHub
   with [gh stack](https://github.com/github/gh-stack):
-  `gh stack link --base develop <pr> <pr> ...`, bottom first.
+  `gh stack link --base develop <pr> <pr> ...`, bottom first. A change to a
+  lower branch reaches the ones above with `gh stack rebase`, never a merge.
 
 ## Code
 
