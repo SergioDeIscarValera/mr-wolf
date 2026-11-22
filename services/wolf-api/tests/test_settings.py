@@ -16,5 +16,6 @@ def test_the_projects_root_is_all_a_deployment_must_set(tmp_path: Path) -> None:
 def test_the_limits_are_set_per_window(tmp_path: Path) -> None:
     env = {"WOLF_PROJECTS_ROOT": str(tmp_path), "WOLF_LIMITS": "five_hour=0.6, seven_day=0.3"}
     assert Settings.from_env(env).limits == {"five_hour": 0.6, "seven_day": 0.3}
+    assert Settings.from_env(env | {"WOLF_MODEL": "haiku"}).model == "haiku"
     with pytest.raises(ValueError, match="outside 0 to 1"):
         Settings.from_env(env | {"WOLF_LIMITS": "five_hour=80"})

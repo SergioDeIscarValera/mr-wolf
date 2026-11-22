@@ -13,6 +13,7 @@ class Settings:
     projects_root: Path
     limits: Mapping[str, float] = field(default_factory=lambda: LIMITS)
     usage_check_seconds: float = 300
+    model: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
@@ -21,6 +22,7 @@ class Settings:
             projects_root=Path(env["WOLF_PROJECTS_ROOT"]).resolve(),
             limits=_shares(limits) if limits else LIMITS,
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
+            model=env.get("WOLF_MODEL") or None,
         )
 
 
