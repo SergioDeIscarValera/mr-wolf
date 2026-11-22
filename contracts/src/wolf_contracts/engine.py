@@ -1,0 +1,89 @@
+"""The engine contract: what an agent session emits and what it accepts."""
+
+import json
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+
+VERSION = 1
+
+
+class Message(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class SessionStarted(Message):
+    type: Literal["session.started"] = "session.started"
+    session_id: str
+    engine: str
+    model: str
+
+
+class Text(Message):
+    type: Literal["text"] = "text"
+    text: str
+
+
+class ToolCall(Message):
+    type: Literal["tool.call"] = "tool.call"
+    call_id: str
+    tool: str
+    input: dict[str, Any]
+
+
+class ToolResult(Message):
+    type: Literal["tool.result"] = "tool.result"
+    call_id: str
+    output: str
+    is_error: bool = False
+
+
+class PermissionRequest(Message):
+    type: Literal["permission.request"] = "permission.request"
+    request_id: str
+    tool: str
+    input: dict[str, Any]
+
+
+class TurnFinished(Message):
+    type: Literal["turn.finished"] = "turn.finished"
+    outcome: Literal["completed", "cancelled", "failed"]
+    detail: str | None = None
+
+
+class Prompt(Message):
+    type: Literal["prompt"] = "prompt"
+    text: str
+
+
+class PermissionAnswer(Message):
+    type: Literal["permission.answer"] = "permission.answer"
+    request_id: str
+    allow: bool
+    reason: str | None = None
+
+
+class Cancel(Message):
+    type: Literal["cancel"] = "cancel"
+
+
+type Event = Annotated[
+    SessionStarted | Text | ToolCall | ToolResult | PermissionRequest | TurnFinished,
+    Field(discriminator="type"),
+]
+type Command = Annotated[Prompt | PermissionAnswer | Cancel, Field(discriminator="type")]
+
+EVENT: TypeAdapter[Event] = TypeAdapter(Event)
+COMMAND: TypeAdapter[Command] = TypeAdapter(Command)
+
+
+def schema() -> dict[str, Any]:
+    return {
+        "$id": f"mr-wolf/engine/v{VERSION}",
+        "event": EVENT.json_schema(),
+        "command": COMMAND.json_schema(),
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(schema(), indent=2))
