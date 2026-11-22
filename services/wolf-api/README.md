@@ -27,7 +27,8 @@ It has no login. Bind it to `127.0.0.1` and nothing else.
 Commands go in by HTTP and events come out by the stream. A command fails with
 a status and a `Problem`; the stream only ever carries `Frame`s.
 
-Every event of a session gets a `seq`, starting at 1. A reader that drops
+Every event of a session gets a `seq`, starting at 1, and so does every prompt
+it is sent: the stream is the whole transcript. A reader that drops
 reconnects with `after` set to the last `seq` it saw and misses nothing.
 
 ## Settings

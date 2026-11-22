@@ -39,7 +39,9 @@ async def test_a_session_is_busy_from_its_prompt_to_the_end_of_the_turn() -> Non
     with pytest.raises(ApiError, match="already running"):
         await session.send(PROMPT)
     inner.queue.put_nowait(DONE)
-    assert await anext(session.frames()) == Frame(seq=1, event=DONE)
+    frames = session.frames()
+    assert await anext(frames) == Frame(seq=1, event=PROMPT)
+    assert await anext(frames) == Frame(seq=2, event=DONE)
     assert session.info == SessionInfo(id=session.id, project="car", state="idle")
     assert inner.received == [PROMPT]
 
