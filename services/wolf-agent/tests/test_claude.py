@@ -4,9 +4,10 @@ from pathlib import Path
 from typing import Any
 
 import claude_agent_sdk as sdk
+import pytest
 
-from wolf_agent.claude import ClaudeSession
-from wolf_agent.engine import SessionSpec
+from wolf_agent.claude import ClaudeEngine, ClaudeSession
+from wolf_agent.engine import Engine, SessionSpec
 from wolf_contracts import engine as wire
 
 INIT = sdk.SystemMessage(subtype="init", data={"session_id": "s1", "model": "opus"})
@@ -112,3 +113,21 @@ async def test_cancel_interrupts_and_the_turn_ends_cancelled() -> None:
 
     seen, _ = await turn([says("Working."), stopped], cancel)
     assert seen[-1] == wire.TurnFinished(outcome="cancelled")
+
+
+@pytest.mark.live
+async def test_live_turn_on_the_local_login(tmp_path: Path) -> None:
+    engine: Engine = ClaudeEngine()
+    session = await engine.open(SessionSpec(cwd=tmp_path))
+    await session.send(wire.Prompt(text="Reply with the single word: ready"))
+    seen: list[wire.Event] = []
+    async for event in session.events():
+        seen.append(event)
+        if isinstance(event, wire.PermissionRequest):
+            await session.send(wire.PermissionAnswer(request_id=event.request_id, allow=False))
+        if isinstance(event, wire.TurnFinished):
+            await session.close()
+
+    assert isinstance(seen[0], wire.SessionStarted)
+    assert seen[-1] == wire.TurnFinished(outcome="completed")
+    assert any(isinstance(event, wire.Text) and "ready" in event.text.lower() for event in seen)

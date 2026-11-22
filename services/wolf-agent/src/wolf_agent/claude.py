@@ -8,7 +8,7 @@ from uuid import uuid4
 import claude_agent_sdk as sdk
 
 from wolf_agent.claude_events import translate
-from wolf_agent.engine import Session, SessionSpec
+from wolf_agent.engine import Engine, Session, SessionSpec
 from wolf_contracts import engine as wire
 
 
@@ -90,3 +90,10 @@ class ClaudeSession(Session):
         if isinstance(event, wire.TurnFinished) and self._cancelled:
             event = wire.TurnFinished(outcome="cancelled")
         self._events.put_nowait(event)
+
+
+class ClaudeEngine(Engine):
+    async def open(self, spec: SessionSpec) -> ClaudeSession:
+        session = ClaudeSession(spec)
+        await session.connect()
+        return session

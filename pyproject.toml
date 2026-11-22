@@ -31,4 +31,5 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-addopts = "-q --strict-markers --import-mode=importlib"
+addopts = "-q --strict-markers --import-mode=importlib -m 'not live'"
+markers = ["live: runs real turns on the local Claude Code login; not part of the gate"]
