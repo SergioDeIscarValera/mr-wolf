@@ -27,6 +27,7 @@ class ClaudeSession(Session):
             sdk.ClaudeAgentOptions(
                 cwd=spec.cwd,
                 resume=spec.resume,
+                model=spec.model,
                 system_prompt={
                     "type": "preset",
                     "preset": "claude_code",

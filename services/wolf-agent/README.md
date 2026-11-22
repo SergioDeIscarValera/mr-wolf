@@ -19,6 +19,9 @@ the login of the machine it runs on: sign in once with `claude`, and leave
 `ANTHROPIC_API_KEY` unset. A session loads the user, project and local settings
 of its directory, as one started from a terminal there would.
 
+`SessionSpec.model` names the model of a session. Left unset, the session runs
+on the default of the login.
+
 Every tool the settings do not already allow becomes a `permission.request`,
 and the turn waits for its `permission.answer`.
 

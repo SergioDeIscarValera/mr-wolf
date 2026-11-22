@@ -13,6 +13,7 @@ class SessionSpec:
     cwd: Path
     resume: str | None = None
     instructions: str = ""
+    model: str | None = None
 
 
 class Session(Protocol):
