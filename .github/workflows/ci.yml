@@ -35,6 +35,26 @@ jobs:
           PYTHONPATH: tools
         run: python3 -m unittest discover -s tools/tests
 
+      - id: uv
+        if: ${{ !cancelled() }}
+        uses: astral-sh/setup-uv@v10.2.0
+        with:
+          version: "0.12.23"
+          enable-cache: false
+
+      - id: workspace
+        name: Python workspace, locked
+        if: ${{ !cancelled() && steps.uv.outcome == 'success' }}
+        run: uv sync --frozen --all-packages
+
+      - name: Python lint and format
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
+        run: uv run --frozen ruff check && uv run --frozen ruff format --check
+
+      - name: Contracts gate
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
+        run: uv run --frozen mypy contracts && uv run --frozen pytest contracts/tests
+
       - name: No file over 512 KB
         if: ${{ !cancelled() }}
         run: |
