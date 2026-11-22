@@ -75,6 +75,7 @@ class PermissionAnswer(Message):
 
 class Cancel(Message):
     type: Literal["cancel"] = "cancel"
+    reason: str | None = None
 
 
 type Event = Annotated[

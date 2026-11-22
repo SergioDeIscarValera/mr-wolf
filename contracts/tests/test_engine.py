@@ -17,7 +17,7 @@ EVENTS = [
 COMMANDS = [
     {"type": "prompt", "text": "Clean the car."},
     {"type": "permission.answer", "request_id": "r1", "allow": True, "reason": None},
-    {"type": "cancel"},
+    {"type": "cancel", "reason": None},
 ]
 
 
