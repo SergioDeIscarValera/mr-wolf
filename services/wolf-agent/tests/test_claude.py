@@ -105,14 +105,14 @@ async def test_a_denied_permission_reaches_the_agent_with_its_reason() -> None:
 async def test_cancel_interrupts_and_the_turn_ends_cancelled() -> None:
     async def cancel(session: ClaudeSession, event: wire.Event) -> None:
         if isinstance(event, wire.Text):
-            await session.send(wire.Cancel())
+            await session.send(wire.Cancel(reason="Over the limit."))
 
     async def stopped(client: FakeClient) -> sdk.ResultMessage:
         await client.interrupted.wait()
         return DONE
 
     seen, _ = await turn([says("Working."), stopped], cancel)
-    assert seen[-1] == wire.TurnFinished(outcome="cancelled")
+    assert seen[-1] == wire.TurnFinished(outcome="cancelled", detail="Over the limit.")
 
 
 @pytest.mark.live
