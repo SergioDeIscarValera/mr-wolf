@@ -21,7 +21,7 @@ class ClaudeSession(Session):
         self._events: asyncio.Queue[wire.Event | None] = asyncio.Queue()
         self._pending: dict[str, asyncio.Future[wire.PermissionAnswer]] = {}
         self._turn: asyncio.Task[None] | None = None
-        self._started = False
+        self._started = self._cancelled = False
         self._client = client(
             sdk.ClaudeAgentOptions(
                 cwd=spec.cwd,
@@ -47,10 +47,14 @@ class ClaudeSession(Session):
     async def send(self, command: wire.Command) -> None:
         match command:
             case wire.Prompt(text=text):
+                self._cancelled = False
                 await self._client.query(text)
                 self._turn = asyncio.create_task(self._run_turn())
             case wire.PermissionAnswer(request_id=request_id):
                 self._pending.pop(request_id).set_result(command)
+            case wire.Cancel():
+                self._cancelled = True
+                await self._client.interrupt()
 
     async def close(self) -> None:
         if self._turn is not None:
@@ -83,4 +87,6 @@ class ClaudeSession(Session):
             if self._started:
                 return
             self._started = True
+        if isinstance(event, wire.TurnFinished) and self._cancelled:
+            event = wire.TurnFinished(outcome="cancelled")
         self._events.put_nowait(event)

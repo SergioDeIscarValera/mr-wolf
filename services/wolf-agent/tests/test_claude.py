@@ -99,3 +99,16 @@ async def test_a_denied_permission_reaches_the_agent_with_its_reason() -> None:
 
     _, client = await turn([ask, DONE], deny)
     assert client.decision == sdk.PermissionResultDeny(message="No.")
+
+
+async def test_cancel_interrupts_and_the_turn_ends_cancelled() -> None:
+    async def cancel(session: ClaudeSession, event: wire.Event) -> None:
+        if isinstance(event, wire.Text):
+            await session.send(wire.Cancel())
+
+    async def stopped(client: FakeClient) -> sdk.ResultMessage:
+        await client.interrupted.wait()
+        return DONE
+
+    seen, _ = await turn([says("Working."), stopped], cancel)
+    assert seen[-1] == wire.TurnFinished(outcome="cancelled")
