@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import claude_agent_sdk as sdk
 
-from wolf_agent.claude_events import translate
+from wolf_agent.claude_events import translate, usage
 from wolf_agent.engine import Engine, Session, SessionSpec
 from wolf_contracts import engine as wire
 
@@ -100,13 +100,7 @@ class ClaudeEngine(Engine):
         return session
 
     async def usage(self) -> wire.UsageReported | None:
-        # The allowance only comes with a reply, so this asks for the smallest one.
-        options = sdk.ClaudeAgentOptions(
-            model="haiku", max_turns=1, tools=[], setting_sources=[], system_prompt="Reply: ok"
-        )
-        seen = None
-        async for message in sdk.query(prompt="ok", options=options):
-            for event in translate(message):
-                if isinstance(event, wire.UsageReported):
-                    seen = event
-        return seen
+        async with sdk.ClaudeSDKClient(sdk.ClaudeAgentOptions(setting_sources=[])) as client:
+            # The SDK has no public call for this request of the CLI. It spends nothing.
+            reply = await client._query._send_control_request({"subtype": "get_usage"})  # type: ignore[union-attr]
+        return usage(reply)
