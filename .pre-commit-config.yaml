@@ -73,6 +73,13 @@ repos:
         pass_filenames: false
         files: ^(services/wolf-api/|services/wolf-agent/|contracts/|pyproject\.toml$|uv\.lock$)
 
+      - id: web-gate
+        name: web gate
+        entry: bash -c 'cd apps/wolf-web && pnpm -s check'
+        language: system
+        pass_filenames: false
+        files: ^apps/wolf-web/
+
       - id: tools-tests
         name: tooling tests
         entry: env PYTHONPATH=tools python3 -m unittest discover -s tools/tests
