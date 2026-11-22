@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint --deny-warnings",
+    "contracts": "uv run --frozen python -m wolf_contracts.api | json2ts --unreachableDefinitions --no-additionalProperties -o src/contracts.gen.ts",
     "test": "vitest run",
     "check": "tsc -b && oxlint --deny-warnings && vitest run",
     "preview": "vite preview"
@@ -28,6 +29,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "jsdom": "^31.0.1",
+    "json-schema-to-typescript": "^16.0.0",
     "oxlint": "^1.90.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.6",
