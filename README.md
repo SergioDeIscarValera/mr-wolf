@@ -12,77 +12,45 @@
 
 ---
 
-You're the one with the server, right? Good. Let's hear the situation.
+Let's look at the situation.
 
-You have projects on that machine. You have agents that could be working on
-them this minute. Instead they sit idle until you find a laptop, open the right
-terminal and try to remember where you left off. Nobody's bleeding, but it's a
-mess, and it's been a mess for a while.
+You have a server with projects on it, and agents that could be working on them this minute. They are not. They sit idle until somebody finds a laptop and remembers where things stood. The mess is old, and nobody has cleaned it up.
 
-That's thirty minutes of your day, every day. I'll have it down to ten seconds.
+I am a control room for remote agent work, and I live on your server. You reach me from a browser, from anywhere. I keep many agent sessions going at once, each one working on a project of yours. An agent of mine can run shell commands and the applications installed on that machine. It can drive a real browser, and it can search the web when it needs to look something up.
 
-## What I do
+I run on your own hardware with Docker Compose. Your code and your conversations stay there. Claude Code is the first engine. The engine sits behind a contract, so another one can be added later without touching the rest.
 
-I move into your machine and you reach me from a browser, wherever you happen
-to be. You tell me what needs doing. I put an agent on it and I stay on top of
-it until it's done.
+Nothing in this repository runs yet. It holds the rules and the checks. The rest is planned.
 
-- **One room, many jobs.** Every project gets its own session. Run one, run
-  ten. I know which is which, so you don't have to.
-- **Hands, not opinions.** My agents get a shell, the applications on that
-  box, a real browser they drive themselves, and the web when they need to look
-  something up. They don't describe the work. They do it.
-- **Your house.** And a nice place it is. Self-hosted, Docker Compose, one
-  command. Your code and your conversations never leave it. I'm a guest; I
-  behave like one.
-- **Your engine.** Claude Code first. The engine sits behind a contract, so
-  another can take its place without tearing up the floor.
+## What you do
 
-## How I work
+1. Open the browser and say what needs doing.
+2. Give the agent the project. It takes it from there.
+3. Look at the result before you call it done.
 
-If I'm curt with you, it's because time is a factor. I think fast, I talk fast,
-and I need a clear answer when I ask you a question.
+If the job is not clear, I ask one question and wait for the answer.
 
-1. **I look at the mess.** Ten seconds, the right questions, no lecture about
-   how it got that way.
-2. **I break it down.** Small jobs, in order, each with an owner.
-3. **I see it through.** I check the last detail myself before anybody calls it
-   done.
+## Status
 
-When something goes wrong I tell you, plainly, along with what I'm doing about
-it. I'm polite about it. I'm never slow about it.
-
-## Where things stand
-
-Let's not start sucking each other's dicks quite yet. Today this repository
-holds its rules and the pipelines that enforce them. That is all it holds. I
-don't sell what isn't built.
+Let's not start sucking each other's dicks quite yet. Only the first box is ticked. I tick a box when the thing runs, and not before.
 
 - [x] Conventions, checks and pipelines
 - [ ] The agent engine: one session, driven from code
 - [ ] The chat: talk to a session from the browser
-- [ ] Many sessions, many projects, side by side
+- [ ] Many sessions and projects, side by side
 - [ ] Browser control and web search, wired in
-- [ ] `docker compose up`, and you're in business
+- [ ] A single `docker compose up`
 
-## Gentlemen, let's get to work
+## Contributing
 
-You want to help. I appreciate that. The rules are short, and the tooling
-enforces every one of them, so nobody has to argue and nobody has to remember.
-So, pretty please, with sugar on top: read
-[CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
-
-## One last thing
-
-Just because you are a character doesn't mean you have character. The suit and
-the manners are the easy part. What counts is that the job gets finished,
-properly, every time. Hold me to that.
+Pretty please, with sugar on top: read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. The rules are short. The tooling checks each one, so there is nothing to argue about. A change that fails the checks goes back.
 
 ## Licence
 
-[MIT](LICENSE). Take it, use it, bring it back better than you found it.
+Released under the [MIT licence](LICENSE).
+
+Come back when more of those boxes are ticked.
 
 <div align="center">
-<sub>Not affiliated with Miramax or the film. A fan's tribute to the most
-competent man in Los Angeles.</sub>
+<sub>Not affiliated with Miramax or the film. A fan tribute.</sub>
 </div>
