@@ -1,0 +1,57 @@
+name: CI
+
+# The gate: deterministic, offline, fast. One job, every check a step, because
+# GitHub bills each job rounded up to a whole minute.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    # The rulesets require this exact name.
+    name: Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Tooling tests
+        env:
+          PYTHONPATH: tools
+        run: python3 -m unittest discover -s tools/tests
+
+      - name: No file over 512 KB
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          oversized="$(git ls-files -z | xargs -0 -r du -k | awk '$1 > 512 {print $2}')"
+          if [ -n "$oversized" ]; then
+            echo "::error::Files over 512 KB do not belong in git: $oversized" >&2
+            exit 1
+          fi
+
+      - name: Secret scan
+        if: ${{ !cancelled() }}
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          set -euo pipefail
+          curl -sSfL \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz gitleaks
+          ./gitleaks detect --source . --redact --no-banner --exit-code 1
