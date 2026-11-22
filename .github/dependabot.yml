@@ -7,6 +7,9 @@ updates:
     commit-message:
       prefix: "ci(repo)"
     open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ["*"]
 
   - package-ecosystem: uv
     directory: /
@@ -15,3 +18,6 @@ updates:
     commit-message:
       prefix: "build(repo)"
     open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ["*"]
