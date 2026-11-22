@@ -99,12 +99,22 @@ export interface Window {
   resets_at?: number | null;
 }
 /**
+ * One entry of a session transcript: what the agent emitted, or the prompt it was sent.
+ *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Frame".
  */
 export interface Frame {
   seq: number;
-  event: Event;
+  event: Event | Prompt;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Prompt".
+ */
+export interface Prompt {
+  type?: "prompt";
+  text: string;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -165,12 +175,4 @@ export interface PermissionAnswer {
   request_id: string;
   allow: boolean;
   reason?: string | null;
-}
-/**
- * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
- * via the `definition` "Prompt".
- */
-export interface Prompt {
-  type?: "prompt";
-  text: string;
 }
