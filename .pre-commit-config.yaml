@@ -52,6 +52,13 @@ repos:
         pass_filenames: false
         files: (\.py|^pyproject\.toml)$
 
+      - id: contracts-gate
+        name: contracts gate
+        entry: bash -c 'uv run --frozen mypy contracts && uv run --frozen pytest contracts/tests'
+        language: system
+        pass_filenames: false
+        files: ^(contracts/|pyproject\.toml$|uv\.lock$)
+
       - id: tools-tests
         name: tooling tests
         entry: env PYTHONPATH=tools python3 -m unittest discover -s tools/tests
