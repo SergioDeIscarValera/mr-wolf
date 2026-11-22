@@ -1,0 +1,27 @@
+"""What every agent engine offers, whatever runs underneath."""
+
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from wolf_contracts.engine import Command, Event
+
+
+@dataclass(frozen=True)
+class SessionSpec:
+    cwd: Path
+    resume: str | None = None
+    instructions: str = ""
+
+
+class Session(Protocol):
+    def events(self) -> AsyncIterator[Event]: ...
+
+    async def send(self, command: Command) -> None: ...
+
+    async def close(self) -> None: ...
+
+
+class Engine(Protocol):
+    async def open(self, spec: SessionSpec) -> Session: ...
