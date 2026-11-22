@@ -22,7 +22,21 @@ streamed updates, permission requests and cancellation.
 | Command | `permission.answer` | Allow or deny a request, by `request_id` |
 | Command | `cancel` | Stop the turn in progress, with an optional reason |
 
-A change that breaks a reader bumps `VERSION` and updates both sides in the same
+## API
+
+`wolf_contracts.api` is what the API serves. Sessions take the engine's
+commands and stream its events, so the two contracts share their messages.
+
+| Model | Where | Meaning |
+| --- | --- | --- |
+| `Project` | `GET /projects` | A directory sessions may work in |
+| `SessionRequest` | `POST /sessions` | The project to open, and the engine session to resume |
+| `SessionInfo` | `/sessions` | A session and whether it is `idle`, `busy` or `closed` |
+| `Frame` | `WS /sessions/{id}/stream` | One event with `seq`, its place in the stream, so a reader resumes after the last one it saw |
+| `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
+| `Problem` | Every error | A stable `code` and a `message` for a person |
+
+A change that breaks a reader bumps the `VERSION` of its module and updates both sides in the same
 pull request. The JSON Schema for other languages:
 
 ```bash

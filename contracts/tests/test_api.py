@@ -1,0 +1,16 @@
+import pytest
+from pydantic import ValidationError
+
+from wolf_contracts.api import Frame, SessionInfo
+from wolf_contracts.engine import Text
+
+
+def test_a_frame_carries_any_event_with_its_place_in_the_stream() -> None:
+    frame = Frame.model_validate({"seq": 3, "event": {"type": "text", "text": "It's handled."}})
+    assert frame == Frame(seq=3, event=Text(text="It's handled."))
+    assert Frame.model_validate_json(frame.model_dump_json()) == frame
+
+
+def test_a_session_is_idle_busy_or_closed() -> None:
+    with pytest.raises(ValidationError):
+        SessionInfo.model_validate({"id": "a1", "project": "car", "state": "waiting"})
