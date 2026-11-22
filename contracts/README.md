@@ -32,7 +32,7 @@ commands and stream its events, so the two contracts share their messages.
 | `Project` | `GET /projects` | A directory sessions may work in |
 | `SessionRequest` | `POST /sessions` | The project to open, and the engine session to resume |
 | `SessionInfo` | `/sessions` | A session and whether it is `idle`, `busy` or `closed` |
-| `Frame` | `WS /sessions/{id}/stream` | One event with `seq`, its place in the stream, so a reader resumes after the last one it saw |
+| `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
 | `Problem` | Every error | A stable `code` and a `message` for a person |
 

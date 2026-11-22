@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from wolf_contracts.api import Frame, SessionInfo, schema
-from wolf_contracts.engine import Text
+from wolf_contracts.engine import Prompt, Text
 
 
 def test_a_frame_carries_any_event_with_its_place_in_the_stream() -> None:
@@ -20,3 +20,8 @@ def test_the_schema_defines_what_a_client_sends_and_receives() -> None:
     definitions = schema()["$defs"]
     assert {"Frame", "SessionInfo", "Problem", "Event", "Command", "Prompt"} <= definitions.keys()
     assert "$defs" not in definitions["Command"]
+
+
+def test_a_frame_also_carries_the_prompt_a_session_was_sent() -> None:
+    frame = Frame.model_validate({"seq": 1, "event": {"type": "prompt", "text": "Clean the car."}})
+    assert frame.event == Prompt(text="Clean the car.")

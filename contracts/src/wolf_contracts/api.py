@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 from pydantic_core import CoreSchema
 
-from wolf_contracts.engine import COMMAND, EVENT, Event, Message, UsageReported
+from wolf_contracts.engine import COMMAND, EVENT, Event, Message, Prompt, UsageReported
 
 VERSION = 1
 
@@ -27,8 +27,10 @@ class SessionInfo(Message):
 
 
 class Frame(Message):
+    """One entry of a session transcript: what the agent emitted, or the prompt it was sent."""
+
     seq: int
-    event: Event
+    event: Event | Prompt
 
 
 class UsageStatus(Message):
