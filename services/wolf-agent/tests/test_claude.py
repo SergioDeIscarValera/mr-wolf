@@ -81,3 +81,21 @@ async def test_a_prompt_runs_a_turn_in_the_directory_with_the_instructions() -> 
 async def test_a_turn_that_breaks_still_ends() -> None:
     seen, _ = await turn([INIT, RuntimeError("the process died")])
     assert seen[-1] == wire.TurnFinished(outcome="failed", detail="the process died")
+
+
+async def test_a_denied_permission_reaches_the_agent_with_its_reason() -> None:
+    async def ask(client: FakeClient) -> sdk.AssistantMessage:
+        assert client.options.can_use_tool is not None
+        client.decision = await client.options.can_use_tool(
+            "Bash", {"command": "rm -rf /"}, sdk.ToolPermissionContext()
+        )
+        return says("Understood.")
+
+    async def deny(session: ClaudeSession, event: wire.Event) -> None:
+        if isinstance(event, wire.PermissionRequest):
+            await session.send(
+                wire.PermissionAnswer(request_id=event.request_id, allow=False, reason="No.")
+            )
+
+    _, client = await turn([ask, DONE], deny)
+    assert client.decision == sdk.PermissionResultDeny(message="No.")

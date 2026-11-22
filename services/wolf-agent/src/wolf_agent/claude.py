@@ -2,6 +2,8 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
+from typing import Any
+from uuid import uuid4
 
 import claude_agent_sdk as sdk
 
@@ -17,6 +19,7 @@ class ClaudeSession(Session):
         client: Callable[[sdk.ClaudeAgentOptions], sdk.ClaudeSDKClient] = sdk.ClaudeSDKClient,
     ) -> None:
         self._events: asyncio.Queue[wire.Event | None] = asyncio.Queue()
+        self._pending: dict[str, asyncio.Future[wire.PermissionAnswer]] = {}
         self._turn: asyncio.Task[None] | None = None
         self._started = False
         self._client = client(
@@ -30,6 +33,7 @@ class ClaudeSession(Session):
                 },
                 # The session behaves as one started from a terminal in that directory.
                 setting_sources=["user", "project", "local"],
+                can_use_tool=self._ask,
             )
         )
 
@@ -45,6 +49,8 @@ class ClaudeSession(Session):
             case wire.Prompt(text=text):
                 await self._client.query(text)
                 self._turn = asyncio.create_task(self._run_turn())
+            case wire.PermissionAnswer(request_id=request_id):
+                self._pending.pop(request_id).set_result(command)
 
     async def close(self) -> None:
         if self._turn is not None:
@@ -60,6 +66,17 @@ class ClaudeSession(Session):
         except Exception as error:
             # Whoever listens must always see the turn end.
             self._emit(wire.TurnFinished(outcome="failed", detail=str(error)))
+
+    async def _ask(
+        self, tool: str, tool_input: dict[str, Any], _context: sdk.ToolPermissionContext
+    ) -> sdk.PermissionResultAllow | sdk.PermissionResultDeny:
+        request_id = uuid4().hex
+        answer = self._pending[request_id] = asyncio.get_running_loop().create_future()
+        self._emit(wire.PermissionRequest(request_id=request_id, tool=tool, input=tool_input))
+        reply = await answer
+        if reply.allow:
+            return sdk.PermissionResultAllow()
+        return sdk.PermissionResultDeny(message=reply.reason or "Denied by the user.")
 
     def _emit(self, event: wire.Event) -> None:
         if isinstance(event, wire.SessionStarted):
