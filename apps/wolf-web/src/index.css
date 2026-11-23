@@ -79,11 +79,33 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
   }
   body {
-    @apply bg-background font-sans text-sm text-foreground antialiased;
+    @apply bg-background font-sans text-[0.8125rem] text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss03';
   }
   button:not(:disabled) {
     cursor: pointer;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 35%, transparent);
+  }
+  .material-symbols-outlined {
+    font-variation-settings: 'opsz' 20, 'wght' 400;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 1.5s !important;
+    transition-duration: 0s !important;
   }
 }
