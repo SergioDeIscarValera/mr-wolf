@@ -42,10 +42,10 @@ async def open_session(request: SessionRequest, wolf: Wolf) -> SessionInfo:
         cwd=directory,
         resume=request.resume,
         instructions=WOLFE,
-        model=wolf.settings.model,
-        effort=wolf.settings.effort,
+        model=request.model or wolf.settings.model,
+        effort=request.effort or wolf.settings.effort,
     )
-    session = LiveSession(request.project, await wolf.engine.open(spec))
+    session = LiveSession(request.project, spec, await wolf.engine.open(spec))
     wolf.registry.add(session)
     return session.info
 

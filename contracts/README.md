@@ -30,7 +30,8 @@ commands and stream its events, so the two contracts share their messages.
 | Model | Where | Meaning |
 | --- | --- | --- |
 | `Project` | `GET /projects` | A directory sessions may work in |
-| `SessionRequest` | `POST /sessions` | The project to open, and the engine session to resume |
+| `Options` | `GET /options` | The models and efforts a session can open with, and the defaults |
+| `SessionRequest` | `POST /sessions` | The project to open, the engine session to resume, and the model and effort if chosen |
 | `SessionInfo` | `/sessions` | A session and whether it is `idle`, `busy` or `closed` |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |

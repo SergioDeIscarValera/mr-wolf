@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from wolf_contracts.api import Frame, SessionInfo, schema
+from wolf_contracts.api import Frame, SessionInfo, SessionRequest, schema
 from wolf_contracts.engine import Prompt, Text
 
 
@@ -25,3 +25,10 @@ def test_the_schema_defines_what_a_client_sends_and_receives() -> None:
 def test_a_frame_also_carries_the_prompt_a_session_was_sent() -> None:
     frame = Frame.model_validate({"seq": 1, "event": {"type": "prompt", "text": "Clean the car."}})
     assert frame.event == Prompt(text="Clean the car.")
+
+
+def test_a_session_request_only_takes_a_known_effort() -> None:
+    request = SessionRequest(project="car", model="haiku", effort="low")
+    assert SessionRequest.model_validate_json(request.model_dump_json()) == request
+    with pytest.raises(ValidationError):
+        SessionRequest.model_validate({"project": "car", "effort": "heroic"})

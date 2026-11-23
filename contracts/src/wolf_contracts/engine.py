@@ -51,6 +51,18 @@ class TurnFinished(Message):
     detail: str | None = None
 
 
+type Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
+class ModelOption(Message):
+    """A model an engine can run a session on, and the efforts it accepts."""
+
+    id: str
+    name: str
+    description: str = ""
+    efforts: list[Effort] = []
+
+
 class Window(Message):
     used: float = Field(ge=0)
     resets_at: int | None = None

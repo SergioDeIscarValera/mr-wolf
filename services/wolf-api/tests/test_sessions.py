@@ -15,8 +15,9 @@ DONE = TurnFinished(outcome="completed")
 
 
 async def live() -> tuple[LiveSession, FakeSession]:
-    inner = await FakeEngine().open(SessionSpec(cwd=Path("/srv/car")))
-    return LiveSession("car", inner), inner
+    spec = SessionSpec(cwd=Path("/srv/car"))
+    inner = await FakeEngine().open(spec)
+    return LiveSession("car", spec, inner), inner
 
 
 async def test_events_are_numbered_and_a_reader_resumes_after_the_last_it_saw() -> None:

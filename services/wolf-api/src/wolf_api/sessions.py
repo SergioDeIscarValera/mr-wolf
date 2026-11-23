@@ -5,16 +5,16 @@ from collections.abc import AsyncIterator
 from typing import Literal
 from uuid import uuid4
 
-from wolf_agent.engine import Session
+from wolf_agent.engine import Session, SessionSpec
 from wolf_api.errors import ApiError
 from wolf_contracts.api import Frame, SessionInfo
 from wolf_contracts.engine import Command, Event, Prompt, TurnFinished
 
 
 class LiveSession:
-    def __init__(self, project: str, session: Session) -> None:
+    def __init__(self, project: str, spec: SessionSpec, session: Session) -> None:
         self.id = uuid4().hex
-        self.project = project
+        self.project, self.spec = project, spec
         self.state: Literal["idle", "busy", "closed"] = "idle"
         self._session = session
         self._frames: list[Frame] = []
@@ -23,7 +23,13 @@ class LiveSession:
 
     @property
     def info(self) -> SessionInfo:
-        return SessionInfo(id=self.id, project=self.project, state=self.state)
+        return SessionInfo(
+            id=self.id,
+            project=self.project,
+            state=self.state,
+            model=self.spec.model,
+            effort=self.spec.effort,
+        )
 
     async def send(self, command: Command) -> None:
         if self.state == "closed":

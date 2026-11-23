@@ -7,6 +7,11 @@
 
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Effort".
+ */
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Event".
  */
 export type Event = SessionStarted | Text | ToolCall | ToolResult | PermissionRequest | TurnFinished | UsageReported;
@@ -117,6 +122,29 @@ export interface Prompt {
   text: string;
 }
 /**
+ * A model an engine can run a session on, and the efforts it accepts.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ModelOption".
+ */
+export interface ModelOption {
+  id: string;
+  name: string;
+  description?: string;
+  efforts?: Effort[];
+}
+/**
+ * What a session can be opened with, and what it gets when nothing is chosen.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Options".
+ */
+export interface Options {
+  models: ModelOption[];
+  model: string | null;
+  effort: Effort;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Problem".
  */
@@ -139,14 +167,20 @@ export interface SessionInfo {
   id: string;
   project: string;
   state: "idle" | "busy" | "closed";
+  model?: string | null;
+  effort?: Effort | null;
 }
 /**
+ * Unset, the model and the effort are the ones the deployment set.
+ *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "SessionRequest".
  */
 export interface SessionRequest {
   project: string;
   resume?: string | null;
+  model?: string | null;
+  effort?: Effort | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema

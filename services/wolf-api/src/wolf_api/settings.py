@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import get_args
 
-from wolf_agent.engine import Effort
 from wolf_agent.usage import LIMITS
+from wolf_contracts.engine import Effort
 
 
 @dataclass(frozen=True)

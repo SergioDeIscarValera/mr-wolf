@@ -3,11 +3,9 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Protocol
 
-from wolf_contracts.engine import Command, Event, UsageReported
-
-type Effort = Literal["low", "medium", "high", "xhigh", "max"]
+from wolf_contracts.engine import Command, Effort, Event, UsageReported
 
 
 @dataclass(frozen=True)

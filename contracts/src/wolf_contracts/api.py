@@ -6,7 +6,16 @@ from typing import Any, Literal
 from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 from pydantic_core import CoreSchema
 
-from wolf_contracts.engine import COMMAND, EVENT, Event, Message, Prompt, UsageReported
+from wolf_contracts.engine import (
+    COMMAND,
+    EVENT,
+    Effort,
+    Event,
+    Message,
+    ModelOption,
+    Prompt,
+    UsageReported,
+)
 
 VERSION = 1
 
@@ -16,14 +25,28 @@ class Project(Message):
 
 
 class SessionRequest(Message):
+    """Unset, the model and the effort are the ones the deployment set."""
+
     project: str
     resume: str | None = None
+    model: str | None = None
+    effort: Effort | None = None
 
 
 class SessionInfo(Message):
     id: str
     project: str
     state: Literal["idle", "busy", "closed"]
+    model: str | None = None
+    effort: Effort | None = None
+
+
+class Options(Message):
+    """What a session can be opened with, and what it gets when nothing is chosen."""
+
+    models: list[ModelOption]
+    model: str | None
+    effort: Effort
 
 
 class Frame(Message):
@@ -52,7 +75,7 @@ class _FieldsUntitled(GenerateJsonSchema):
 
 def schema() -> dict[str, Any]:
     """Every model a client needs, as the definitions of one JSON Schema."""
-    models = (Project, SessionRequest, SessionInfo, Frame, UsageStatus, Problem)
+    models = (Project, SessionRequest, SessionInfo, Options, Frame, UsageStatus, Problem)
     _, served = models_json_schema(
         [(model, "serialization") for model in models], schema_generator=_FieldsUntitled
     )
