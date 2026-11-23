@@ -3,30 +3,46 @@ import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
 import { Sidebar } from '@/components/Sidebar'
 import { UsageBar } from '@/components/UsageBar'
+import type { Effort } from '@/contracts.gen'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
+import { modelName } from '@/lib/options'
 
 export default function App() {
-  const { projects, sessions, usage, error, refresh } = useWorkspace()
+  const { projects, sessions, usage, options, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
+  const [failure, setFailure] = useState<string>()
   const session = sessions.find(({ id }) => id === selected)
 
-  const open = async (project: string) => {
-    const opened = await api.open({ project })
-    await refresh()
-    setSelected(opened.id)
-  }
-  const close = async (id: string) => {
-    await api.close(id)
-    await refresh()
-  }
+  const run = (action: () => Promise<void>) =>
+    action().then(
+      () => setFailure(undefined),
+      (thrown: Error) => setFailure(thrown.message),
+    )
+  const open = (project: string, model?: string, effort?: Effort) =>
+    run(async () => {
+      const opened = await api.open({ project, model, effort })
+      await refresh()
+      setSelected(opened.id)
+    })
+  const close = (id: string) =>
+    run(async () => {
+      await api.close(id)
+      await refresh()
+    })
 
+  const problem = failure ?? error
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex items-center gap-3 border-b px-4 py-2.5">
+      <header className="flex h-11 shrink-0 items-center gap-2.5 border-b px-4">
         <Icon name="pets" className="text-primary" />
-        <h1 className="font-medium">Mr. Wolf</h1>
-        {error && <span className="text-xs text-destructive">{error}</span>}
+        <h1 className="font-semibold tracking-tight">Mr. Wolf</h1>
+        {problem && (
+          <p role="alert" className="ml-4 flex min-w-0 items-center gap-1.5 text-xs text-destructive">
+            <Icon name="error" className="text-[1rem]!" />
+            <span className="truncate">{problem}</span>
+          </p>
+        )}
         <div className="ml-auto">
           <UsageBar status={usage} />
         </div>
@@ -35,16 +51,26 @@ export default function App() {
         <Sidebar
           projects={projects}
           sessions={sessions}
+          options={options}
           selected={selected}
           onSelect={setSelected}
-          onOpen={(project) => void open(project)}
+          onOpen={(project, model, effort) => void open(project, model, effort)}
           onClose={(id) => void close(id)}
         />
         {session ? (
-          <Chat key={session.id} session={session} onTurn={refresh} />
+          <Chat
+            key={session.id}
+            session={session}
+            model={modelName(options, session.model)}
+            onTurn={refresh}
+          />
         ) : (
-          <main className="grid flex-1 place-items-center text-muted-foreground">
-            Pick a project to start a session.
+          <main className="grid flex-1 place-items-center p-6">
+            <div className="max-w-xs text-center text-muted-foreground">
+              <Icon name="forum" className="mb-3 text-[2rem]! text-muted-foreground/60" />
+              <p className="text-sm text-foreground">No session open here.</p>
+              <p>Pick a model and an effort on the left, then the project to work in.</p>
+            </div>
           </main>
         )}
       </div>

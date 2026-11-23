@@ -11,19 +11,14 @@ const receive = (...events: Frame['event'][]) =>
   events.forEach((event, index) => socket.onmessage?.({ data: JSON.stringify({ seq: index + 1, event }) }))
 
 beforeEach(() => {
-  // jsdom has no layout, and the scroll area observes it.
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  )
-  Element.prototype.scrollIntoView = () => Promise.resolve() as unknown as void
   let sessions: (typeof SESSION)[] = []
   vi.spyOn(api, 'projects').mockResolvedValue([{ name: 'car' }])
   vi.spyOn(api, 'sessions').mockImplementation(async () => sessions)
+  vi.spyOn(api, 'options').mockResolvedValue({
+    models: [{ id: 'haiku', name: 'Haiku 5.5', efforts: ['low', 'medium'] }],
+    model: 'haiku',
+    effort: 'medium',
+  })
   vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: { five_hour: 0.8 } })
   vi.spyOn(api, 'send').mockResolvedValue()
   vi.spyOn(api, 'open').mockImplementation(async () => {
@@ -39,7 +34,9 @@ beforeEach(() => {
 test('a session opens from a project, takes a prompt and asks before using a tool', async () => {
   const user = userEvent.setup()
   const { unmount } = render(<App />)
+  await screen.findByText('Haiku 5.5')
   await user.click(await screen.findByRole('button', { name: /car/ }))
+  expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium' })
   await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
   expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.' })
 
