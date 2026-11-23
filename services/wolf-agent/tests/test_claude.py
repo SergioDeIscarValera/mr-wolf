@@ -139,3 +139,9 @@ async def test_live_usage_names_the_windows_the_limits_are_set_on() -> None:
     usage = await ClaudeEngine().usage()
     assert usage is not None
     assert {"five_hour", "seven_day"} <= usage.windows.keys()
+
+
+@pytest.mark.live
+async def test_live_models_include_one_that_takes_an_effort() -> None:
+    listed = await ClaudeEngine().models()
+    assert any(model.efforts for model in listed)

@@ -1,6 +1,6 @@
 import claude_agent_sdk as sdk
 
-from wolf_agent.claude_events import translate, usage
+from wolf_agent.claude_events import models, translate, usage
 from wolf_contracts import engine as wire
 
 
@@ -68,3 +68,27 @@ def test_the_usage_answer_becomes_fractions_and_timestamps() -> None:
         }
     )
     assert usage({"rate_limits_available": False}) is None
+
+
+def test_the_models_of_the_cli_keep_their_name_and_efforts() -> None:
+    listed = {
+        "models": [
+            {
+                "value": "haiku",
+                "displayName": "Haiku 5.5",
+                "description": "Fastest for quick answers",
+                "supportedEffortLevels": ["low", "medium"],
+            },
+            {"value": "claude-haiku-4-5", "displayName": "Haiku 4.5"},
+        ]
+    }
+    assert models(listed) == [
+        wire.ModelOption(
+            id="haiku",
+            name="Haiku 5.5",
+            description="Fastest for quick answers",
+            efforts=["low", "medium"],
+        ),
+        wire.ModelOption(id="claude-haiku-4-5", name="Haiku 4.5"),
+    ]
+    assert models(None) == []

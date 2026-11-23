@@ -23,6 +23,9 @@ of its directory, as one started from a terminal there would.
 hard it thinks, from `low` to `max`. Left unset, each keeps the default of the
 login.
 
+`Engine.models()` lists the models the login offers, each with the efforts it
+accepts. It spends nothing.
+
 Every tool the settings do not already allow becomes a `permission.request`,
 and the turn waits for its `permission.answer`.
 

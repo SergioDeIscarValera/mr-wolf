@@ -59,6 +59,9 @@ class GuardedEngine(Engine):
     async def usage(self) -> wire.UsageReported | None:
         return await self._inner.usage()
 
+    async def models(self) -> list[wire.ModelOption]:
+        return await self._inner.models()
+
     async def refusal(self) -> str | None:
         await self.measure()
         return self.guard.refusal()

@@ -47,3 +47,6 @@ class FakeEngine(Engine):
         if isinstance(reading, Exception):
             raise reading
         return reading
+
+    async def models(self) -> list[wire.ModelOption]:
+        return [wire.ModelOption(id="haiku", name="Haiku", efforts=["low", "medium"])]
