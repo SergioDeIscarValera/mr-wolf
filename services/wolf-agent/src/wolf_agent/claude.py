@@ -28,6 +28,7 @@ class ClaudeSession(Session):
                 cwd=spec.cwd,
                 resume=spec.resume,
                 model=spec.model,
+                effort=spec.effort,
                 system_prompt={
                     "type": "preset",
                     "preset": "claude_code",

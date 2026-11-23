@@ -3,9 +3,11 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from wolf_contracts.engine import Command, Event, UsageReported
+
+type Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
 @dataclass(frozen=True)
@@ -14,6 +16,7 @@ class SessionSpec:
     resume: str | None = None
     instructions: str = ""
     model: str | None = None
+    effort: Effort | None = None
 
 
 class Session(Protocol):
