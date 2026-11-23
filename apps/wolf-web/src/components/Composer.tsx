@@ -1,7 +1,6 @@
 import { type KeyboardEvent, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 
 interface Props {
   busy: boolean
@@ -18,32 +17,36 @@ export function Composer({ busy, onPrompt, onStop }: Props) {
     setText('')
   }
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       submit()
     }
   }
 
   return (
-    <div className="flex items-end gap-2 border-t p-3">
-      <Textarea
+    <div className="rounded-xl border border-input bg-card transition-colors focus-within:border-ring/60">
+      <textarea
+        autoFocus
         aria-label="Message"
-        placeholder="What's the job?"
-        className="max-h-48 min-h-9 resize-none"
+        placeholder={busy ? 'Working on it. Stop it to send something else.' : "What's the job?"}
         rows={1}
+        className="field-sizing-content block max-h-48 min-h-10 w-full resize-none bg-transparent px-3.5 pt-3 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
       />
-      {busy ? (
-        <Button size="icon-lg" variant="destructive" aria-label="Stop" onClick={onStop}>
-          <Icon name="stop" />
-        </Button>
-      ) : (
-        <Button size="icon-lg" aria-label="Send" disabled={!text.trim()} onClick={submit}>
-          <Icon name="arrow_upward" />
-        </Button>
-      )}
+      <div className="flex items-center justify-between py-2 pr-2 pl-3.5">
+        <span className="text-xs text-muted-foreground">Enter to send, Shift + Enter for a new line</span>
+        {busy ? (
+          <Button size="icon-sm" variant="destructive" aria-label="Stop" onClick={onStop}>
+            <Icon name="stop" className="text-[1.125rem]!" />
+          </Button>
+        ) : (
+          <Button size="icon-sm" aria-label="Send" disabled={!text.trim()} onClick={submit}>
+            <Icon name="arrow_upward" className="text-[1.125rem]!" />
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
