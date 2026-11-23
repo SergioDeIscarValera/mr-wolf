@@ -1,25 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Composer } from '@/components/Composer'
 import { Icon } from '@/components/Icon'
+import { Spinner } from '@/components/Spinner'
 import { TranscriptItem } from '@/components/TranscriptItem'
-import { Badge } from '@/components/ui/badge'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import type { Command, SessionInfo } from '@/contracts.gen'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
+import { effortName } from '@/lib/options'
 import { transcript } from '@/lib/transcript'
 
+interface Props {
+  session: SessionInfo
+  model?: string
+  onTurn: () => void
+}
+
+const NEAR_PX = 80
+
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export function Chat({ session, onTurn }: { session: SessionInfo; onTurn: () => void }) {
+export function Chat({ session, model, onTurn }: Props) {
   const { frames, connected } = useSession(session.id)
-  const { items, busy, model } = useMemo(() => transcript(frames), [frames])
+  const { items, busy } = useMemo(() => transcript(frames), [frames])
   const [answered, setAnswered] = useState<string[]>([])
   const [error, setError] = useState<string>()
-  const bottom = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
 
+  // Follow the newest event, unless the reader scrolled up to read.
   useEffect(() => {
-    // Browsers return a promise here, and an effect may only return its clean-up.
-    void bottom.current?.scrollIntoView({ block: 'end' })
+    const box = scroller.current
+    if (box && following.current) box.scrollTop = box.scrollHeight
   }, [frames.length])
 
   // The list of sessions shows who is busy: tell it when that changes here.
@@ -38,15 +48,36 @@ export function Chat({ session, onTurn }: { session: SessionInfo; onTurn: () => 
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 border-b px-4 py-2.5">
-        <Icon name="folder" className="text-muted-foreground" />
-        <h2 className="font-medium">{session.project}</h2>
-        {model && <Badge variant="outline">{model}</Badge>}
-        {!connected && <Badge variant="destructive">Offline</Badge>}
+    <section aria-label={`Session in ${session.project}`} className="flex min-w-0 flex-1 flex-col">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
+        <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
+        <h2 className="truncate font-medium">{session.project}</h2>
+        <span className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+          {!connected && (
+            <span className="flex items-center gap-1.5 text-warning">
+              <Spinner className="size-3 text-warning" />
+              Reconnecting
+            </span>
+          )}
+          {model && <span>{model}</span>}
+          {session.effort && <span>{effortName(session.effort)} effort</span>}
+        </span>
       </header>
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
+
+      <div
+        ref={scroller}
+        className="min-h-0 flex-1 overflow-y-auto"
+        onScroll={({ currentTarget: box }) => {
+          following.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX
+        }}
+      >
+        <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-4 py-6">
+          {items.length === 0 && (
+            <div className="m-auto text-center text-muted-foreground">
+              <p className="text-sm text-foreground">Nothing said yet.</p>
+              <p>Describe the job. It works in {session.project} and asks before it acts.</p>
+            </div>
+          )}
           {items.map((item) => (
             <TranscriptItem
               key={item.seq}
@@ -55,12 +86,22 @@ export function Chat({ session, onTurn }: { session: SessionInfo; onTurn: () => 
               onAnswer={answer}
             />
           ))}
-          {busy && <Icon name="progress_activity" className="animate-spin self-start text-primary" />}
-          <div ref={bottom} />
+          {busy && (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Spinner className="size-3.5" />
+              Working
+            </p>
+          )}
         </div>
-      </ScrollArea>
-      {error && <p className="px-4 pb-2 text-xs text-destructive">{error}</p>}
-      <div className="mx-auto w-full max-w-3xl">
+      </div>
+
+      <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+        {error && (
+          <p role="alert" className="mb-2 flex items-center gap-2 text-xs text-destructive">
+            <Icon name="error" className="text-[1rem]!" />
+            {error}
+          </p>
+        )}
         <Composer
           busy={busy}
           onPrompt={(text) => void send({ type: 'prompt', text })}
