@@ -20,7 +20,7 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
     )
     spec = engine.opened[0][0]
     assert (spec.cwd.name, spec.resume, spec.instructions) == ("car", "s1", WOLFE)
-    assert spec.model == "haiku"
+    assert (spec.model, spec.effort) == ("haiku", "medium")
     assert client.get("/sessions").json() == [info]
     assert client.get(f"/sessions/{info['id']}").json() == info
 

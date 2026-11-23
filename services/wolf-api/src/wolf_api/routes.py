@@ -39,7 +39,11 @@ async def open_session(request: SessionRequest, wolf: Wolf) -> SessionInfo:
     if directory is None:
         raise ApiError(404, "project_not_found", f"No project {request.project}.")
     spec = SessionSpec(
-        cwd=directory, resume=request.resume, instructions=WOLFE, model=wolf.settings.model
+        cwd=directory,
+        resume=request.resume,
+        instructions=WOLFE,
+        model=wolf.settings.model,
+        effort=wolf.settings.effort,
     )
     session = LiveSession(request.project, await wolf.engine.open(spec))
     wolf.registry.add(session)
