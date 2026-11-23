@@ -1,11 +1,12 @@
 import { Icon } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
+import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import type { Item } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 
 const ENDS = {
-  refused: { icon: 'block', tone: 'text-warning', label: 'Refused' },
+  refused: { icon: 'block', tone: 'text-warning', label: 'Not started' },
   failed: { icon: 'error', tone: 'text-destructive', label: 'Failed' },
   cancelled: { icon: 'stop_circle', tone: 'text-muted-foreground', label: 'Stopped' },
   completed: { icon: 'check_circle', tone: 'text-muted-foreground', label: 'Done' },
@@ -17,7 +18,8 @@ function summary(input: Record<string, unknown>) {
   return typeof value === 'string' ? value : JSON.stringify(value ?? '')
 }
 
-const block = 'overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap'
+const block =
+  'max-h-80 overflow-auto rounded-md bg-background p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap'
 
 interface Props {
   item: Item
@@ -29,29 +31,41 @@ export function TranscriptItem({ item, answered, onAnswer }: Props) {
   switch (item.kind) {
     case 'prompt':
       return (
-        <p className="ml-auto max-w-[80%] rounded-xl bg-secondary px-3.5 py-2 whitespace-pre-wrap">
+        <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap">
           {item.text}
         </p>
       )
     case 'text':
-      return <Markdown>{item.text}</Markdown>
+      return (
+        <div className="text-sm">
+          <Markdown>{item.text}</Markdown>
+        </div>
+      )
     case 'tool':
       return (
-        <details className="rounded-lg border bg-card text-card-foreground">
-          <summary className="flex cursor-pointer items-center gap-2 px-3 py-2">
-            <Icon name="terminal" className="text-muted-foreground" />
+        <details className="group rounded-lg border bg-card open:pb-0">
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <Icon
+              name="chevron_right"
+              className="text-[1.125rem]! text-muted-foreground transition-transform group-open:rotate-90"
+            />
             <span className="font-medium">{item.call.tool}</span>
-            <code className="truncate font-mono text-xs text-muted-foreground">
+            <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
               {summary(item.call.input)}
             </code>
-            {item.result?.is_error && <Icon name="error" className="ml-auto text-destructive" />}
-            {!item.result && <Icon name="progress_activity" className="ml-auto animate-spin" />}
+            {!item.result && <Spinner className="size-3.5" />}
+            {item.result?.is_error && (
+              <Icon name="error" className="text-[1.125rem]! text-destructive" />
+            )}
+            {item.result && !item.result.is_error && (
+              <Icon name="check" className="text-[1.125rem]! text-muted-foreground" />
+            )}
           </summary>
-          <div className="space-y-2 border-t p-3">
+          <div className="space-y-2 border-t p-2">
             <pre className={block}>{JSON.stringify(item.call.input, null, 2)}</pre>
             {item.result && (
               <pre className={cn(block, item.result.is_error && 'text-destructive')}>
-                {item.result.output}
+                {item.result.output || 'No output.'}
               </pre>
             )}
           </div>
@@ -60,10 +74,21 @@ export function TranscriptItem({ item, answered, onAnswer }: Props) {
     case 'permission': {
       const waiting = item.open && !answered
       return (
-        <div className={cn('space-y-3 rounded-lg border p-3', waiting && 'border-warning/60')}>
+        <div
+          className={cn(
+            'space-y-3 rounded-lg border bg-card p-3',
+            waiting && 'border-warning/50 bg-warning/5',
+          )}
+        >
           <p className="flex items-center gap-2">
-            <Icon name="shield" className={waiting ? 'text-warning' : 'text-muted-foreground'} />
-            Wants to use <span className="font-medium">{item.request.tool}</span>
+            <Icon
+              name={waiting ? 'shield_question' : 'shield'}
+              className={cn('text-[1.125rem]!', waiting ? 'text-warning' : 'text-muted-foreground')}
+            />
+            <span>
+              {waiting ? 'Wants to use' : 'Asked to use'}{' '}
+              <span className="font-medium">{item.request.tool}</span>
+            </span>
           </p>
           <pre className={block}>{summary(item.request.input)}</pre>
           {waiting && (
@@ -86,10 +111,12 @@ export function TranscriptItem({ item, answered, onAnswer }: Props) {
     case 'end': {
       const end = ENDS[item.outcome]
       return (
-        <p className={cn('flex items-center gap-2 text-xs', end.tone)}>
-          <Icon name={end.icon} />
-          {end.label}
-          {item.detail && <span className="text-muted-foreground">{item.detail}</span>}
+        <p className={cn('flex items-start gap-2 text-xs', end.tone)}>
+          <Icon name={end.icon} className="text-[1rem]!" />
+          <span>
+            {end.label}
+            {item.detail && <span className="text-muted-foreground">. {item.detail}</span>}
+          </span>
         </p>
       )
     }
