@@ -16,11 +16,11 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
     info = opened.json()
     assert (opened.status_code, info) == (
         201,
-        {"id": info["id"], "project": "car", "state": "idle"},
+        {"id": info["id"], "project": "car", "state": "idle", "model": "haiku", "effort": "medium"},
     )
     spec = engine.opened[0][0]
     assert (spec.cwd.name, spec.resume, spec.instructions) == ("car", "s1", WOLFE)
-    assert spec.model == "haiku"
+    assert (spec.model, spec.effort) == ("haiku", "medium")
     assert client.get("/sessions").json() == [info]
     assert client.get(f"/sessions/{info['id']}").json() == info
 
@@ -58,4 +58,25 @@ def test_usage_is_a_new_reading_beside_the_limits(client: TestClient) -> None:
     assert client.get("/usage").json() == {
         "usage": {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": None}}},
         "limits": {"five_hour": 0.8},
+    }
+
+
+def test_a_session_runs_on_the_model_and_effort_it_asks_for(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    asked = {"project": "car", "model": "opus", "effort": "high"}
+    info = client.post("/sessions", json=asked).json()
+    spec = engine.opened[0][0]
+    assert (spec.model, spec.effort) == (info["model"], info["effort"]) == ("opus", "high")
+    refused = client.post("/sessions", json=asked | {"effort": "heroic"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "invalid_request")
+
+
+def test_options_are_the_models_of_the_engine_and_the_defaults(client: TestClient) -> None:
+    assert client.get("/options").json() == {
+        "models": [
+            {"id": "haiku", "name": "Haiku", "description": "", "efforts": ["low", "medium"]}
+        ],
+        "model": "haiku",
+        "effort": "medium",
     }

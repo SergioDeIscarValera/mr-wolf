@@ -11,7 +11,7 @@ from wolf_agent.engine import Engine, SessionSpec
 from wolf_contracts import engine as wire
 
 INIT = sdk.SystemMessage(subtype="init", data={"session_id": "s1", "model": "opus"})
-SPEC = SessionSpec(cwd=Path("/srv/project"), instructions="Be brief.", model="haiku")
+SPEC = SessionSpec(cwd=Path("/srv/project"), instructions="Be brief.", model="haiku", effort="low")
 DONE = sdk.ResultMessage(
     subtype="result", duration_ms=1, duration_api_ms=1, is_error=False, num_turns=1, session_id="s1"
 )
@@ -72,6 +72,7 @@ async def test_a_prompt_runs_a_turn_in_the_directory_with_the_instructions() -> 
         wire.TurnFinished(outcome="completed"),
     ]
     assert (client.options.cwd, client.options.model) == (SPEC.cwd, "haiku")
+    assert client.options.effort == "low"
     assert client.options.system_prompt == {
         "type": "preset",
         "preset": "claude_code",
@@ -138,3 +139,9 @@ async def test_live_usage_names_the_windows_the_limits_are_set_on() -> None:
     usage = await ClaudeEngine().usage()
     assert usage is not None
     assert {"five_hour", "seven_day"} <= usage.windows.keys()
+
+
+@pytest.mark.live
+async def test_live_models_include_one_that_takes_an_effort() -> None:
+    listed = await ClaudeEngine().models()
+    assert any(model.efforts for model in listed)

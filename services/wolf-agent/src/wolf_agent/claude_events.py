@@ -60,3 +60,16 @@ def usage(reply: dict[str, Any]) -> wire.UsageReported | None:
                 resets_at=resets_at and int(datetime.fromisoformat(resets_at).timestamp()),
             )
     return wire.UsageReported(windows=windows)
+
+
+def models(info: dict[str, Any] | None) -> list[wire.ModelOption]:
+    """The models the CLI lists when a client connects."""
+    return [
+        wire.ModelOption(
+            id=model["value"],
+            name=model.get("displayName", model["value"]),
+            description=model.get("description", ""),
+            efforts=model.get("supportedEffortLevels", []),
+        )
+        for model in (info or {}).get("models", [])
+    ]

@@ -5,16 +5,16 @@ from collections.abc import AsyncIterator
 from typing import Literal
 from uuid import uuid4
 
-from wolf_agent.engine import Session
+from wolf_agent.engine import Session, SessionSpec
 from wolf_api.errors import ApiError
 from wolf_contracts.api import Frame, SessionInfo
-from wolf_contracts.engine import Command, Prompt, TurnFinished
+from wolf_contracts.engine import Command, Event, Prompt, TurnFinished
 
 
 class LiveSession:
-    def __init__(self, project: str, session: Session) -> None:
+    def __init__(self, project: str, spec: SessionSpec, session: Session) -> None:
         self.id = uuid4().hex
-        self.project = project
+        self.project, self.spec = project, spec
         self.state: Literal["idle", "busy", "closed"] = "idle"
         self._session = session
         self._frames: list[Frame] = []
@@ -23,7 +23,13 @@ class LiveSession:
 
     @property
     def info(self) -> SessionInfo:
-        return SessionInfo(id=self.id, project=self.project, state=self.state)
+        return SessionInfo(
+            id=self.id,
+            project=self.project,
+            state=self.state,
+            model=self.spec.model,
+            effort=self.spec.effort,
+        )
 
     async def send(self, command: Command) -> None:
         if self.state == "closed":
@@ -32,6 +38,7 @@ class LiveSession:
             if self.state == "busy":
                 raise ApiError(409, "turn_running", "A turn is already running in this session.")
             self.state = "busy"
+            await self._record(command)
         await self._session.send(command)
 
     async def frames(self, after: int = 0) -> AsyncIterator[Frame]:
@@ -55,11 +62,12 @@ class LiveSession:
         async for event in self._session.events():
             if isinstance(event, TurnFinished):
                 self.state = "idle"
-            self._frames.append(Frame(seq=len(self._frames) + 1, event=event))
-            await self._announce()
+            await self._record(event)
         self.state = "closed"
-        await self._announce()
+        await self._record()
 
-    async def _announce(self) -> None:
+    async def _record(self, entry: Event | Prompt | None = None) -> None:
         async with self._changed:
+            if entry is not None:
+                self._frames.append(Frame(seq=len(self._frames) + 1, event=entry))
             self._changed.notify_all()

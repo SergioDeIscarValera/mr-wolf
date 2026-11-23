@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from wolf_contracts.engine import Command, Event, UsageReported
+from wolf_contracts.engine import Command, Effort, Event, ModelOption, UsageReported
 
 
 @dataclass(frozen=True)
@@ -14,6 +14,7 @@ class SessionSpec:
     resume: str | None = None
     instructions: str = ""
     model: str | None = None
+    effort: Effort | None = None
 
 
 class Session(Protocol):
@@ -28,3 +29,5 @@ class Engine(Protocol):
     async def open(self, spec: SessionSpec) -> Session: ...
 
     async def usage(self) -> UsageReported | None: ...
+
+    async def models(self) -> list[ModelOption]: ...

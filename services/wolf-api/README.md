@@ -16,7 +16,8 @@ It has no login. Bind it to `127.0.0.1` and nothing else.
 | Route | Does |
 | --- | --- |
 | `GET /projects` | Lists the directories right under the root |
-| `POST /sessions` | Opens a session in a project, speaking as Wolfe |
+| `GET /options` | Lists the models and efforts a session can open with, and the defaults |
+| `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
 | `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, reads one |
 | `DELETE /sessions/{id}` | Closes a session and forgets it |
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer` or a `cancel` |
@@ -27,7 +28,8 @@ It has no login. Bind it to `127.0.0.1` and nothing else.
 Commands go in by HTTP and events come out by the stream. A command fails with
 a status and a `Problem`; the stream only ever carries `Frame`s.
 
-Every event of a session gets a `seq`, starting at 1. A reader that drops
+Every event of a session gets a `seq`, starting at 1, and so does every prompt
+it is sent: the stream is the whole transcript. A reader that drops
 reconnects with `after` set to the last `seq` it saw and misses nothing.
 
 ## Settings
@@ -38,6 +40,7 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `WOLF_LIMITS` | `five_hour=0.8,seven_day=0.5` | The share of each usage window sessions may spend |
 | `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
 | `WOLF_MODEL` | the login's default | The model every session runs on |
+| `WOLF_EFFORT` | `medium` | How hard every session thinks: `low`, `medium`, `high`, `xhigh` or `max` |
 
 ## Layout
 

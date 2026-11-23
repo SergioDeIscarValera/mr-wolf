@@ -63,6 +63,27 @@ jobs:
         if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
         run: uv run --frozen mypy services/wolf-api && uv run --frozen pytest services/wolf-api/tests
 
+      - id: pnpm
+        if: ${{ !cancelled() }}
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: apps/wolf-web/package.json
+
+      - uses: actions/setup-node@v7.1.0
+        if: ${{ !cancelled() && steps.pnpm.outcome == 'success' }}
+        with:
+          node-version: "24"
+
+      - name: Web gate
+        if: ${{ !cancelled() && steps.pnpm.outcome == 'success' }}
+        working-directory: apps/wolf-web
+        run: pnpm install --frozen-lockfile && pnpm check
+
+      - name: Web contract types are current
+        if: ${{ !cancelled() && steps.pnpm.outcome == 'success' && steps.workspace.outcome == 'success' }}
+        working-directory: apps/wolf-web
+        run: pnpm contracts && git diff --exit-code -- src/contracts.gen.ts
+
       - name: No file over 512 KB
         if: ${{ !cancelled() }}
         run: |

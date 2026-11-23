@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import claude_agent_sdk as sdk
 
-from wolf_agent.claude_events import translate, usage
+from wolf_agent.claude_events import models, translate, usage
 from wolf_agent.engine import Engine, Session, SessionSpec
 from wolf_contracts import engine as wire
 
@@ -28,6 +28,7 @@ class ClaudeSession(Session):
                 cwd=spec.cwd,
                 resume=spec.resume,
                 model=spec.model,
+                effort=spec.effort,
                 system_prompt={
                     "type": "preset",
                     "preset": "claude_code",
@@ -105,3 +106,8 @@ class ClaudeEngine(Engine):
             # The SDK has no public call for this request of the CLI. It spends nothing.
             reply = await client._query._send_control_request({"subtype": "get_usage"})  # type: ignore[union-attr]
         return usage(reply)
+
+    async def models(self) -> list[wire.ModelOption]:
+        async with sdk.ClaudeSDKClient(sdk.ClaudeAgentOptions(setting_sources=[])) as client:
+            info = await client.get_server_info()
+        return models(info)
