@@ -24,7 +24,7 @@ def engine() -> FakeEngine:
 def client(engine: FakeEngine, tmp_path: Path) -> Iterator[TestClient]:
     for name in ("car", "house", ".hidden"):
         (tmp_path / name).mkdir()
-    settings = Settings(projects_root=tmp_path, limits=LIMITS)
+    settings = Settings(projects_root=tmp_path, limits=LIMITS, model="haiku")
     guarded = GuardedEngine(engine, UsageGuard(limits=LIMITS))
     with TestClient(create_app(guarded, settings)) as running:
         yield running
