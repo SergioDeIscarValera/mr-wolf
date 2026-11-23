@@ -21,8 +21,10 @@ on to the API, WebSocket included.
 | `src/lib/api.ts` | Every call to the API; a failure is an `ApiError` with the problem's code |
 | `src/lib/transcript.ts` | Frames into what a reader sees. Pure, so it is where the rules live |
 | `src/hooks/useSession.ts` | The stream of one session, resumed after the last frame when it drops |
-| `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer and after a turn |
-| `src/components/` | The screen: `Sidebar`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
+| `src/lib/options.ts` | The names a reader sees for a model and an effort |
+| `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer and after a turn; the options, once |
+| `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
+| `src/components/` | The screen: `Sidebar`, `NewSession`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look
@@ -35,6 +37,10 @@ nothing is fetched from another host.
 
 ## Where it breaks
 
+- The model and effort picked are kept in this browser only (`localStorage`,
+  `wolf.choice`). They set the next session; an open one keeps its own.
+- The models are read once per page load. A login that gains a model needs a
+  reload to show it.
 - A permission answered in one tab still shows its buttons in another until
   the turn ends: the stream carries no event for the answer.
 - The whole transcript is drawn. A session with thousands of events gets slow.
