@@ -70,3 +70,13 @@ def test_a_session_runs_on_the_model_and_effort_it_asks_for(
     assert (spec.model, spec.effort) == (info["model"], info["effort"]) == ("opus", "high")
     refused = client.post("/sessions", json=asked | {"effort": "heroic"})
     assert (refused.status_code, refused.json()["code"]) == (422, "invalid_request")
+
+
+def test_options_are_the_models_of_the_engine_and_the_defaults(client: TestClient) -> None:
+    assert client.get("/options").json() == {
+        "models": [
+            {"id": "haiku", "name": "Haiku", "description": "", "efforts": ["low", "medium"]}
+        ],
+        "model": "haiku",
+        "effort": "medium",
+    }

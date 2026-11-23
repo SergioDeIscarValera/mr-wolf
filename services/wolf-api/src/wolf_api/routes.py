@@ -11,7 +11,7 @@ from wolf_api.context import Wolf
 from wolf_api.errors import ApiError
 from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
-from wolf_contracts.api import Project, SessionInfo, SessionRequest, UsageStatus
+from wolf_contracts.api import Options, Project, SessionInfo, SessionRequest, UsageStatus
 from wolf_contracts.engine import Command
 
 router = APIRouter()
@@ -75,3 +75,12 @@ async def usage(wolf: Wolf) -> UsageStatus:
     await wolf.engine.measure()
     guard = wolf.engine.guard
     return UsageStatus(usage=guard.last, limits=dict(guard.limits))
+
+
+@router.get("/options")
+async def options(wolf: Wolf) -> Options:
+    return Options(
+        models=await wolf.engine.models(),
+        model=wolf.settings.model,
+        effort=wolf.settings.effort,
+    )

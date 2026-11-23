@@ -16,7 +16,8 @@ It has no login. Bind it to `127.0.0.1` and nothing else.
 | Route | Does |
 | --- | --- |
 | `GET /projects` | Lists the directories right under the root |
-| `POST /sessions` | Opens a session in a project, speaking as Wolfe |
+| `GET /options` | Lists the models and efforts a session can open with, and the defaults |
+| `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
 | `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, reads one |
 | `DELETE /sessions/{id}` | Closes a session and forgets it |
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer` or a `cancel` |
