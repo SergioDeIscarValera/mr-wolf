@@ -1,5 +1,6 @@
 import type {
   Command,
+  Options,
   Problem,
   Project,
   SessionInfo,
@@ -32,6 +33,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   projects: () => call<Project[]>('GET', '/projects'),
+  options: () => call<Options>('GET', '/options'),
   usage: () => call<UsageStatus>('GET', '/usage'),
   sessions: () => call<SessionInfo[]>('GET', '/sessions'),
   open: (request: SessionRequest) => call<SessionInfo>('POST', '/sessions', request),
