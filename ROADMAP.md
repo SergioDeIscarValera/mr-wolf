@@ -24,6 +24,15 @@ Not ordered, not promised.
 - Login and users
 - Many sessions and projects side by side
 - Sessions that survive a restart, with their history
-- Browser control and web search wired into every session
+- A browser for the agent: a session drives the Chrome of the machine through
+  the Claude extension, each action behind the same permission prompt. To
+  settle first: whether an organisation account lets a host add this, or any
+  MCP server, for that machine alone
+- Media in the chat, both ways: images, audio, video and files in a tool
+  result or a reply, and attached to a prompt
+- A live view of the agent's browser tab from the chat, then taking control of
+  it. Not before login: a browser with open sessions steered from outside is
+  the most sensitive thing here
+- Web search wired into every session
 - Deployment on a home server, updated on each release
 - A second engine behind the same contract
