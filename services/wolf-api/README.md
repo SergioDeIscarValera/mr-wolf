@@ -113,10 +113,8 @@ prompt with a note that nobody is watching. The turn is held to the usage
 limits like any other. A run that cannot start says why in its session; a
 job whose project is gone opens nothing. Either way the run is noted and the
 job waits for its next moment. A job missed while the service was down runs
-once when it is back.
-
-With `WOLF_DATA_DIR` set the jobs are kept in `jobs.json` beside the
-sessions. Without it they go with the process.
+once when it is back. With `WOLF_DATA_DIR` set the jobs are kept in
+`jobs.json` beside the sessions; without it they go with the process.
 
 ## Login
 

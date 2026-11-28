@@ -11,8 +11,7 @@ from wolf_contracts.api import SessionRequest
 from wolf_contracts.engine import Job, Prompt, TurnFinished
 
 log = logging.getLogger(__name__)
-# How often the jobs are looked at. A schedule counts in minutes: a job starts within this
-# of its moment.
+# How often the jobs are looked at, in seconds: a job starts within this of its moment.
 EVERY = 20
 ALONE = (
     "[Scheduled job “{name}”, started by its schedule: nobody is watching this session now, "
