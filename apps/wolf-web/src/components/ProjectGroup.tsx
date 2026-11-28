@@ -28,6 +28,7 @@ const actions = 'mr-1 hidden gap-0.5 group-hover:flex group-focus-within:flex po
 export function ProjectGroup(props: Props) {
   const { name, sessions, open, selected, onToggle, onSelect, onOpen, onClose } = props
   const [renaming, setRenaming] = useState(false)
+  const [more, setMore] = useState(false)
 
   return (
     <li>
@@ -63,11 +64,22 @@ export function ProjectGroup(props: Props) {
               <button aria-label={t('side.session.new.in', { name })} title={t('side.session.new')} className={small} onClick={onOpen}>
                 <Icon name="add" className="text-[1.125rem]!" />
               </button>
-              <button aria-label={t('side.project.rename.of', { name })} title={t('side.project.rename')} className={small} onClick={() => setRenaming(true)}>
-                <Icon name="edit" className="text-[1rem]!" />
-              </button>
-              <button aria-label={t('side.project.bin.of', { name })} title={t('side.project.bin')} className={small} onClick={props.onDelete}>
-                <Icon name="delete" className="text-[1rem]!" />
+              {/* Under a finger three buttons leave no room for the name: two wait behind a third. */}
+              <span className={cn('contents', !more && 'pointer-coarse:hidden')}>
+                <button aria-label={t('side.project.rename.of', { name })} title={t('side.project.rename')} className={small} onClick={() => setRenaming(true)}>
+                  <Icon name="edit" className="text-[1rem]!" />
+                </button>
+                <button aria-label={t('side.project.bin.of', { name })} title={t('side.project.bin')} className={small} onClick={props.onDelete}>
+                  <Icon name="delete" className="text-[1rem]!" />
+                </button>
+              </span>
+              <button
+                aria-label={t('side.project.more', { name })}
+                aria-expanded={more}
+                className={cn(small, 'hidden pointer-coarse:grid')}
+                onClick={() => setMore(!more)}
+              >
+                <Icon name="more_horiz" className="text-[1.125rem]!" />
               </button>
             </span>
           </>

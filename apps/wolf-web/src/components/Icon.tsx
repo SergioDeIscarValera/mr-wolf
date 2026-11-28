@@ -14,6 +14,7 @@ import keyboard_arrow_down from '@material-symbols/svg-400/outlined/keyboard_arr
 import keyboard_arrow_up from '@material-symbols/svg-400/outlined/keyboard_arrow_up.svg?raw'
 import logout from '@material-symbols/svg-400/outlined/logout.svg?raw'
 import menu from '@material-symbols/svg-400/outlined/menu.svg?raw'
+import more_horiz from '@material-symbols/svg-400/outlined/more_horiz.svg?raw'
 import search from '@material-symbols/svg-400/outlined/search.svg?raw'
 import shield from '@material-symbols/svg-400/outlined/shield.svg?raw'
 import shield_question from '@material-symbols/svg-400/outlined/shield_question.svg?raw'
@@ -23,7 +24,7 @@ import stop_circle from '@material-symbols/svg-400/outlined/stop_circle.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, arrow_upward, block, check, check_circle, chevron_right, close, delete: delete_, edit, error, folder, help, keyboard_arrow_down, keyboard_arrow_up, logout, menu, search, shield, shield_question, stop, stop_circle, tune }
+const SYMBOLS = { add, arrow_upward, block, check, check_circle, chevron_right, close, delete: delete_, edit, error, folder, help, keyboard_arrow_down, keyboard_arrow_up, logout, menu, more_horiz, search, shield, shield_question, stop, stop_circle, tune }
 
 /**
  * A Material Symbol by its name: https://fonts.google.com/icons
