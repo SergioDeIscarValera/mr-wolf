@@ -13,6 +13,20 @@ WOLF_API=http://127.0.0.1:8765 pnpm dev    # the API somewhere else
 The browser only calls its own origin under `/api`; the dev server passes that
 on to the API, WebSocket included.
 
+## Image
+
+A deployment serves the built app from nginx, which also passes `/api` on to
+the API, WebSocket included:
+
+```bash
+docker build -t wolf-web apps/wolf-web
+docker run --network host -e WOLF_WEB_PORT=8080 -e WOLF_API_PORT=8765 wolf-web
+```
+
+It shares the network of the host, because the API listens on `127.0.0.1` and
+nothing else. It listens on `127.0.0.1` itself: neither has a login yet.
+[`infra/`](../../infra/README.md) starts it beside the API.
+
 ## Layout
 
 | Path | Holds |
@@ -37,6 +51,7 @@ nothing is fetched from another host.
 
 ## Where it breaks
 
+- The image needs the network of the host, which Docker only gives on Linux.
 - The model and effort picked are kept in this browser only (`localStorage`,
   `wolf.choice`). They set the next session; an open one keeps its own.
 - The models are read once per page load. A login that gains a model needs a
