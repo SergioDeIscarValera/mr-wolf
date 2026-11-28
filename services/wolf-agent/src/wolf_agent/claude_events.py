@@ -16,21 +16,23 @@ LIMIT = 50_000
 QUESTION = "AskUserQuestion"
 
 
-def _output(content: object) -> str:
-    """What a tool gave back, as text a transcript can hold.
+def _output(content: object) -> tuple[str, list[wire.Media]]:
+    """What a tool gave back: its text, bounded, and its images apart, as media.
 
-    An image is named, not carried: a screenshot as base64 is megabytes of text that every
-    reader of the session would receive, keep and draw.
+    An image never goes into the text: a screenshot as base64 is megabytes that every reader
+    of the session would receive, keep and draw.
     """
     parts: list[str] = []
+    media: list[wire.Media] = []
     for block in content if isinstance(content, list) else [content]:
         match block:
             case str():
                 parts.append(block)
             case {"type": "text", "text": str(text)}:
                 parts.append(text)
-            case {"type": "image", "source": {"data": str(data)}}:
-                parts.append(f"[image, {len(data) * 3 // 4 // 1024} KB]")
+            case {"type": "image", "source": {"data": str(data), **source}}:
+                mime = str(source.get("media_type") or "image/png")
+                media.append(wire.Media(mime=mime, size=len(data) * 3 // 4, data=data))
             case None:
                 pass
             case _:
@@ -39,7 +41,7 @@ def _output(content: object) -> str:
     if len(text) > LIMIT:
         cut, half = len(text) - LIMIT, LIMIT // 2
         text = f"{text[:half]}\n[... {cut} characters cut ...]\n{text[-half:]}"
-    return text
+    return text, media
 
 
 def translate(message: object) -> Iterator[wire.Event]:
@@ -61,9 +63,11 @@ def translate(message: object) -> Iterator[wire.Event]:
         case sdk.UserMessage(content=list() as blocks):
             for block in blocks:
                 if isinstance(block, sdk.ToolResultBlock):
+                    output, media = _output(block.content)
                     yield wire.ToolResult(
                         call_id=block.tool_use_id,
-                        output=_output(block.content),
+                        output=output,
+                        media=media,
                         is_error=bool(block.is_error),
                     )
         case sdk.RateLimitEvent(rate_limit_info=info):

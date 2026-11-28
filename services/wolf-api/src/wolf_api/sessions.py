@@ -1,6 +1,8 @@
 """The sessions the API holds: each one numbers its events so a reader can resume."""
 
 import asyncio
+import base64
+import binascii
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import replace
@@ -18,9 +20,11 @@ from wolf_contracts.engine import (
     Command,
     Effort,
     Event,
+    Media,
     Prompt,
     QuestionAnswer,
     SessionStarted,
+    ToolResult,
     TurnFinished,
 )
 
@@ -51,6 +55,8 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
 
 
 TITLE_LENGTH = 60
+# The largest media a transcript keeps. A larger one is named and dropped.
+MEDIA_BYTES = 25 * 1024 * 1024
 
 
 def _title(prompt: str | None) -> str | None:
@@ -86,6 +92,8 @@ class LiveSession:
         self._active_at = time.monotonic()
         # The same moment on the clock a person reads, to tell sessions apart by age.
         self.active_at = active_at if active_at is not None else time.time()
+        # The bytes of the media of a session without a journal. With one, they are on disk.
+        self._media: dict[str, bytes] = {}
         prompts = (frame.event.text for frame in self._frames if isinstance(frame.event, Prompt))
         self.title = _title(next(prompts, None))
 
@@ -101,6 +109,39 @@ class LiveSession:
         """From here on every frame is written down too."""
         self.journal = journal
         journal.start(self.info, self._frames)
+        for media_id, data in self._media.items():
+            journal.put(media_id, data)
+        self._media.clear()
+
+    def media(self, media_id: str) -> tuple[str, bytes]:
+        """A media of this session, with its type. Only what a frame names can be read."""
+        known = (
+            media
+            for frame in self._frames
+            if isinstance(frame.event, ToolResult)
+            for media in frame.event.media
+            if media.id == media_id
+        )
+        found = next(known, None)
+        data = self.journal.get(media_id) if self.journal else self._media.get(media_id)
+        if found is None or data is None:
+            raise ApiError(404, "media_not_found", "That file is not part of this session.")
+        return found.mime, data
+
+    def _put(self, media: Media) -> Media | None:
+        """Puts the bytes of a media away and returns what a transcript holds: its id."""
+        try:
+            data = base64.b64decode(media.data or "", validate=True)
+        except binascii.Error:
+            return None
+        if not data or len(data) > MEDIA_BYTES:
+            return None
+        media_id = uuid4().hex
+        if self.journal is not None:
+            self.journal.put(media_id, data)
+        else:
+            self._media[media_id] = data
+        return media.model_copy(update={"data": None, "id": media_id, "size": len(data)})
 
     async def interrupted(self) -> None:
         """Ends a turn the process died in the middle of, so no reader waits for it."""
@@ -209,6 +250,10 @@ class LiveSession:
 
     async def _record(self, entry: Event | Prompt | QuestionAnswer | None = None) -> None:
         self._active_at = time.monotonic()
+        if isinstance(entry, ToolResult) and entry.media:
+            # A transcript holds what a media is and where its bytes are, never the bytes.
+            kept = [put for media in entry.media if (put := self._put(media)) is not None]
+            entry = entry.model_copy(update={"media": kept})
         async with self._changed:
             if entry is not None:
                 self.active_at = time.time()

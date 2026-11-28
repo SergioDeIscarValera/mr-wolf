@@ -82,6 +82,23 @@ export interface ToolResult {
   call_id: string;
   output: string;
   is_error?: boolean;
+  media?: Media[];
+}
+/**
+ * An image, a sound, a film or any file that goes with a message.
+ *
+ * An engine hands it over with its bytes in `data`, as base64. Whoever keeps the transcript
+ * puts the bytes away and leaves an `id` in their place: a transcript never carries them.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Media".
+ */
+export interface Media {
+  mime: string;
+  name?: string;
+  size?: number;
+  data?: string | null;
+  id?: string | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
