@@ -39,7 +39,7 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/options.ts` | The names a reader sees for a model and an effort |
 | `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer and after a turn; the options, once |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
-| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `NewSession`, `ProjectList`, `QuestionCard`, `Thinking`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
+| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look

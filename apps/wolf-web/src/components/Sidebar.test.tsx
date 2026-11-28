@@ -1,0 +1,99 @@
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vitest'
+import { Sidebar } from '@/components/Sidebar'
+import type { SessionInfo } from '@/contracts.gen'
+
+afterEach(cleanup)
+
+const PROJECTS = [{ name: 'car' }, { name: 'garage' }, { name: 'house' }]
+const session = (id: string, project: string, title: string | null, active_at: number): SessionInfo => ({
+  id,
+  project,
+  state: 'idle',
+  title,
+  active_at,
+})
+// As the API lists them: the last one touched first.
+const SESSIONS = [
+  session('s3', 'house', 'Fix the tap', 30),
+  session('s2', 'car', 'Clean the seats', 20),
+  session('s1', 'car', null, 10),
+]
+
+function sidebar() {
+  const on = {
+    onSelect: vi.fn(),
+    onOpen: vi.fn(),
+    onClose: vi.fn(),
+    onCreate: vi.fn(),
+    onRename: vi.fn(),
+    onDelete: vi.fn(),
+  }
+  render(<Sidebar open projects={PROJECTS} sessions={SESSIONS} selected="s2" {...on} />)
+  return on
+}
+
+test('sessions sit under their project, and the projects in work come first', () => {
+  sidebar()
+  const projects = screen.getAllByRole('button', { expanded: true }).map((row) => row.textContent)
+  expect(projects).toEqual(['house', 'car'])
+  const car = screen.getByRole('button', { name: 'car' }).closest('li') as HTMLElement
+  expect(within(car).getByText('Clean the seats')).toBeTruthy()
+  expect(within(car).getAllByText('New session')).toHaveLength(2)
+  // A project nobody works in is folded, and last.
+  expect(screen.getByRole('button', { name: 'garage' }).getAttribute('aria-expanded')).toBe('false')
+})
+
+test('a session is picked by its title and started from its project', async () => {
+  const user = userEvent.setup()
+  const { onSelect, onOpen } = sidebar()
+  await user.click(screen.getByRole('button', { name: 'Fix the tap' }))
+  expect(onSelect).toHaveBeenCalledWith('s3')
+  await user.click(screen.getByRole('button', { name: 'New session in garage' }))
+  expect(onOpen).toHaveBeenCalledWith('garage')
+})
+
+test('closing a session asks first, in a window, and Escape keeps it', async () => {
+  const user = userEvent.setup()
+  const { onClose } = sidebar()
+  await user.click(screen.getByRole('button', { name: 'Close Clean the seats' }))
+  expect(screen.getByRole('alertdialog').textContent).toContain('its conversation is erased')
+  await user.keyboard('{Escape}')
+  expect(onClose).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole('button', { name: 'Close Clean the seats' }))
+  await user.click(screen.getByRole('button', { name: 'Close it' }))
+  expect(onClose).toHaveBeenCalledWith('s2')
+})
+
+test('a project is made, renamed in place, and binned only after the window says so', async () => {
+  const user = userEvent.setup()
+  const { onCreate, onRename, onDelete } = sidebar()
+  await user.click(screen.getByRole('button', { name: 'New project' }))
+  await user.type(screen.getByLabelText('Name of the new project'), ' shed {Enter}')
+  expect(onCreate).toHaveBeenCalledWith('shed')
+
+  await user.click(screen.getByRole('button', { name: 'Rename car' }))
+  await user.clear(screen.getByLabelText('New name for car'))
+  await user.keyboard('chevy-nova{Enter}')
+  expect(onRename).toHaveBeenCalledWith('car', 'chevy-nova')
+
+  await user.click(screen.getByRole('button', { name: 'Bin house' }))
+  await user.click(screen.getByRole('button', { name: 'Keep it' }))
+  expect(onDelete).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Bin house' }))
+  await user.click(screen.getByRole('button', { name: 'Bin it' }))
+  expect(onDelete).toHaveBeenCalledWith('house')
+})
+
+test('the search finds a project by its name or by a session in it', async () => {
+  const user = userEvent.setup()
+  sidebar()
+  await user.type(screen.getByLabelText('Find a project or a session'), 'tap')
+  expect(screen.getByRole('button', { name: 'house' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'car' })).toBeNull()
+  await user.clear(screen.getByLabelText('Find a project or a session'))
+  await user.type(screen.getByLabelText('Find a project or a session'), 'zzz')
+  expect(screen.getByText('Nothing matches “zzz”.')).toBeTruthy()
+})

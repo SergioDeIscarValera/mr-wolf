@@ -56,7 +56,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     <div className="flex h-dvh flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4">
         <button
-          aria-label="Sessions and projects"
+          aria-label="Projects and sessions"
           aria-expanded={menu}
           className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:hidden"
           onClick={() => setMenu(!menu)}
@@ -101,7 +101,6 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           open={menu}
           projects={projects}
           sessions={sessions}
-          options={options}
           selected={selected}
           onSelect={(id) => {
             setSelected(id)

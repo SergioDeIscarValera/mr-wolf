@@ -1,0 +1,150 @@
+import { type KeyboardEvent, useState } from 'react'
+import { Icon } from '@/components/Icon'
+import { Spinner } from '@/components/Spinner'
+import type { SessionInfo } from '@/contracts.gen'
+import { cn } from '@/lib/utils'
+
+interface Props {
+  name: string
+  /** The sessions open in it, the last one touched first. */
+  sessions: SessionInfo[]
+  open: boolean
+  selected?: string
+  onToggle: () => void
+  onSelect: (id: string) => void
+  onOpen: () => void
+  onClose: (session: SessionInfo) => void
+  onRename: (next: string) => void
+  onDelete: () => void
+}
+
+const small =
+  'grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-9'
+const row = 'group flex items-center rounded-md hover:bg-accent focus-within:bg-accent'
+const actions = 'mr-1 hidden gap-0.5 group-hover:flex group-focus-within:flex pointer-coarse:flex'
+
+/** A project and, folded under it, the sessions working in it. */
+export function ProjectGroup(props: Props) {
+  const { name, sessions, open, selected, onToggle, onSelect, onOpen, onClose } = props
+  const [renaming, setRenaming] = useState(false)
+
+  return (
+    <li>
+      <div className={row}>
+        {renaming ? (
+          <Name
+            label={`New name for ${name}`}
+            held={name}
+            onDone={() => setRenaming(false)}
+            onName={(next) => {
+              if (next !== name) props.onRename(next)
+              setRenaming(false)
+            }}
+          />
+        ) : (
+          <>
+            <button
+              aria-expanded={open}
+              className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2 pl-1 text-left outline-none pointer-coarse:py-2.5"
+              onClick={onToggle}
+            >
+              <Icon
+                name="chevron_right"
+                className={cn('text-[1.125rem]! text-muted-foreground transition-transform', open && 'rotate-90')}
+              />
+              <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
+              <span className="truncate font-medium">{name}</span>
+              {!open && sessions.length > 0 && (
+                <span className="ml-auto text-xs text-muted-foreground tabular-nums">{sessions.length}</span>
+              )}
+            </button>
+            <span className={actions}>
+              <button aria-label={`New session in ${name}`} title="New session" className={small} onClick={onOpen}>
+                <Icon name="add" className="text-[1.125rem]!" />
+              </button>
+              <button aria-label={`Rename ${name}`} title="Rename" className={small} onClick={() => setRenaming(true)}>
+                <Icon name="edit" className="text-[1rem]!" />
+              </button>
+              <button aria-label={`Bin ${name}`} title="Move to the bin" className={small} onClick={props.onDelete}>
+                <Icon name="delete" className="text-[1rem]!" />
+              </button>
+            </span>
+          </>
+        )}
+      </div>
+      {open && (
+        <ul className="mt-0.5 mb-1 ml-3.5 border-l pl-1.5">
+          {sessions.map((session) => (
+            <li key={session.id} className={cn(row, session.id === selected && 'bg-accent')}>
+              <button
+                aria-current={session.id === selected}
+                className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none pointer-coarse:py-2.5"
+                onClick={() => onSelect(session.id)}
+              >
+                <span className="grid size-4 shrink-0 place-items-center">
+                  {session.state === 'busy' ? (
+                    <Spinner className="size-3.5 text-primary" />
+                  ) : (
+                    <span className="size-1.5 rounded-full bg-muted-foreground/60" />
+                  )}
+                </span>
+                <span className={cn('truncate', !session.title && 'text-muted-foreground')}>
+                  {session.title ?? 'New session'}
+                </span>
+              </button>
+              <span className={actions}>
+                <button
+                  aria-label={`Close ${session.title ?? 'the new session'}`}
+                  title="Close"
+                  className={small}
+                  onClick={() => onClose(session)}
+                >
+                  <Icon name="close" className="text-[1rem]!" />
+                </button>
+              </span>
+            </li>
+          ))}
+          <li>
+            <button
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:bg-accent pointer-coarse:py-2.5"
+              onClick={onOpen}
+            >
+              <Icon name="add" className="text-[1rem]!" />
+              New session
+            </button>
+          </li>
+        </ul>
+      )}
+    </li>
+  )
+}
+
+interface NameProps {
+  label: string
+  /** The name it has now, when it has one. */
+  held?: string
+  onName: (name: string) => void
+  onDone: () => void
+}
+
+/** A name typed in place: Enter takes it, Escape or leaving the field drops it. */
+export function Name({ label, held = '', onName, onDone }: NameProps) {
+  const [name, setName] = useState(held)
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && name.trim()) onName(name.trim())
+    if (event.key === 'Escape') onDone()
+  }
+  return (
+    <input
+      autoFocus
+      aria-label={label}
+      placeholder="Name, then Enter"
+      className="mx-1 my-0.5 h-7 min-w-0 flex-1 rounded-md border border-ring/60 bg-background px-2 text-base outline-none placeholder:text-muted-foreground md:text-sm"
+      value={name}
+      onChange={(event) => setName(event.target.value)}
+      onKeyDown={onKeyDown}
+      onBlur={onDone}
+      onFocus={(event) => event.target.select()}
+    />
+  )
+}
