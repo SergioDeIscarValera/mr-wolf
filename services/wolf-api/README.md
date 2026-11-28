@@ -1,0 +1,72 @@
+# wolf-api
+
+Agent sessions over HTTP and WebSocket, in the models of
+[`wolf_contracts.api`](../../contracts/README.md). It holds a `GuardedEngine`
+from [wolf-agent](../wolf-agent/README.md) and never sees a provider.
+
+```bash
+WOLF_PROJECTS_ROOT=~/projects \
+  uv run --frozen uvicorn --factory wolf_api.main:app --host 127.0.0.1 --port 8000
+```
+
+It has no login. Bind it to `127.0.0.1` and nothing else.
+
+## Routes
+
+| Route | Does |
+| --- | --- |
+| `GET /projects` | Lists the directories right under the root |
+| `GET /options` | Lists the models and efforts a session can open with, and the defaults |
+| `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
+| `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, reads one |
+| `DELETE /sessions/{id}` | Closes a session and forgets it |
+| `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer` or a `cancel` |
+| `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
+| `GET /usage` | Measures the account and returns it beside the limits |
+| `GET /health` | Says the service is up |
+
+Commands go in by HTTP and events come out by the stream. A command fails with
+a status and a `Problem`: `engine_failed` (502) carries what the engine said,
+`internal_error` (500) points at the log; the stream only ever carries `Frame`s.
+
+Every event of a session gets a `seq`, starting at 1, and so does every prompt
+it is sent: the stream is the whole transcript. A reader that drops
+reconnects with `after` set to the last `seq` it saw and misses nothing.
+
+## Settings
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WOLF_PROJECTS_ROOT` | required | The directory whose children are the projects; `~` is the home |
+| `WOLF_LIMITS` | `five_hour=0.8,seven_day=0.5` | The share of each usage window sessions may spend |
+| `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
+| `WOLF_MODEL` | the login's default | The model every session runs on |
+| `WOLF_EFFORT` | `medium` | How hard every session thinks: `low`, `medium`, `high`, `xhigh` or `max` |
+
+## Layout
+
+| Module | Holds |
+| --- | --- |
+| `app` | `create_app(engine, settings, registry)`: everything is passed in |
+| `routes`, `stream` | The HTTP routes and the WebSocket |
+| `sessions` | `LiveSession`: one engine session, its state and its numbered events |
+| `registry` | `SessionRegistry`, and the in-memory one |
+| `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
+| `settings`, `main` | The environment, and the service assembled on the Claude engine |
+
+## Where it breaks
+
+- Sessions live in memory: a restart forgets them. `session.started` carries the
+  id that `POST /sessions` takes as `resume`.
+- A session keeps every event it emitted until it is closed. A very long one
+  grows without bound.
+- The stream of an unknown session is accepted and closed with code 4404.
+- A project is a direct child of the root. A symlink there is followed.
+
+## Tests
+
+```bash
+uv run --frozen pytest services/wolf-api/tests
+```
+
+The tests run on the scripted engine of `wolf_agent.fake`. No model is called.

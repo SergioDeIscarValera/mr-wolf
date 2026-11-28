@@ -1,0 +1,95 @@
+# wolf-agent
+
+Agent sessions behind one interface. Callers hold an `Engine` and a `Session`
+(`wolf_agent.engine`) and exchange the messages of
+[`wolf_contracts.engine`](../../contracts/README.md); they never see a provider.
+
+```python
+session = await ClaudeEngine().open(SessionSpec(cwd=Path("/srv/project")))
+await session.send(Prompt(text="Run the tests."))
+async for event in session.events():
+    ...  # text, tool.call, tool.result, permission.request, turn.finished
+```
+
+## Claude engine
+
+`ClaudeEngine` drives Claude Code through the
+[Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview). It uses
+the login of the machine it runs on: sign in once with `claude`, and leave
+`ANTHROPIC_API_KEY` unset. A session loads the user, project and local settings
+of its directory, as one started from a terminal there would.
+
+`SessionSpec.model` names the model of a session and `SessionSpec.effort` how
+hard it thinks, from `low` to `max`. Left unset, each keeps the default of the
+login.
+
+`Engine.models()` lists the models the login offers, each with the efforts it
+accepts. It spends nothing.
+
+When the CLI fails, `open`, `usage` and `models` raise `EngineError` with the
+last lines it wrote to stderr, and a turn ends `failed` with them as `detail`.
+
+Every tool the settings do not already allow becomes a `permission.request`,
+and the turn waits for its `permission.answer`.
+
+## Usage limits
+
+`GuardedEngine` wraps any engine and holds it to a share of the account:
+
+```python
+guard = UsageGuard(limits={"five_hour": 0.8, "seven_day": 0.5})  # the defaults
+engine = GuardedEngine(ClaudeEngine(), guard)
+watch = asyncio.create_task(engine.watch(every=300))
+```
+
+- A `prompt` sent while a window is at its limit never reaches the engine: the
+  turn ends `refused`, with the window and its figures as `detail`.
+- Running turns are stopped the moment a reading goes over: each ends
+  `cancelled` with the same `detail`.
+- Readings come from three places: a measurement before every prompt, the
+  `usage` events of the sessions themselves, and `watch`, which measures on a
+  timer while any turn runs.
+- Unknown counts as spent. With no reading newer than `max_age`, or a limited
+  window missing from the reading, prompts are refused and running turns stop.
+
+The limits apply to the whole account, whoever spent it: other sessions on the
+same login count.
+
+`ClaudeEngine.usage()` asks the CLI for the figures of the account. It spends
+nothing and takes about a second.
+
+## Persona
+
+`wolf_agent.persona.WOLFE` is the voice sessions speak in: Winston Wolfe's
+manner, set out in [`wolfe.md`](src/wolf_agent/wolfe.md). Pass it as
+`SessionSpec.instructions`. It shapes conversation only; code, commits and
+files keep the project's conventions, and accuracy outranks style.
+
+`wolfe.md` holds one short imperative sentence per line, with no line
+contradicting another. Keep it that way when editing it.
+
+The eval in `tests/test_persona.py` runs real turns in three situations and has
+a second session grade each reply from 1 to 5. It passes at a mean of 3.5 with
+no reply under 3. Scores move by a point between runs.
+
+## Where it breaks
+
+- A `permission.answer` for an unknown `request_id` raises `KeyError`.
+- A second `prompt` before `turn.finished` is not queued: do not send one.
+- If the SDK process dies mid-turn, the turn ends `failed` with the error as
+  `detail`; the session is not restarted.
+- The SDK has no public call for the usage: `ClaudeEngine.usage()` sends the
+  `get_usage` request of the CLI through a private method. If an update removes
+  either, every prompt is refused as unknown and
+  `test_live_usage_names_the_windows_the_limits_are_set_on` fails.
+- Between two readings a turn can overshoot: `watch(every=...)` bounds for how
+  long.
+- Nothing answers a `permission.request` on its own: an unanswered one holds
+  the turn until `cancel` or `close`.
+
+## Tests
+
+```bash
+uv run --frozen pytest services/wolf-agent/tests           # the gate, no model
+uv run --frozen pytest services/wolf-agent/tests -m live   # real turns and the persona eval
+```

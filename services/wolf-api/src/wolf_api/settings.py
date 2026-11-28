@@ -1,0 +1,48 @@
+"""What a deployment sets, read from its environment."""
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import get_args
+
+from wolf_agent.usage import LIMITS
+from wolf_contracts.engine import Effort
+
+
+@dataclass(frozen=True)
+class Settings:
+    projects_root: Path
+    limits: Mapping[str, float] = field(default_factory=lambda: LIMITS)
+    usage_check_seconds: float = 300
+    model: str | None = None
+    effort: Effort = "medium"
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
+        limits = env.get("WOLF_LIMITS")
+        return cls(
+            projects_root=Path(env["WOLF_PROJECTS_ROOT"]).expanduser().resolve(),
+            limits=_shares(limits) if limits else LIMITS,
+            usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
+            model=env.get("WOLF_MODEL") or None,
+            effort=_effort(env.get("WOLF_EFFORT", "medium")),
+        )
+
+
+def _shares(text: str) -> dict[str, float]:
+    """`five_hour=0.8,seven_day=0.5` as a share of each window, from 0 to 1."""
+    shares = {
+        name.strip(): float(share) for name, share in (pair.split("=") for pair in text.split(","))
+    }
+    if not all(0 < share <= 1 for share in shares.values()):
+        raise ValueError(f"WOLF_LIMITS holds a share outside 0 to 1: {text}")
+    return shares
+
+
+def _effort(text: str) -> Effort:
+    levels: tuple[Effort, ...] = get_args(Effort.__value__)
+    for level in levels:
+        if level == text:
+            return level
+    raise ValueError(f"WOLF_EFFORT is {text!r}, not one of: {', '.join(levels)}")

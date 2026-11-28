@@ -1,0 +1,163 @@
+import asyncio
+from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import claude_agent_sdk as sdk
+import pytest
+
+from wolf_agent.claude import ClaudeEngine, ClaudeSession
+from wolf_agent.engine import Engine, EngineError, SessionSpec
+from wolf_contracts import engine as wire
+
+INIT = sdk.SystemMessage(subtype="init", data={"session_id": "s1", "model": "opus"})
+SPEC = SessionSpec(cwd=Path("/srv/project"), instructions="Be brief.", model="haiku", effort="low")
+DONE = sdk.ResultMessage(
+    subtype="result", duration_ms=1, duration_api_ms=1, is_error=False, num_turns=1, session_id="s1"
+)
+
+
+def says(text: str) -> sdk.AssistantMessage:
+    return sdk.AssistantMessage(content=[sdk.TextBlock(text=text)], model="opus")
+
+
+class FakeClient:
+    """Stands in for the SDK client: replays a script, records what it is told."""
+
+    def __init__(self, options: sdk.ClaudeAgentOptions) -> None:
+        self.options = options
+        self.script: list[Any] = []
+        self.interrupted = asyncio.Event()
+        self.decision: Any = None
+
+    async def connect(self) -> None:
+        if self.script and isinstance(self.script[0], Exception):
+            raise self.script[0]
+
+    async def disconnect(self) -> None: ...
+
+    async def query(self, prompt: str) -> None: ...
+
+    async def interrupt(self) -> None:
+        self.interrupted.set()
+
+    async def receive_response(self) -> AsyncIterator[Any]:
+        for step in self.script:
+            if isinstance(step, Exception):
+                raise step
+            yield await step(self) if callable(step) else step
+
+
+async def turn(
+    script: list[Any],
+    react: Callable[[ClaudeSession, wire.Event], Awaitable[None]] | None = None,
+) -> tuple[list[wire.Event], FakeClient]:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    client.script = script
+    await session.send(wire.Prompt(text="Clean the car."))
+    seen: list[wire.Event] = []
+    async for event in session.events():
+        seen.append(event)
+        if react is not None:
+            await react(session, event)
+        if isinstance(event, wire.TurnFinished):
+            await session.close()
+    return seen, client
+
+
+async def test_a_prompt_runs_a_turn_in_the_directory_with_the_instructions() -> None:
+    seen, client = await turn([INIT, says("On it."), INIT, DONE])
+    assert seen == [
+        wire.SessionStarted(session_id="s1", engine="claude", model="opus"),
+        wire.Text(text="On it."),
+        wire.TurnFinished(outcome="completed"),
+    ]
+    assert (client.options.cwd, client.options.model) == (SPEC.cwd, "haiku")
+    assert client.options.effort == "low"
+    assert client.options.system_prompt == {
+        "type": "preset",
+        "preset": "claude_code",
+        "append": "Be brief.",
+    }
+
+
+async def test_a_turn_that_breaks_still_ends() -> None:
+    seen, _ = await turn([INIT, RuntimeError("the process died")])
+    assert seen[-1] == wire.TurnFinished(outcome="failed", detail="the process died")
+
+
+async def test_a_failure_carries_what_the_cli_said_and_not_the_wrapper_of_the_sdk() -> None:
+    died = sdk.ProcessError("Command failed with exit code 1", exit_code=1)
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    assert client.options.stderr is not None
+    client.options.stderr("Temp directory is owned by uid 0.\n")
+    client.script = [died]
+    with pytest.raises(EngineError, match=r"^Temp directory is owned by uid 0\.$"):
+        await session.connect()
+
+    seen, _ = await turn([INIT, died])
+    assert seen[-1].detail.startswith("Command failed")  # type: ignore[union-attr]
+
+
+async def test_a_denied_permission_reaches_the_agent_with_its_reason() -> None:
+    async def ask(client: FakeClient) -> sdk.AssistantMessage:
+        assert client.options.can_use_tool is not None
+        client.decision = await client.options.can_use_tool(
+            "Bash", {"command": "rm -rf /"}, sdk.ToolPermissionContext()
+        )
+        return says("Understood.")
+
+    async def deny(session: ClaudeSession, event: wire.Event) -> None:
+        if isinstance(event, wire.PermissionRequest):
+            await session.send(
+                wire.PermissionAnswer(request_id=event.request_id, allow=False, reason="No.")
+            )
+
+    _, client = await turn([ask, DONE], deny)
+    assert client.decision == sdk.PermissionResultDeny(message="No.")
+
+
+async def test_cancel_interrupts_and_the_turn_ends_cancelled() -> None:
+    async def cancel(session: ClaudeSession, event: wire.Event) -> None:
+        if isinstance(event, wire.Text):
+            await session.send(wire.Cancel(reason="Over the limit."))
+
+    async def stopped(client: FakeClient) -> sdk.ResultMessage:
+        await client.interrupted.wait()
+        return DONE
+
+    seen, _ = await turn([says("Working."), stopped], cancel)
+    assert seen[-1] == wire.TurnFinished(outcome="cancelled", detail="Over the limit.")
+
+
+@pytest.mark.live
+async def test_live_turn_on_the_local_login(tmp_path: Path) -> None:
+    engine: Engine = ClaudeEngine()
+    session = await engine.open(SessionSpec(cwd=tmp_path))
+    await session.send(wire.Prompt(text="Reply with the single word: ready"))
+    seen: list[wire.Event] = []
+    async for event in session.events():
+        seen.append(event)
+        if isinstance(event, wire.PermissionRequest):
+            await session.send(wire.PermissionAnswer(request_id=event.request_id, allow=False))
+        if isinstance(event, wire.TurnFinished):
+            await session.close()
+
+    assert isinstance(seen[0], wire.SessionStarted)
+    assert seen[-1] == wire.TurnFinished(outcome="completed")
+    assert any(isinstance(event, wire.Text) and "ready" in event.text.lower() for event in seen)
+
+
+@pytest.mark.live
+async def test_live_usage_names_the_windows_the_limits_are_set_on() -> None:
+    usage = await ClaudeEngine().usage()
+    assert usage is not None
+    assert {"five_hour", "seven_day"} <= usage.windows.keys()
+
+
+@pytest.mark.live
+async def test_live_models_include_one_that_takes_an_effort() -> None:
+    listed = await ClaudeEngine().models()
+    assert any(model.efforts for model in listed)

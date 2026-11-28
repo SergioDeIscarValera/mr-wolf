@@ -1,0 +1,42 @@
+# The Python workspace: every Python unit is a member with its own pyproject,
+# and one lockfile pins them all.
+
+[tool.uv.workspace]
+members = ["contracts", "services/wolf-agent", "services/wolf-api"]
+
+[dependency-groups]
+dev = [
+    "httpx==0.28.1",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+# The repository tools are stdlib scripts run by the system python3.
+per-file-target-version = { "tools/**" = "py312" }
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "PTH", "RUF", "ASYNC", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tools/*.py" = ["S603", "S607"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["wolf_*"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q --strict-markers --import-mode=importlib -m 'not live'"
+markers = ["live: runs real turns on the local Claude Code login; not part of the gate"]

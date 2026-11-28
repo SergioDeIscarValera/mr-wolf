@@ -1,0 +1,3 @@
+#!/bin/sh
+# Start, stop and watch a deployment: ./wolf up | down | status | logs
+exec python3 "$(dirname "$0")/tools/wolf.py" "$@"

@@ -1,0 +1,46 @@
+# Contracts
+
+The messages Mr. Wolf's units exchange, as Pydantic models. A unit imports the
+models; it never reaches into another unit's code.
+
+## Engine
+
+`wolf_contracts.engine` is what an agent session emits (`Event`) and accepts
+(`Command`), whatever engine runs underneath. It follows the shape of the
+[Agent Client Protocol](https://agentclientprotocol.com): a session, prompts,
+streamed updates, permission requests and cancellation.
+
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| Event | `session.started` | The session exists; `session_id` resumes it later |
+| Event | `text` | The agent said something |
+| Event | `tool.call`, `tool.result` | The agent used a tool, paired by `call_id` |
+| Event | `permission.request` | The agent waits for a `permission.answer` |
+| Event | `turn.finished` | The turn ended: `completed`, `cancelled`, `failed` or `refused` |
+| Event | `usage` | How much of each allowance window is used, from 0 to 1, and when it resets if it has started |
+| Command | `prompt` | Start a turn |
+| Command | `permission.answer` | Allow or deny a request, by `request_id` |
+| Command | `cancel` | Stop the turn in progress, with an optional reason |
+
+## API
+
+`wolf_contracts.api` is what the API serves. Sessions take the engine's
+commands and stream its events, so the two contracts share their messages.
+
+| Model | Where | Meaning |
+| --- | --- | --- |
+| `Project` | `GET /projects` | A directory sessions may work in |
+| `Options` | `GET /options` | The models and efforts a session can open with, and the defaults |
+| `SessionRequest` | `POST /sessions` | The project to open, the engine session to resume, and the model and effort if chosen |
+| `SessionInfo` | `/sessions` | A session and whether it is `idle`, `busy` or `closed` |
+| `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
+| `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
+| `Problem` | Every error | A stable `code` and a `message` for a person |
+
+A change that breaks a reader bumps the `VERSION` of its module and updates both
+sides in the same pull request. The JSON Schema for other languages:
+
+```bash
+uv run python -m wolf_contracts.engine
+uv run python -m wolf_contracts.api      # the API models with the engine messages
+```

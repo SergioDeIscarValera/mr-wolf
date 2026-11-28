@@ -1,0 +1,34 @@
+import pytest
+from pydantic import ValidationError
+
+from wolf_contracts.api import Frame, SessionInfo, SessionRequest, schema
+from wolf_contracts.engine import Prompt, Text
+
+
+def test_a_frame_carries_any_event_with_its_place_in_the_stream() -> None:
+    frame = Frame.model_validate({"seq": 3, "event": {"type": "text", "text": "It's handled."}})
+    assert frame == Frame(seq=3, event=Text(text="It's handled."))
+    assert Frame.model_validate_json(frame.model_dump_json()) == frame
+
+
+def test_a_session_is_idle_busy_or_closed() -> None:
+    with pytest.raises(ValidationError):
+        SessionInfo.model_validate({"id": "a1", "project": "car", "state": "waiting"})
+
+
+def test_the_schema_defines_what_a_client_sends_and_receives() -> None:
+    definitions = schema()["$defs"]
+    assert {"Frame", "SessionInfo", "Problem", "Event", "Command", "Prompt"} <= definitions.keys()
+    assert "$defs" not in definitions["Command"]
+
+
+def test_a_frame_also_carries_the_prompt_a_session_was_sent() -> None:
+    frame = Frame.model_validate({"seq": 1, "event": {"type": "prompt", "text": "Clean the car."}})
+    assert frame.event == Prompt(text="Clean the car.")
+
+
+def test_a_session_request_only_takes_a_known_effort() -> None:
+    request = SessionRequest(project="car", model="haiku", effort="low")
+    assert SessionRequest.model_validate_json(request.model_dump_json()) == request
+    with pytest.raises(ValidationError):
+        SessionRequest.model_validate({"project": "car", "effort": "heroic"})

@@ -1,0 +1,12 @@
+# The web of a deployment. The API is a service of the host itself: README.md.
+name: mr-wolf
+
+services:
+  web:
+    build: ../apps/wolf-web
+    # The API listens on 127.0.0.1 of the host and nothing else.
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      WOLF_WEB_PORT: ${WOLF_WEB_PORT:?set it in infra/.env}
+      WOLF_API_PORT: ${WOLF_API_PORT:?set it in infra/.env}

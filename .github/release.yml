@@ -1,0 +1,16 @@
+# Categories of the generated release notes. The PR policy labels each pull
+# request from the type in its title.
+changelog:
+  exclude:
+    labels: [no-changelog]
+  categories:
+    - title: Breaking changes
+      labels: [breaking]
+    - title: Features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Documentation
+      labels: [documentation]
+    - title: Build, tooling and pipelines
+      labels: [tooling, ci, dependencies]

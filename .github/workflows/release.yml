@@ -1,0 +1,54 @@
+name: Release
+
+# When a release or hotfix pull request merges into main: tag the merge commit
+# with the version the branch declared, publish the release, and open the
+# back-merge into develop.
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    name: Tag, publish and back-merge
+    if: >-
+      github.event.pull_request.merged == true &&
+      (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      HEAD_REF: ${{ github.head_ref }}
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+    steps:
+      - name: Tag and publish the release
+        run: |
+          set -euo pipefail
+          version="${HEAD_REF#*/}"
+          if ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$HEAD_REF' declares no version." >&2
+            exit 1
+          fi
+          if gh api "repos/$REPO/git/ref/tags/$version" >/dev/null 2>&1; then
+            echo "::error::Tag $version already exists. Tags are never moved." >&2
+            exit 1
+          fi
+          gh release create "$version" --repo "$REPO" --target "$MERGE_SHA" \
+            --title "$version" --generate-notes
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # Never from main itself: automatic head-branch deletion would delete it.
+      - name: Open the back-merge into develop
+        run: |
+          set -euo pipefail
+          source="backmerge/$VERSION"
+          gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$source" -f sha="$MERGE_SHA" >/dev/null
+          gh pr create --repo "$REPO" --base develop --head "$source" \
+            --title "chore(repo): back-merge $VERSION into develop" \
+            --body "Carries release \`$VERSION\` and its merge commit back into develop. GitHub starts no workflow for a pull request a workflow opens: close and reopen this one to run its checks, then merge it."

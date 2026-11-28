@@ -1,0 +1,53 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci(repo)"
+    open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "build(repo)"
+    open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /apps/wolf-web
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "build(repo)"
+    open-pull-requests-limit: 5
+    ignore:
+      # The types follow the Node the app runs on: they move when it does.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      all:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /apps/wolf-web
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "build(repo)"
+    open-pull-requests-limit: 5
+    ignore:
+      # The image builds on the Node the app runs on: it moves when that does.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      all:
+        patterns: ["*"]
