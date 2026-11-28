@@ -2,13 +2,13 @@
 
 import asyncio
 
-from fastapi import APIRouter, WebSocket
+from fastapi import APIRouter, Depends, WebSocket
 
-from wolf_api.context import Wolf
+from wolf_api.context import Wolf, require_login
 from wolf_api.errors import ApiError
 from wolf_api.sessions import LiveSession
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_login)])
 UNKNOWN_SESSION = 4404
 
 

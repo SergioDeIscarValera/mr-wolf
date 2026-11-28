@@ -19,6 +19,7 @@ def test_a_session_is_idle_busy_or_closed() -> None:
 def test_the_schema_defines_what_a_client_sends_and_receives() -> None:
     definitions = schema()["$defs"]
     assert {"Frame", "SessionInfo", "Problem", "Event", "Command", "Prompt"} <= definitions.keys()
+    assert {"Access", "Login"} <= definitions.keys()
     assert "$defs" not in definitions["Command"]
 
 

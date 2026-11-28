@@ -1,9 +1,16 @@
-"""Where the API keeps its sessions. Memory today, behind what a store must offer."""
+"""Where the API keeps its sessions: in memory, or in memory and on disk."""
 
+import logging
+from pathlib import Path
 from typing import Protocol
 
 from wolf_api.errors import ApiError
-from wolf_api.sessions import LiveSession
+from wolf_api.journal import Journal, journals
+from wolf_api.sessions import LiveSession, Opener, spec_for
+from wolf_api.settings import Settings
+from wolf_contracts.api import SessionRequest
+
+log = logging.getLogger(__name__)
 
 
 class SessionRegistry(Protocol):
@@ -14,6 +21,8 @@ class SessionRegistry(Protocol):
     def all(self) -> list[LiveSession]: ...
 
     def remove(self, session_id: str) -> LiveSession: ...
+
+    async def restore(self) -> None: ...
 
 
 class MemoryRegistry(SessionRegistry):
@@ -35,4 +44,43 @@ class MemoryRegistry(SessionRegistry):
     def remove(self, session_id: str) -> LiveSession:
         session = self.get(session_id)
         del self._sessions[session_id]
+        return session
+
+    async def restore(self) -> None:
+        """Memory holds nothing from before."""
+
+
+class DiskRegistry(MemoryRegistry):
+    """Sessions that outlive the process: each keeps a journal under `root`."""
+
+    def __init__(self, root: Path, settings: Settings, opener: Opener) -> None:
+        super().__init__()
+        self._root, self._settings, self._opener = root, settings, opener
+
+    async def restore(self) -> None:
+        """Brings back what a previous process left: idle, with its transcript, no engine yet."""
+        self._root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for journal in journals(self._root):
+            info, frames = journal.read()
+            request = SessionRequest(project=info.project, model=info.model, effort=info.effort)
+            try:
+                spec = spec_for(self._settings, request)
+            except ApiError:
+                log.warning(
+                    "session %s is left on disk: its project %s is gone", info.id, info.project
+                )
+                continue
+            session = LiveSession(info.project, spec, self._opener, info.id, frames)
+            session.journal = journal
+            await session.interrupted()
+            super().add(session)
+
+    def add(self, session: LiveSession) -> None:
+        session.keep(Journal(self._root / session.id))
+        super().add(session)
+
+    def remove(self, session_id: str) -> LiveSession:
+        session = super().remove(session_id)
+        if session.journal is not None:
+            session.journal.delete()
         return session

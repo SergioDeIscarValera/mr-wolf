@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import get_args
 
+from wolf_agent.engine import Permissions
 from wolf_agent.usage import LIMITS
 from wolf_contracts.engine import Effort
 
@@ -17,6 +18,23 @@ class Settings:
     usage_check_seconds: float = 300
     model: str | None = None
     effort: Effort = "medium"
+    permissions: Permissions = "auto"
+    web_dist: Path | None = None
+    data_dir: Path | None = None
+    # How long a session sits untouched before its engine process is let go.
+    idle_seconds: float = 900
+    # Browsers a session may drive, by the name a person calls each: empty, none at all.
+    browsers: Mapping[str, str] | None = None
+    password_hash: str | None = None
+    secret: str | None = None
+
+    def __post_init__(self) -> None:
+        if bool(self.password_hash) != bool(self.secret):
+            raise ValueError("WOLF_PASSWORD_HASH and WOLF_SECRET go together: set both or neither")
+
+    @property
+    def login(self) -> bool:
+        return bool(self.password_hash)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
@@ -27,6 +45,17 @@ class Settings:
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
+            permissions=_permissions(env.get("WOLF_PERMISSIONS") or "auto"),
+            idle_seconds=float(env.get("WOLF_IDLE_SECONDS") or 900),
+            browsers=_named(env.get("WOLF_BROWSERS", "")),
+            password_hash=env.get("WOLF_PASSWORD_HASH") or None,
+            secret=env.get("WOLF_SECRET") or None,
+            data_dir=Path(data).expanduser().resolve()
+            if (data := env.get("WOLF_DATA_DIR"))
+            else None,
+            web_dist=Path(dist).expanduser().resolve()
+            if (dist := env.get("WOLF_WEB_DIST"))
+            else None,
         )
 
 
@@ -38,6 +67,24 @@ def _shares(text: str) -> dict[str, float]:
     if not all(0 < share <= 1 for share in shares.values()):
         raise ValueError(f"WOLF_LIMITS holds a share outside 0 to 1: {text}")
     return shares
+
+
+def _named(text: str) -> dict[str, str] | None:
+    """`server=<device id>,laptop=<device id>`. `on` alone: any browser, none of them named."""
+    if text.strip() in ("", "off"):
+        return None
+    if text.strip() == "on":
+        return {}
+    pairs = (pair.split("=") for pair in text.split(","))
+    return {name.strip(): device.strip() for name, device in pairs}
+
+
+def _permissions(text: str) -> Permissions:
+    if text == "ask":
+        return "ask"
+    if text == "auto":
+        return "auto"
+    raise ValueError(f"WOLF_PERMISSIONS is {text!r}, not one of: ask, auto")
 
 
 def _effort(text: str) -> Effort:

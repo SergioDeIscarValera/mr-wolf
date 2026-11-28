@@ -9,6 +9,36 @@ import claude_agent_sdk as sdk
 
 from wolf_contracts import engine as wire
 
+# The most text one tool result carries. Past it the middle goes: the start says what ran
+# and the end how it finished.
+LIMIT = 50_000
+
+
+def _output(content: object) -> str:
+    """What a tool gave back, as text a transcript can hold.
+
+    An image is named, not carried: a screenshot as base64 is megabytes of text that every
+    reader of the session would receive, keep and draw.
+    """
+    parts: list[str] = []
+    for block in content if isinstance(content, list) else [content]:
+        match block:
+            case str():
+                parts.append(block)
+            case {"type": "text", "text": str(text)}:
+                parts.append(text)
+            case {"type": "image", "source": {"data": str(data)}}:
+                parts.append(f"[image, {len(data) * 3 // 4 // 1024} KB]")
+            case None:
+                pass
+            case _:
+                parts.append(json.dumps(block))
+    text = "\n".join(parts)
+    if len(text) > LIMIT:
+        cut, half = len(text) - LIMIT, LIMIT // 2
+        text = f"{text[:half]}\n[... {cut} characters cut ...]\n{text[-half:]}"
+    return text
+
 
 def translate(message: object) -> Iterator[wire.Event]:
     match message:
@@ -26,10 +56,9 @@ def translate(message: object) -> Iterator[wire.Event]:
         case sdk.UserMessage(content=list() as blocks):
             for block in blocks:
                 if isinstance(block, sdk.ToolResultBlock):
-                    output = block.content
                     yield wire.ToolResult(
                         call_id=block.tool_use_id,
-                        output=output if isinstance(output, str) else json.dumps(output),
+                        output=_output(block.content),
                         is_error=bool(block.is_error),
                     )
         case sdk.RateLimitEvent(rate_limit_info=info):

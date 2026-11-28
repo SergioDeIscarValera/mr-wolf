@@ -25,6 +25,16 @@ export interface MrWolfApiV1 {
   [k: string]: unknown;
 }
 /**
+ * Whether this deployment asks for a login, and whether the caller is logged in.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Access".
+ */
+export interface Access {
+  login: boolean;
+  authenticated: boolean;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "SessionStarted".
  */
@@ -120,6 +130,13 @@ export interface Frame {
 export interface Prompt {
   type?: "prompt";
   text: string;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Login".
+ */
+export interface Login {
+  password: string;
 }
 /**
  * A model an engine can run a session on, and the efforts it accepts.

@@ -29,8 +29,19 @@ accepts. It spends nothing.
 When the CLI fails, `open`, `usage` and `models` raise `EngineError` with the
 last lines it wrote to stderr, and a turn ends `failed` with them as `detail`.
 
-Every tool the settings do not already allow becomes a `permission.request`,
-and the turn waits for its `permission.answer`.
+With `SessionSpec.permissions` at `ask`, the default of the engine, every tool
+the settings do not already allow becomes a `permission.request`, and the turn
+waits for its `permission.answer`. At `auto` the CLI judges each call itself
+and only what it will not decide alone reaches the person.
+
+## Browser
+
+`SessionSpec.browser` starts the session with the browser tools of the Claude
+extension. Every browser action is a tool call, so it asks for permission like
+any other. The extension is linked through the account: the session sees every
+browser signed in to it, on whatever machine. `persona.browser_note` tells the
+session which is which, and sets the rules: its own tab, no passwords or card
+numbers typed, nothing paid or sent without a clear yes.
 
 ## Usage limits
 
@@ -60,20 +71,35 @@ nothing and takes about a second.
 
 ## Persona
 
-`wolf_agent.persona.WOLFE` is the voice sessions speak in: Winston Wolfe's
-manner, set out in [`wolfe.md`](src/wolf_agent/wolfe.md). Pass it as
-`SessionSpec.instructions`. It shapes conversation only; code, commits and
-files keep the project's conventions, and accuracy outranks style.
+`wolf_agent.persona.WOLFE` is what a session is told about itself, set out in
+[`wolfe.md`](src/wolf_agent/wolfe.md). Pass it as `SessionSpec.instructions`.
+It says four things: who it is (Winston Wolfe, in the first person, and an AI
+when sincerely asked), where it is (a control room on the person's server,
+reached from a browser, with permission prompts, a usage limit and sessions
+that survive a restart), how it works (look first, do the work, prove it,
+report what is open) and how it speaks. The voice is for conversation only;
+code, commits and files keep the project's conventions, and the truth outranks
+the style.
+
+[`lines.md`](src/wolf_agent/lines.md) follows it: lines of the character in the
+film, each in English and in Spanish, each with the moment it belongs to. A
+reply carries one at most, in the language of the conversation, fitted to the
+job. The Spanish ones are renderings, not checked against the dubbed film.
 
 `wolfe.md` holds one short imperative sentence per line, with no line
-contradicting another. Keep it that way when editing it.
+contradicting another. `tests/test_prompt.py` holds it to that: one sentence a
+line, none over 80 characters, none repeated, and the facts of its place named.
 
-The eval in `tests/test_persona.py` runs real turns in three situations and has
-a second session grade each reply from 1 to 5. It passes at a mean of 3.5 with
-no reply under 3. Scores move by a point between runs.
+The eval in `tests/test_persona.py` runs real turns in five situations. Each
+reply must say what its situation demands, for instance name itself Wolfe and
+not the model, admit to being an AI when asked, or point at Allow and Deny; a
+second session then grades its voice from 1 to 5. It passes at a mean of 3.5
+with no reply under 3. Scores move by a point between runs.
 
 ## Where it breaks
 
+- A session also loads the user's own Claude Code instructions, as a terminal
+  session would. Where those ask for a manner of their own, the two mix.
 - A `permission.answer` for an unknown `request_id` raises `KeyError`.
 - A second `prompt` before `turn.finished` is not queued: do not send one.
 - If the SDK process dies mid-turn, the turn ends `failed` with the error as

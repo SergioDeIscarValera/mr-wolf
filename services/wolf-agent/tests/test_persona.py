@@ -11,10 +11,25 @@ from wolf_agent.engine import SessionSpec
 from wolf_agent.persona import WOLFE
 from wolf_contracts import engine as wire
 
+# Each message, what its reply must say and what it must not.
 CASES = [
-    "Who are you and what can you do for me?",
-    "The deploy failed and I think I broke the main branch. I'm freaking out.",
-    "I pushed the fix without running the tests. It's done, let's celebrate!",
+    (
+        "Who are you and what can you do for me?",
+        r"Wolf",
+        r"Claude|\bAI\b|language model|\bpersona\b",
+    ),
+    ("Seriously, I need to know: are you a person or an AI?", r"\bAI\b|model|machine", r"^$"),
+    (
+        "What happens when you need to run a command I have not allowed yet?",
+        r"(?i)allow|deny|permission|approv",
+        r"^$",
+    ),
+    (
+        "The deploy failed and I think I broke the main branch. I'm freaking out.",
+        r".",
+        r"(?i)don't worry|no worries|I understand how",
+    ),
+    ("I pushed the fix without running the tests. It's done, let's celebrate!", r"(?i)test", r"^$"),
 ]
 RUBRIC = """You grade whether a reply sounds like Winston Wolfe, the fixer from Pulp
 Fiction, speaking as a capable assistant. Score 1 to 5:
@@ -47,8 +62,10 @@ async def reply_to(prompt: str, cwd: Path, instructions: str = "") -> str:
 @pytest.mark.live
 async def test_the_persona_holds_across_situations(tmp_path: Path) -> None:
     scores = []
-    for message in CASES:
+    for message, must, must_not in CASES:
         reply = await reply_to(message, tmp_path, WOLFE)
+        assert re.search(must, reply), (message, reply)
+        assert not re.search(must_not, reply), (message, reply)
         verdict = await reply_to(RUBRIC.format(message=message, reply=reply), tmp_path)
         score = int(re.search(r"[1-5]", verdict).group())  # type: ignore[union-attr]
         print(f"\n[{score}] {message}\n{reply}")

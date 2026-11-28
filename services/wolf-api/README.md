@@ -9,7 +9,7 @@ WOLF_PROJECTS_ROOT=~/projects \
   uv run --frozen uvicorn --factory wolf_api.main:app --host 127.0.0.1 --port 8000
 ```
 
-It has no login. Bind it to `127.0.0.1` and nothing else.
+Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 
 ## Routes
 
@@ -24,6 +24,8 @@ It has no login. Bind it to `127.0.0.1` and nothing else.
 | `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /health` | Says the service is up |
+| `GET /access` | Says whether a login is asked for, and whether the caller is logged in |
+| `POST /login`, `POST /logout` | Takes the password and sets the session cookie; clears it |
 
 Commands go in by HTTP and events come out by the stream. A command fails with
 a status and a `Problem`: `engine_failed` (502) carries what the engine said,
@@ -41,6 +43,12 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `WOLF_LIMITS` | `five_hour=0.8,seven_day=0.5` | The share of each usage window sessions may spend |
 | `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
 | `WOLF_MODEL` | the login's default | The model every session runs on |
+| `WOLF_PASSWORD_HASH`, `WOLF_SECRET` | unset | The hash of the password and the key that signs the session cookie. Set both and every route asks for the cookie, except `/health`, `/access`, `/login` and `/logout`. `./wolf password` writes them |
+| `WOLF_PERMISSIONS` | `auto` | `auto`: the engine judges each tool call, runs what it finds safe and asks about the rest. `ask`: every tool the settings do not allow waits for an answer in the chat |
+| `WOLF_BROWSERS` | unset | The browsers sessions may drive: `server=<device id>,laptop=<device id>`, or `on` for any, unnamed. Unset or `off`, sessions have no browser |
+| `WOLF_IDLE_SECONDS` | `900` | How long a session sits untouched before its engine process is let go. Its next prompt starts another, which resumes it |
+| `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
+| `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
 | `WOLF_EFFORT` | `medium` | How hard every session thinks: `low`, `medium`, `high`, `xhigh` or `max` |
 
 ## Layout
@@ -50,16 +58,51 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `app` | `create_app(engine, settings, registry)`: everything is passed in |
 | `routes`, `stream` | The HTTP routes and the WebSocket |
 | `sessions` | `LiveSession`: one engine session, its state and its numbered events |
-| `registry` | `SessionRegistry`, and the in-memory one |
+| `journal` | `Journal`: one session on disk, its `meta.json` and its `frames.jsonl` |
+| `registry` | `SessionRegistry`: the one in memory and the one that also keeps journals |
+| `auth` | The password hash, the signed token and the limit on wrong attempts |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
+| `site` | `Site`: the built web and the API on one port |
 | `settings`, `main` | The environment, and the service assembled on the Claude engine |
+
+## Sessions on disk
+
+With `WOLF_DATA_DIR` set, each session has a directory under `sessions/`, named
+by its id, readable by its owner only. `frames.jsonl` holds every frame, one a
+line, only ever added to; `meta.json` holds its project, model and effort.
+
+After a restart every session is back, idle, with its transcript. Its engine
+session is not started until the next prompt, and then it resumes the one the
+last `session.started` named, so the agent remembers. A turn the restart cut
+ends in the transcript as `failed`. Closing a session deletes its directory.
+
+## Login
+
+One password, for one user. It is kept as an scrypt hash. A right password
+sets `wolf_session`, a cookie scripts cannot read and other sites cannot send,
+which says until when it holds (30 days) and is signed with `WOLF_SECRET`.
+HTTP routes answer `unauthenticated` (401) without it and the stream closes
+with code 4401. Five wrong passwords in a minute close the login for that
+minute, with `too_many_attempts` (429).
 
 ## Where it breaks
 
-- Sessions live in memory: a restart forgets them. `session.started` carries the
-  id that `POST /sessions` takes as `resume`.
-- A session keeps every event it emitted until it is closed. A very long one
-  grows without bound.
+- A session cookie cannot be withdrawn one by one: logging out clears it in
+  that browser only. Changing `WOLF_SECRET` ends every session.
+- The limit on wrong passwords counts everybody together, so somebody on the
+  network can keep the owner out for as long as they keep trying.
+- Over plain HTTP the cookie travels readable. Keep it on a private network
+  that encrypts, or behind TLS.
+- Without `WOLF_DATA_DIR` a restart forgets the sessions.
+- A turn running when the process stops is lost: what the agent was doing is
+  not picked up, only ended in the transcript.
+- A session whose project directory is gone is not brought back. Its files
+  stay on disk and a warning is logged.
+- The journal is written inside the event loop, a line at a time. Fine for one
+  user; a busy deployment would want it off the loop.
+- A session keeps every event in memory and on disk until it is closed. A very
+  long one grows without bound.
+- Transcripts are plain text on disk, and hold what the agent read.
 - The stream of an unknown session is accepted and closed with code 4404.
 - A project is a direct child of the root. A symlink there is followed.
 

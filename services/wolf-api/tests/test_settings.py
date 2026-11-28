@@ -34,3 +34,32 @@ def test_a_root_under_the_home_is_written_with_a_tilde() -> None:
     assert Settings.from_env({"WOLF_PROJECTS_ROOT": "~/projects"}).projects_root == (
         Path.home() / "projects"
     )
+
+
+def test_a_built_web_is_served_only_when_its_directory_is_named(tmp_path: Path) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path)}
+    assert Settings.from_env(env).web_dist is None
+    assert Settings.from_env(env | {"WOLF_WEB_DIST": ""}).web_dist is None
+    assert Settings.from_env(env | {"WOLF_WEB_DIST": str(tmp_path)}).web_dist == tmp_path
+
+
+def test_browsers_are_off_until_named_or_turned_on(tmp_path: Path) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path)}
+    assert Settings.from_env(env).browsers is None
+    assert Settings.from_env(env | {"WOLF_BROWSERS": "off"}).browsers is None
+    assert Settings.from_env(env | {"WOLF_BROWSERS": "on"}).browsers == {}
+    named = Settings.from_env(env | {"WOLF_BROWSERS": "server=072d, laptop=40cc"}).browsers
+    assert named == {"server": "072d", "laptop": "40cc"}
+    with pytest.raises(ValueError):
+        Settings.from_env(env | {"WOLF_BROWSERS": "server"})
+
+
+def test_the_engine_judges_the_tools_unless_the_deployment_wants_every_one_asked(
+    tmp_path: Path,
+) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path)}
+    assert Settings.from_env(env).permissions == "auto"
+    assert Settings.from_env(env | {"WOLF_PERMISSIONS": ""}).permissions == "auto"
+    assert Settings.from_env(env | {"WOLF_PERMISSIONS": "ask"}).permissions == "ask"
+    with pytest.raises(ValueError, match="WOLF_PERMISSIONS"):
+        Settings.from_env(env | {"WOLF_PERMISSIONS": "never"})

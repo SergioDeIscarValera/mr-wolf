@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { Composer } from '@/components/Composer'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
@@ -7,7 +7,6 @@ import type { Command, SessionInfo } from '@/contracts.gen'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
 import { effortName } from '@/lib/options'
-import { transcript } from '@/lib/transcript'
 
 interface Props {
   session: SessionInfo
@@ -16,11 +15,14 @@ interface Props {
 }
 
 const NEAR_PX = 80
+// A long session is drawn from its end: the rest comes when asked for.
+const PAGE = 150
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export function Chat({ session, model, onTurn }: Props) {
-  const { frames, connected } = useSession(session.id)
-  const { items, busy } = useMemo(() => transcript(frames), [frames])
+export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
+  const { transcript, connected } = useSession(session.id)
+  const { items, busy, last } = transcript
+  const [shown, setShown] = useState(PAGE)
   const [answered, setAnswered] = useState<string[]>([])
   const [error, setError] = useState<string>()
   const scroller = useRef<HTMLDivElement>(null)
@@ -30,22 +32,29 @@ export function Chat({ session, model, onTurn }: Props) {
   useEffect(() => {
     const box = scroller.current
     if (box && following.current) box.scrollTop = box.scrollHeight
-  }, [frames.length])
+  }, [last])
 
   // The list of sessions shows who is busy: tell it when that changes here.
   useEffect(() => {
     onTurn()
   }, [busy, onTurn])
 
-  const send = (command: Command) =>
-    api.send(session.id, command).then(
-      () => setError(undefined),
-      (thrown: Error) => setError(thrown.message),
-    )
-  const answer = (requestId: string, allow: boolean) => {
-    setAnswered((ids) => [...ids, requestId])
-    void send({ type: 'permission.answer', request_id: requestId, allow })
-  }
+  const send = useCallback(
+    (command: Command) =>
+      api.send(session.id, command).then(
+        () => setError(undefined),
+        (thrown: Error) => setError(thrown.message),
+      ),
+    [session.id],
+  )
+  // The same function on every draw, so an item that did not change is not drawn again.
+  const answer = useCallback(
+    (requestId: string, allow: boolean) => {
+      setAnswered((ids) => [...ids, requestId])
+      void send({ type: 'permission.answer', request_id: requestId, allow })
+    },
+    [send],
+  )
 
   return (
     <section aria-label={`Session in ${session.project}`} className="flex min-w-0 flex-1 flex-col">
@@ -78,7 +87,15 @@ export function Chat({ session, model, onTurn }: Props) {
               <p>Describe the job. It works in {session.project} and asks before it acts.</p>
             </div>
           )}
-          {items.map((item) => (
+          {items.length > shown && (
+            <button
+              className="mx-auto rounded-md px-3 py-1 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => setShown((count) => count + PAGE)}
+            >
+              Show earlier
+            </button>
+          )}
+          {items.slice(-shown).map((item) => (
             <TranscriptItem
               key={item.seq}
               item={item}
@@ -110,4 +127,4 @@ export function Chat({ session, model, onTurn }: Props) {
       </div>
     </section>
   )
-}
+})

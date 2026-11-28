@@ -3,9 +3,13 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from wolf_contracts.engine import Command, Effort, Event, ModelOption, UsageReported
+
+# `ask`: every tool the settings do not allow waits for the person. `auto`: the engine
+# judges each one itself, runs what it finds safe and asks about the rest.
+type Permissions = Literal["ask", "auto"]
 
 
 @dataclass(frozen=True)
@@ -15,6 +19,9 @@ class SessionSpec:
     instructions: str = ""
     model: str | None = None
     effort: Effort | None = None
+    # Whether the session may drive a web browser, where the engine can.
+    browser: bool = False
+    permissions: Permissions = "ask"
 
 
 class EngineError(Exception):

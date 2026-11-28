@@ -33,16 +33,21 @@ test('a dropped connection resumes after the last frame it saw', () => {
     sockets[0].onopen?.()
     sockets[0].receive(frame(1))
     sockets[0].receive(frame(2))
+    vi.advanceTimersByTime(20)
   })
-  expect(result.current).toEqual({ frames: [frame(1), frame(2)], connected: true })
+  expect(result.current.connected).toBe(true)
+  expect(result.current.transcript.items.map(({ seq }) => seq)).toEqual([1, 2])
 
   act(() => {
     sockets[0].onclose?.({ code: 1006 })
     vi.advanceTimersByTime(1000)
   })
   expect(api.stream).toHaveBeenLastCalledWith('a1', 2)
-  act(() => sockets[1].receive(frame(3)))
-  expect(result.current.frames.map(({ seq }) => seq)).toEqual([1, 2, 3])
+  act(() => {
+    sockets[1].receive(frame(3))
+    vi.advanceTimersByTime(20)
+  })
+  expect(result.current.transcript.items.map(({ seq }) => seq)).toEqual([1, 2, 3])
 })
 
 test('a session that closed is not reconnected', () => {

@@ -49,7 +49,7 @@ function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <Icon name="expand_more" className="pointer-events-none text-muted-foreground" />
+        <Icon name="keyboard_arrow_down" className="pointer-events-none text-muted-foreground" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   )
@@ -151,7 +151,7 @@ function SelectScrollUpButton({
       )}
       {...props}
     >
-      <Icon name="expand_less" />
+      <Icon name="keyboard_arrow_up" />
     </SelectPrimitive.ScrollUpButton>
   )
 }
@@ -169,7 +169,7 @@ function SelectScrollDownButton({
       )}
       {...props}
     >
-      <Icon name="expand_more" />
+      <Icon name="keyboard_arrow_down" />
     </SelectPrimitive.ScrollDownButton>
   )
 }

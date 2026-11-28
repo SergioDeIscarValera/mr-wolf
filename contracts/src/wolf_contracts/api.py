@@ -61,6 +61,17 @@ class UsageStatus(Message):
     limits: dict[str, float]
 
 
+class Access(Message):
+    """Whether this deployment asks for a login, and whether the caller is logged in."""
+
+    login: bool
+    authenticated: bool
+
+
+class Login(Message):
+    password: str
+
+
 class Problem(Message):
     code: str
     message: str
@@ -75,7 +86,17 @@ class _FieldsUntitled(GenerateJsonSchema):
 
 def schema() -> dict[str, Any]:
     """Every model a client needs, as the definitions of one JSON Schema."""
-    models = (Project, SessionRequest, SessionInfo, Options, Frame, UsageStatus, Problem)
+    models = (
+        Project,
+        SessionRequest,
+        SessionInfo,
+        Options,
+        Frame,
+        UsageStatus,
+        Access,
+        Login,
+        Problem,
+    )
     _, served = models_json_schema(
         [(model, "serialization") for model in models], schema_generator=_FieldsUntitled
     )

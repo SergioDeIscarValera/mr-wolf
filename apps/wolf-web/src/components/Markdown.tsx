@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
@@ -20,7 +21,8 @@ const components: Components = {
   td: (props) => <td className="border-b px-2 py-1" {...props} />,
 }
 
-export function Markdown({ children }: { children: string }) {
+/** Parsing is the costly part of a transcript: the same text is parsed once. */
+export const Markdown = memo(function Markdown({ children }: { children: string }) {
   return (
     <div className="space-y-3">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
@@ -28,4 +30,4 @@ export function Markdown({ children }: { children: string }) {
       </ReactMarkdown>
     </div>
   )
-}
+})

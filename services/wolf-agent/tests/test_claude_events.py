@@ -33,9 +33,30 @@ def test_a_turn_becomes_contract_events() -> None:
         wire.SessionStarted(session_id="s1", engine="claude", model="opus"),
         wire.Text(text="On it."),
         wire.ToolCall(call_id="c1", tool="Bash", input={"command": "ls"}),
-        wire.ToolResult(call_id="c1", output='[{"a": 1}]'),
+        wire.ToolResult(call_id="c1", output='{"a": 1}'),
         wire.TurnFinished(outcome="completed"),
     ]
+
+
+def output_of(content: object) -> str:
+    message = sdk.UserMessage(content=[sdk.ToolResultBlock(tool_use_id="c1", content=content)])  # type: ignore[arg-type]
+    (event,) = translate(message)
+    assert isinstance(event, wire.ToolResult)
+    return event.output
+
+
+def test_a_screenshot_is_named_and_not_carried() -> None:
+    picture = {"type": "image", "source": {"type": "base64", "data": "A" * 400_000}}
+    assert output_of([{"type": "text", "text": "Took it."}, picture]) == "Took it.\n[image, 292 KB]"
+    assert output_of("plain") == "plain"
+    assert output_of(None) == ""
+
+
+def test_a_huge_output_keeps_its_start_and_its_end() -> None:
+    output = output_of("start" + "x" * 200_000 + "end")
+    assert len(output) < 51_000
+    assert output.startswith("start") and output.endswith("end")
+    assert "[... 150008 characters cut ...]" in output
 
 
 def test_a_failed_turn_carries_its_error_and_noise_is_dropped() -> None:

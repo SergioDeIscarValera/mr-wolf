@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from wolf import problems, read_env, unit
+from wolf import latest, problems, read_env, set_env, unit, update_units
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "infra" / ".env.example"
 
@@ -22,7 +22,41 @@ class WolfTest(unittest.TestCase):
     def test_names_every_setting_that_cannot_work(self) -> None:
         found = problems({"WOLF_PROJECTS_ROOT": "/nowhere/at/all", "WOLF_WEB_PORT": "http"})
         self.assertEqual(len(found), 3)
+        self.assertIn("WOLF_WEB is 'vm'", "\n".join(problems({"WOLF_WEB": "vm"})))
         self.assertIn("WOLF_PROJECTS_ROOT is not set", problems({})[0])
+
+    def test_listening_beyond_this_machine_takes_a_password(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            env = read_env(EXAMPLE.read_text()) | {"WOLF_PROJECTS_ROOT": root}
+            self.assertEqual(problems(env | {"WOLF_WEB_HOST": "127.0.0.1"}), [])
+            for host in ("192.168.195.201", "0.0.0.0"):  # noqa: S104 -- the case under test
+                found = problems(env | {"WOLF_WEB_HOST": host})
+                self.assertIn("no password is set", found[0], host)
+                secured = {"WOLF_WEB_HOST": host, "WOLF_PASSWORD_HASH": "h", "WOLF_SECRET": "s"}
+                self.assertEqual(problems(env | secured), [])
+            self.assertIn("not an address", problems(env | {"WOLF_WEB_HOST": "my-server"})[0])
+
+    def test_a_setting_is_replaced_where_it_was_or_added(self) -> None:
+        text = "# kept\nWOLF_SECRET=old\nWOLF_MODEL=\n"
+        self.assertEqual(
+            set_env(text, {"WOLF_SECRET": "new", "WOLF_PASSWORD_HASH": "scrypt:a:b"}),
+            "# kept\nWOLF_SECRET=new\nWOLF_MODEL=\nWOLF_PASSWORD_HASH=scrypt:a:b\n",
+        )
+
+    def test_the_latest_release_is_the_highest_version_not_the_last_listed(self) -> None:
+        refs = (
+            "aaa\trefs/tags/v0.9.0\nbbb\trefs/tags/v0.10.0\nccc\trefs/tags/v0.2.1\n"
+            "ddd\trefs/tags/v1.0.0-rc1\neee\trefs/tags/nightly\n"
+        )
+        self.assertEqual(latest(refs), "v0.10.0")
+        self.assertIsNone(latest("eee\trefs/tags/nightly\n"))
+
+    def test_the_update_runs_daily_from_the_checkout(self) -> None:
+        units = update_units(Path("/srv/my wolf"), "/usr/bin")
+        self.assertIn('ExecStart="/srv/my wolf/wolf" update\n', units["wolf-update.service"])
+        self.assertIn("Type=oneshot\n", units["wolf-update.service"])
+        self.assertIn("OnCalendar=daily\n", units["wolf-update.timer"])
+        self.assertIn("Persistent=true\n", units["wolf-update.timer"])
 
     def test_the_unit_runs_the_checkout_on_its_settings(self) -> None:
         text = unit(Path("/srv/my wolf/100%"), "/usr/bin:/home/me/.local/bin")
@@ -31,6 +65,19 @@ class WolfTest(unittest.TestCase):
         self.assertIn('ExecStart="/srv/my wolf/100%%/.venv/bin/uvicorn" --factory', text)
         self.assertIn("--host 127.0.0.1 --port ${WOLF_API_PORT}\n", text)
         self.assertIn('Environment="PATH=/usr/bin:/home/me/.local/bin"\n', text)
+        self.assertNotIn("WOLF_WEB_DIST", text)
+        self.assertIn('Environment="WOLF_DATA_DIR=/srv/my wolf/100%%/data"\n', text)
+
+    def test_with_the_web_built_here_the_api_serves_it_on_the_port_of_the_web(self) -> None:
+        text = unit(Path("/srv/wolf"), "/usr/bin", built=True)
+        self.assertIn('Environment="WOLF_WEB_DIST=/srv/wolf/apps/wolf-web/dist"\n', text)
+        self.assertIn("--host 127.0.0.1 --port ${WOLF_WEB_PORT}\n", text)
+
+    def test_only_a_built_web_puts_the_api_on_the_address_of_the_web(self) -> None:
+        built = unit(Path("/srv/wolf"), "/usr/bin", built=True, host="192.168.195.201")
+        self.assertIn("--host 192.168.195.201 --port ${WOLF_WEB_PORT}\n", built)
+        behind = unit(Path("/srv/wolf"), "/usr/bin", built=False, host="192.168.195.201")
+        self.assertIn("--host 127.0.0.1 --port ${WOLF_API_PORT}\n", behind)
 
 
 if __name__ == "__main__":
