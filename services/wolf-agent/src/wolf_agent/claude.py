@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import claude_agent_sdk as sdk
 
-from wolf_agent.claude_events import models, translate, usage
+from wolf_agent.claude_events import QUESTION, models, translate, usage
 from wolf_agent.engine import Engine, EngineError, Session, SessionSpec
 from wolf_contracts import engine as wire
 
@@ -39,10 +39,6 @@ async def _ask_cli[T](request: Callable[[sdk.ClaudeSDKClient], Awaitable[T]]) ->
         reply = await request(client)
     # A `return` inside reads to mypy as a path that may swallow the error and return nothing.
     return reply  # noqa: RET504
-
-
-# The tool the CLI asks the person a question with. It comes through the permission check.
-QUESTION = "AskUserQuestion"
 
 
 def _questions(tool_input: dict[str, Any]) -> list[wire.Question]:
