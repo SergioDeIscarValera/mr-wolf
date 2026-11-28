@@ -45,6 +45,28 @@ class PermissionRequest(Message):
     input: dict[str, Any]
 
 
+class Choice(Message):
+    label: str
+    description: str = ""
+
+
+class Question(Message):
+    """Something the agent needs decided: a few choices, one or several of which may be taken."""
+
+    question: str
+    header: str = ""
+    options: list[Choice] = []
+    multiple: bool = False
+
+
+class QuestionRequest(Message):
+    """The agent stops and asks. The turn waits for the `question.answer` with this id."""
+
+    type: Literal["question.request"] = "question.request"
+    request_id: str
+    questions: list[Question]
+
+
 class TurnFinished(Message):
     type: Literal["turn.finished"] = "turn.finished"
     outcome: Literal["completed", "cancelled", "failed", "refused"]
@@ -85,6 +107,14 @@ class PermissionAnswer(Message):
     reason: str | None = None
 
 
+class QuestionAnswer(Message):
+    """What the person chose: each question, by its text, with the label taken or own words."""
+
+    type: Literal["question.answer"] = "question.answer"
+    request_id: str
+    answers: dict[str, str]
+
+
 class Cancel(Message):
     type: Literal["cancel"] = "cancel"
     reason: str | None = None
@@ -96,11 +126,14 @@ type Event = Annotated[
     | ToolCall
     | ToolResult
     | PermissionRequest
+    | QuestionRequest
     | TurnFinished
     | UsageReported,
     Field(discriminator="type"),
 ]
-type Command = Annotated[Prompt | PermissionAnswer | Cancel, Field(discriminator="type")]
+type Command = Annotated[
+    Prompt | PermissionAnswer | QuestionAnswer | Cancel, Field(discriminator="type")
+]
 
 EVENT: TypeAdapter[Event] = TypeAdapter(Event)
 COMMAND: TypeAdapter[Command] = TypeAdapter(Command)

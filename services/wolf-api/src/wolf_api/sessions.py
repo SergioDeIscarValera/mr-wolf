@@ -14,7 +14,14 @@ from wolf_api.errors import ApiError
 from wolf_api.journal import Journal
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
-from wolf_contracts.engine import Command, Event, Prompt, SessionStarted, TurnFinished
+from wolf_contracts.engine import (
+    Command,
+    Event,
+    Prompt,
+    QuestionAnswer,
+    SessionStarted,
+    TurnFinished,
+)
 
 type Opener = Callable[[SessionSpec], Awaitable[Session]]
 INTERRUPTED = "The API restarted during this turn."
@@ -112,6 +119,9 @@ class LiveSession:
                 raise
             await self._record(command)
         if self._session is not None:
+            if isinstance(command, QuestionAnswer):
+                # Part of the transcript: every reader sees what was chosen.
+                await self._record(command)
             await self._session.send(command)
 
     async def frames(self, after: int = 0) -> AsyncIterator[Frame]:
@@ -160,7 +170,7 @@ class LiveSession:
             self.state = "closed"
             await self._record()
 
-    async def _record(self, entry: Event | Prompt | None = None) -> None:
+    async def _record(self, entry: Event | Prompt | QuestionAnswer | None = None) -> None:
         self._active_at = time.monotonic()
         async with self._changed:
             if entry is not None:

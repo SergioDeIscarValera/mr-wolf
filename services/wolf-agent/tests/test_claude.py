@@ -128,6 +128,48 @@ async def test_a_denied_permission_reaches_the_agent_with_its_reason() -> None:
     assert client.decision == sdk.PermissionResultDeny(message="No.")
 
 
+async def test_a_question_of_the_agent_reaches_the_person_and_its_answer_the_agent() -> None:
+    asked = {
+        "questions": [
+            {
+                "question": "Cans or bottles?",
+                "header": "Format",
+                "options": [{"label": "Cans", "description": "Pack of 12"}, {"label": "Bottles"}],
+                "multiSelect": False,
+            }
+        ]
+    }
+
+    async def ask(client: FakeClient) -> sdk.AssistantMessage:
+        assert client.options.can_use_tool is not None
+        client.decision = await client.options.can_use_tool(
+            "AskUserQuestion", asked, sdk.ToolPermissionContext()
+        )
+        return says("Cans it is.")
+
+    async def answer(session: ClaudeSession, event: wire.Event) -> None:
+        if isinstance(event, wire.QuestionRequest):
+            choice = {event.questions[0].question: event.questions[0].options[0].label}
+            await session.send(wire.QuestionAnswer(request_id=event.request_id, answers=choice))
+
+    seen, client = await turn([ask, DONE], answer)
+    question = next(event for event in seen if isinstance(event, wire.QuestionRequest))
+    assert question.questions == [
+        wire.Question(
+            question="Cans or bottles?",
+            header="Format",
+            options=[
+                wire.Choice(label="Cans", description="Pack of 12"),
+                wire.Choice(label="Bottles"),
+            ],
+        )
+    ]
+    assert not any(isinstance(event, wire.PermissionRequest) for event in seen)
+    assert client.decision == sdk.PermissionResultAllow(
+        updated_input={**asked, "answers": {"Cans or bottles?": "Cans"}}
+    )
+
+
 async def test_cancel_interrupts_and_the_turn_ends_cancelled() -> None:
     async def cancel(session: ClaudeSession, event: wire.Event) -> None:
         if isinstance(event, wire.Text):

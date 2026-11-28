@@ -10,7 +10,7 @@ from wolf_api.registry import MemoryRegistry
 from wolf_api.sessions import LiveSession, spec_for
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
-from wolf_contracts.engine import Prompt, SessionStarted, Text, TurnFinished
+from wolf_contracts.engine import Prompt, QuestionAnswer, SessionStarted, Text, TurnFinished
 
 PROMPT = Prompt(text="Clean the car.")
 DONE = TurnFinished(outcome="completed")
@@ -111,3 +111,16 @@ async def test_a_session_in_a_turn_is_never_put_to_rest() -> None:
     session, _ = await live()
     await session.send(PROMPT)
     assert not await session.rest(after=0)
+
+
+async def test_the_answer_to_a_question_is_kept_in_the_transcript() -> None:
+    session, inner = await live()
+    await session.send(PROMPT)
+    answer = QuestionAnswer(request_id="q1", answers={"Cans or bottles?": "Cans"})
+    await session.send(answer)
+    frames = session.frames()
+    assert [await anext(frames), await anext(frames)] == [
+        Frame(seq=1, event=PROMPT),
+        Frame(seq=2, event=answer),
+    ]
+    assert inner.received == [PROMPT, answer]

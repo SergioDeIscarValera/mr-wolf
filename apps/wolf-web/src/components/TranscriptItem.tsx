@@ -1,6 +1,7 @@
 import { memo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
+import { QuestionCard } from '@/components/QuestionCard'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import type { Item } from '@/lib/transcript'
@@ -26,10 +27,16 @@ interface Props {
   item: Item
   answered: boolean
   onAnswer: (requestId: string, allow: boolean) => void
+  onReply: (requestId: string, answers: Record<string, string>) => void
 }
 
 /** Drawn again only when its own item changes: a transcript grows one item at a time. */
-export const TranscriptItem = memo(function TranscriptItem({ item, answered, onAnswer }: Props) {
+export const TranscriptItem = memo(function TranscriptItem({
+  item,
+  answered,
+  onAnswer,
+  onReply,
+}: Props) {
   switch (item.kind) {
     case 'prompt':
       return (
@@ -82,6 +89,8 @@ export const TranscriptItem = memo(function TranscriptItem({ item, answered, onA
         </div>
       )
     }
+    case 'question':
+      return <QuestionCard item={item} onReply={onReply} />
     case 'end': {
       const end = ENDS[item.outcome]
       return (
