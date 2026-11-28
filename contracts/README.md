@@ -32,6 +32,7 @@ commands and stream its events, so the two contracts share their messages.
 | Model | Where | Meaning |
 | --- | --- | --- |
 | `Project` | `GET /projects` | A directory sessions may work in |
+| `ProjectRequest` | `POST /projects`, `PATCH /projects/{name}` | The name of a new project, or the new name of one: a single visible path segment |
 | `Options` | `GET /options` | The models and efforts a session can open with, and the defaults |
 | `SessionRequest` | `POST /sessions` | The project to open, the engine session to resume, and the model and effort if chosen |
 | `SessionInfo` | `/sessions` | A session and whether it is `idle`, `busy` or `closed` |
