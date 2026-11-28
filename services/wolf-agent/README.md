@@ -32,6 +32,15 @@ last lines it wrote to stderr, and a turn ends `failed` with them as `detail`.
 Every tool the settings do not already allow becomes a `permission.request`,
 and the turn waits for its `permission.answer`.
 
+## Browser
+
+`SessionSpec.browser` starts the session with the browser tools of the Claude
+extension. Every browser action is a tool call, so it asks for permission like
+any other. The extension is linked through the account: the session sees every
+browser signed in to it, on whatever machine. `persona.browser_note` tells the
+session which is which, and sets the rules: its own tab, no passwords or card
+numbers typed, nothing paid or sent without a clear yes.
+
 ## Usage limits
 
 `GuardedEngine` wraps any engine and holds it to a share of the account:
