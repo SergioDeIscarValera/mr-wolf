@@ -33,8 +33,9 @@ test('no component writes its own sentences: they all come from the dictionary',
   const sources = import.meta.glob('../components/*.tsx', { query: '?raw', import: 'default', eager: true })
   for (const [file, source] of Object.entries(sources as Record<string, string>)) {
     if (file.endsWith('.test.tsx') || file.endsWith('Logo.tsx')) continue
-    // Text between tags, or a label written as a plain string, that reads like words.
-    const written = source.match(/>\s*[A-Z][a-z]+[a-z ,.'?]*\s*<|(aria-label|title|placeholder)="[A-Z][^"]*"/g)
+    // Text between tags, or a label written as a plain string, that reads like words. The
+    // arrow of a function is not the end of a tag.
+    const written = source.match(/(?<!=)>\s*[A-Z][a-z]+[a-z ,.'?]*\s*<|(aria-label|title|placeholder)="[A-Z][^"]*"/g)
     expect(written ?? [], file).toEqual([])
   }
 })

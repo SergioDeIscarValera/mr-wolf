@@ -10,8 +10,12 @@ from uuid import uuid4
 import claude_agent_sdk as sdk
 
 from wolf_agent.claude_events import QUESTION, models, translate, usage
+from wolf_agent.claude_files import LIMIT, Inbox, message, outbox
 from wolf_agent.engine import Engine, EngineError, Session, SessionSpec
 from wolf_contracts import engine as wire
+
+# The largest message read from the CLI: the largest file, as base64, with room to spare.
+MESSAGE_BYTES = LIMIT * 2
 
 
 class _Stderr(deque[str]):
@@ -68,6 +72,7 @@ class ClaudeSession(Session):
         self._started = False
         self._cancel: wire.Cancel | None = None
         self._stderr = _Stderr()
+        self._inbox = Inbox()
         self._client = client(
             sdk.ClaudeAgentOptions(
                 cwd=spec.cwd,
@@ -86,6 +91,10 @@ class ClaudeSession(Session):
                 stderr=self._stderr.append,
                 # The CLI has a flag for its browser extension and the SDK no option of its own.
                 extra_args={"chrome": None} if spec.browser else {},
+                mcp_servers={"wolf": outbox(spec.cwd, self._emit)},
+                # One message of the CLI carries a whole file when a tool reads one: the megabyte
+                # the SDK allows by default is less than a PDF of a few pages.
+                max_buffer_size=MESSAGE_BYTES,
             )
         )
 
@@ -99,9 +108,9 @@ class ClaudeSession(Session):
 
     async def send(self, command: wire.Command) -> None:
         match command:
-            case wire.Prompt(text=text):
+            case wire.Prompt():
                 self._cancel = None
-                await self._client.query(text)
+                await self._client.query(message(command, self._inbox))
                 self._turn = asyncio.create_task(self._run_turn())
             case (
                 wire.PermissionAnswer(request_id=request_id)
@@ -116,6 +125,7 @@ class ClaudeSession(Session):
         if self._turn is not None:
             self._turn.cancel()
         await self._client.disconnect()
+        self._inbox.close()
         self._events.put_nowait(None)
 
     async def _run_turn(self) -> None:

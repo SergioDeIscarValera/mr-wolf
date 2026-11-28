@@ -43,6 +43,15 @@ browser signed in to it, on whatever machine. `persona.browser_note` tells the
 session which is which, and sets the rules: its own tab, no passwords or card
 numbers typed, nothing paid or sent without a clear yes.
 
+## Files
+
+A `prompt` may carry `media`. The Claude engine writes each one into a
+directory of the session's own, outside any project, names their paths at the
+end of the prompt and shows the model the images directly; the directory goes
+when the session closes. The other way, the session has a `send_file` tool:
+the agent names a file and it leaves as a `media` event, bytes and all.
+Either way a file is 25 MB at most.
+
 ## Usage limits
 
 `GuardedEngine` wraps any engine and holds it to a share of the account:
@@ -60,6 +69,10 @@ watch = asyncio.create_task(engine.watch(every=300))
 - Readings come from three places: a measurement before every prompt, the
   `usage` events of the sessions themselves, and `watch`, which measures on a
   timer while any turn runs.
+- The week is paced: its limit is earned as the days go by. One day's worth is
+  there from the reset and the rest arrives evenly, so the whole limit stands
+  only as the week ends. A week spent ahead of its days is refused with the
+  time it opens again. `UsageGuard(paced=frozenset())` turns that off.
 - Unknown counts as spent. With no reading newer than `max_age`, or a limited
   window missing from the reading, prompts are refused and running turns stop.
 

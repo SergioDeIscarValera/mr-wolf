@@ -1,6 +1,7 @@
 import { memo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
+import { MediaList } from '@/components/MediaList'
 import { QuestionCard } from '@/components/QuestionCard'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
@@ -25,6 +26,8 @@ const block =
   'max-h-80 overflow-auto rounded-md bg-background p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap'
 
 interface Props {
+  /** The session the item belongs to: its media are fetched from it. */
+  session: string
   item: Item
   answered: boolean
   onAnswer: (requestId: string, allow: boolean) => void
@@ -33,6 +36,7 @@ interface Props {
 
 /** Drawn again only when its own item changes: a transcript grows one item at a time. */
 export const TranscriptItem = memo(function TranscriptItem({
+  session,
   item,
   answered,
   onAnswer,
@@ -41,9 +45,21 @@ export const TranscriptItem = memo(function TranscriptItem({
   switch (item.kind) {
     case 'prompt':
       return (
-        <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap">
-          {item.text}
-        </p>
+        <div className="ml-auto flex max-w-[85%] flex-col items-end gap-2">
+          <MediaList session={session} media={item.media} from={t('media.attached')} />
+          {item.text && (
+            <p className="rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap">
+              {item.text}
+            </p>
+          )}
+        </div>
+      )
+    case 'media':
+      return (
+        <div className="space-y-2">
+          {item.note && <p className="text-sm leading-relaxed">{item.note}</p>}
+          <MediaList session={session} media={item.media} from={t('media.shared')} />
+        </div>
       )
     case 'text':
       return (
@@ -52,7 +68,13 @@ export const TranscriptItem = memo(function TranscriptItem({
         </div>
       )
     case 'tool':
-      return <Tool item={item} />
+      return (
+        <div className="space-y-2">
+          <Tool item={item} />
+          {/* Out of the fold: a picture is worth seeing without opening anything. */}
+          <MediaList session={session} media={item.result?.media ?? []} from={item.call.tool} />
+        </div>
+      )
     case 'permission': {
       const waiting = item.open && !answered
       return (

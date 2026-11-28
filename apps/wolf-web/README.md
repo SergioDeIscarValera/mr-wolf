@@ -40,7 +40,7 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/i18n.ts` | Every word the screen says, in English and Spanish, and `t` to say them in the language of the browser |
 | `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer and after a turn; the options, once |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
-| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
+| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look
@@ -73,6 +73,11 @@ parsed once however many frames follow it.
 
 ## Where it breaks
 
+- A file attached is sent to the session the moment it is picked, pasted or
+  dropped, before the prompt. One never sent stays with the session until it
+  is closed.
+- A file is 25 MB at most, either way. A larger one is refused on the way in
+  and the agent is told so on the way out.
 - The language is the one of the browser, read once per call: there is no
   switch in the page. What the server says in a refusal the screen does not know
   by its code stays in English, and so does the reason a turn was refused.

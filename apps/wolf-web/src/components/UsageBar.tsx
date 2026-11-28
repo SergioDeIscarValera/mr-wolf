@@ -51,7 +51,9 @@ export function UsageBar({ status }: { status?: UsageStatus }) {
               <TooltipContent>
                 {used === undefined
                   ? t('usage.unknown')
-                  : t('usage.limit', { limit: percent(limit) })}
+                  : (status.ceilings[name] ?? limit) > limit
+                    ? t('usage.paced', { limit: percent(limit), ceiling: percent(status.ceilings[name]) })
+                    : t('usage.limit', { limit: percent(limit) })}
                 {window?.resets_at &&
                   ` ${t('usage.resets', { when: when.format(window.resets_at * 1000) })}`}
               </TooltipContent>

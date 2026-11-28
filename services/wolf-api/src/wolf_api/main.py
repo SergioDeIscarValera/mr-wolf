@@ -12,6 +12,6 @@ from wolf_api.site import Site
 
 def app() -> ASGIApp:
     settings = Settings.from_env()
-    engine = GuardedEngine(ClaudeEngine(), UsageGuard(limits=settings.limits))
+    engine = GuardedEngine(ClaudeEngine(), UsageGuard(limits=settings.limits, paced=settings.paced))
     api = create_app(engine, settings)
     return Site(api, settings.web_dist) if settings.web_dist else api

@@ -15,7 +15,15 @@ export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
  * via the `definition` "Event".
  */
 export type Event =
-  SessionStarted | Text | ToolCall | ToolResult | PermissionRequest | QuestionRequest | TurnFinished | UsageReported;
+  | SessionStarted
+  | Text
+  | ToolCall
+  | ToolResult
+  | PermissionRequest
+  | MediaShared
+  | QuestionRequest
+  | TurnFinished
+  | UsageReported;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Command".
@@ -82,6 +90,23 @@ export interface ToolResult {
   call_id: string;
   output: string;
   is_error?: boolean;
+  media?: Media[];
+}
+/**
+ * An image, a sound, a film or any file that goes with a message.
+ *
+ * An engine hands it over with its bytes in `data`, as base64. Whoever keeps the transcript
+ * puts the bytes away and leaves an `id` in their place: a transcript never carries them.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Media".
+ */
+export interface Media {
+  mime: string;
+  name?: string;
+  size?: number;
+  data?: string | null;
+  id?: string | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -94,6 +119,17 @@ export interface PermissionRequest {
   input: {
     [k: string]: unknown;
   };
+}
+/**
+ * Files the agent hands to the person on purpose, with a word about them.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "MediaShared".
+ */
+export interface MediaShared {
+  type?: "media";
+  media: Media[];
+  note?: string;
 }
 /**
  * The agent stops and asks. The turn waits for the `question.answer` with this id.
@@ -157,12 +193,15 @@ export interface Frame {
   event: Event | Prompt | QuestionAnswer;
 }
 /**
+ * What the person says, and anything they attach to it.
+ *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Prompt".
  */
 export interface Prompt {
   type?: "prompt";
   text: string;
+  media?: Media[];
 }
 /**
  * What the person chose: each question, by its text, with the label taken or own words.
@@ -279,12 +318,20 @@ export interface SessionRequest {
   effort?: Effort | null;
 }
 /**
+ * The last reading of the account, and the share of each window sessions may spend.
+ *
+ * `limits` is what may be spent by now; `ceilings`, what it rises to by the reset of the
+ * window. They are the same for a window that is not paced.
+ *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "UsageStatus".
  */
 export interface UsageStatus {
   usage: UsageReported | null;
   limits: {
+    [k: string]: number;
+  };
+  ceilings: {
     [k: string]: number;
   };
 }

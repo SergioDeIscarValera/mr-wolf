@@ -39,8 +39,8 @@ Run it on a home server and reach it from somewhere else.
 
 ## v0.4: media
 
-- [ ] Images, audio, video and files in a reply or a tool result
-- [ ] The same attached to a prompt
+- [x] Images, audio, video and files in a reply or a tool result
+- [x] The same attached to a prompt
 
 ## v0.5: scheduled jobs
 

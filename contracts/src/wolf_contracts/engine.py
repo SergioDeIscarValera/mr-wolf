@@ -31,11 +31,26 @@ class ToolCall(Message):
     input: dict[str, Any]
 
 
+class Media(Message):
+    """An image, a sound, a film or any file that goes with a message.
+
+    An engine hands it over with its bytes in `data`, as base64. Whoever keeps the transcript
+    puts the bytes away and leaves an `id` in their place: a transcript never carries them.
+    """
+
+    mime: str
+    name: str = ""
+    size: int = Field(default=0, ge=0)
+    data: str | None = None
+    id: str | None = None
+
+
 class ToolResult(Message):
     type: Literal["tool.result"] = "tool.result"
     call_id: str
     output: str
     is_error: bool = False
+    media: list[Media] = []
 
 
 class PermissionRequest(Message):
@@ -43,6 +58,14 @@ class PermissionRequest(Message):
     request_id: str
     tool: str
     input: dict[str, Any]
+
+
+class MediaShared(Message):
+    """Files the agent hands to the person on purpose, with a word about them."""
+
+    type: Literal["media"] = "media"
+    media: list[Media]
+    note: str = ""
 
 
 class Choice(Message):
@@ -96,8 +119,11 @@ class UsageReported(Message):
 
 
 class Prompt(Message):
+    """What the person says, and anything they attach to it."""
+
     type: Literal["prompt"] = "prompt"
     text: str
+    media: list[Media] = []
 
 
 class PermissionAnswer(Message):
@@ -126,6 +152,7 @@ type Event = Annotated[
     | ToolCall
     | ToolResult
     | PermissionRequest
+    | MediaShared
     | QuestionRequest
     | TurnFinished
     | UsageReported,

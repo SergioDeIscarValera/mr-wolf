@@ -1,5 +1,6 @@
 import type {
   Frame,
+  Media,
   PermissionRequest,
   QuestionRequest,
   ToolCall,
@@ -8,7 +9,10 @@ import type {
 } from '@/contracts.gen'
 
 export type Item =
-  | { kind: 'prompt' | 'text'; seq: number; text: string }
+  | { kind: 'prompt'; seq: number; text: string; media: Media[] }
+  | { kind: 'text'; seq: number; text: string }
+  /** Files the agent handed over on purpose. */
+  | { kind: 'media'; seq: number; media: Media[]; note: string }
   | { kind: 'tool'; seq: number; call: ToolCall; result?: ToolResult }
   | { kind: 'permission'; seq: number; request: PermissionRequest; open: boolean }
   | {
@@ -46,10 +50,13 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
       case 'prompt':
         busy = true
-        items.push({ kind: 'prompt', seq, text: event.text })
+        items.push({ kind: 'prompt', seq, text: event.text, media: event.media ?? [] })
         break
       case 'text':
         items.push({ kind: 'text', seq, text: event.text })
+        break
+      case 'media':
+        items.push({ kind: 'media', seq, media: event.media, note: event.note ?? '' })
         break
       case 'tool.call':
         items.push({ kind: 'tool', seq, call: event })

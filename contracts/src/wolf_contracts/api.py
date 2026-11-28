@@ -90,8 +90,15 @@ class Frame(Message):
 
 
 class UsageStatus(Message):
+    """The last reading of the account, and the share of each window sessions may spend.
+
+    `limits` is what may be spent by now; `ceilings`, what it rises to by the reset of the
+    window. They are the same for a window that is not paced.
+    """
+
     usage: UsageReported | None
     limits: dict[str, float]
+    ceilings: dict[str, float]
 
 
 class Access(Message):
