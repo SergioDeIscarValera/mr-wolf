@@ -1,0 +1,57 @@
+"""A session on disk: who it is in `meta.json`, and every frame it recorded in `frames.jsonl`."""
+
+import json
+import shutil
+from collections.abc import Iterator
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from wolf_contracts.api import Frame, SessionInfo
+
+META, FRAMES = "meta.json", "frames.jsonl"
+
+
+class Journal:
+    def __init__(self, directory: Path) -> None:
+        self._directory = directory
+
+    def start(self, info: SessionInfo, frames: list[Frame]) -> None:
+        # What the agent read from a project ends up here: nobody else's to see.
+        self._directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        meta = info.model_dump(include={"id", "project", "model", "effort"})
+        (self._directory / META).write_text(json.dumps(meta))
+        (self._directory / FRAMES).touch()
+        for frame in frames:
+            self.append(frame)
+
+    def append(self, frame: Frame) -> None:
+        """Frames only ever get added, one a line, so a reader of the file is never wrong."""
+        with (self._directory / FRAMES).open("a") as file:
+            file.write(frame.model_dump_json() + "\n")
+
+    def read(self) -> tuple[SessionInfo, list[Frame]]:
+        meta = json.loads((self._directory / META).read_text())
+        frames: list[Frame] = []
+        lines = (self._directory / FRAMES).read_text().splitlines()
+        for line in lines:
+            try:
+                frames.append(Frame.model_validate_json(line))
+            except ValidationError:
+                break
+        if len(frames) < len(lines):
+            # A line cut short by a crash. What came before it stands, and the file is cut
+            # back to it, or the next frame would be written onto the broken line.
+            kept = "".join(frame.model_dump_json() + "\n" for frame in frames)
+            (self._directory / FRAMES).write_text(kept)
+        return SessionInfo(state="idle", **meta), frames
+
+    def delete(self) -> None:
+        shutil.rmtree(self._directory, ignore_errors=True)
+
+
+def journals(root: Path) -> Iterator[Journal]:
+    """Every session kept under `root`, oldest first."""
+    kept = [path for path in root.glob("*/") if (path / META).is_file()]
+    for directory in sorted(kept, key=lambda path: (path / META).stat().st_mtime):
+        yield Journal(directory)

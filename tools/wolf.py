@@ -97,6 +97,8 @@ WorkingDirectory={here}
 EnvironmentFile={here}/infra/.env
 # The agent runs what this user can run: it gets the PATH `wolf up` was given.
 Environment="PATH={path.replace("%", "%%")}"
+# Where the sessions are kept. A line in infra/.env overrides it.
+Environment="WOLF_DATA_DIR={here}/data"
 {dist}ExecStart="{here}/.venv/bin/uvicorn" {serve}
 Restart=on-failure
 # An address of a private network may not be there yet when the machine starts.

@@ -1,0 +1,115 @@
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from wolf_agent.fake import FakeEngine
+from wolf_agent.guarded import GuardedEngine
+from wolf_agent.usage import UsageGuard
+from wolf_api.app import create_app
+from wolf_api.sessions import INTERRUPTED
+from wolf_api.settings import Settings
+from wolf_contracts.engine import SessionStarted, Text, TurnFinished, UsageReported, Window
+
+USAGE = UsageReported(windows={"five_hour": Window(used=0.3)})
+PROMPT = {"type": "prompt", "text": "Clean the car."}
+
+
+def process(root: Path) -> tuple[TestClient, FakeEngine]:
+    """One life of the API over the same projects and the same data."""
+    (root / "projects" / "car").mkdir(parents=True, exist_ok=True)
+    settings = Settings(projects_root=root / "projects", data_dir=root / "data", model="haiku")
+    engine = FakeEngine(*[USAGE] * 20)
+    guarded = GuardedEngine(engine, UsageGuard(limits={"five_hour": 0.8}))
+    return TestClient(create_app(guarded, settings)), engine
+
+
+def frames(client: TestClient, session_id: str, count: int) -> list[dict[str, object]]:
+    with client.websocket_connect(f"/sessions/{session_id}/stream") as stream:
+        return [stream.receive_json()["event"] for _ in range(count)]
+
+
+def test_a_session_comes_back_with_its_transcript_and_resumes_its_engine(tmp_path: Path) -> None:
+    first, engine = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car", "effort": "low"}).json()
+        first.post(f"/sessions/{opened['id']}/commands", json=PROMPT)
+        for event in (
+            SessionStarted(session_id="engine-1", engine="fake", model="haiku"),
+            Text(text="It's handled."),
+            TurnFinished(outcome="completed"),
+        ):
+            engine.session.queue.put_nowait(event)
+        assert len(frames(first, opened["id"], 4)) == 4
+
+    second, engine = process(tmp_path)
+    with second:
+        assert second.get("/sessions").json() == [opened]
+        assert engine.opened == []
+        kinds = [event["type"] for event in frames(second, opened["id"], 4)]
+        assert kinds == ["prompt", "session.started", "text", "turn.finished"]
+
+        second.post(f"/sessions/{opened['id']}/commands", json=PROMPT)
+        spec = engine.opened[0][0]
+        assert (spec.resume, spec.model, spec.effort) == ("engine-1", "haiku", "low")
+        engine.session.queue.put_nowait(TurnFinished(outcome="completed"))
+        assert frames(second, opened["id"], 6)[4:] == [
+            PROMPT,
+            {"type": "turn.finished", "outcome": "completed", "detail": None},
+        ]
+
+
+def test_a_turn_the_restart_cut_is_ended_in_the_transcript(tmp_path: Path) -> None:
+    first, _ = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car"}).json()
+        first.post(f"/sessions/{opened['id']}/commands", json=PROMPT)
+
+    second, _ = process(tmp_path)
+    with second:
+        assert second.get(f"/sessions/{opened['id']}").json()["state"] == "idle"
+        assert frames(second, opened["id"], 2)[1] == {
+            "type": "turn.finished",
+            "outcome": "failed",
+            "detail": INTERRUPTED,
+        }
+    third, _ = process(tmp_path)
+    # Ended once: another restart adds nothing.
+    with third, third.websocket_connect(f"/sessions/{opened['id']}/stream?after=2") as stream:
+        third.delete(f"/sessions/{opened['id']}")
+        assert stream.receive()["type"] == "websocket.close"
+
+
+def test_a_closed_session_leaves_nothing_on_disk(tmp_path: Path) -> None:
+    first, _ = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car"}).json()
+        kept = tmp_path / "data" / "sessions" / opened["id"]
+        assert (kept / "meta.json").is_file() and oct(kept.stat().st_mode)[-3:] == "700"
+        assert first.delete(f"/sessions/{opened['id']}").status_code == 204
+        assert not kept.exists()
+    second, _ = process(tmp_path)
+    with second:
+        assert second.get("/sessions").json() == []
+
+
+def test_a_cut_line_and_a_vanished_project_do_not_stop_the_rest(tmp_path: Path) -> None:
+    first, engine = process(tmp_path)
+    with first:
+        (tmp_path / "projects" / "house").mkdir()
+        car = first.post("/sessions", json={"project": "car"}).json()
+        house = first.post("/sessions", json={"project": "house"}).json()
+        first.post(f"/sessions/{car['id']}/commands", json=PROMPT)
+    (tmp_path / "projects" / "house").rmdir()
+    with (tmp_path / "data" / "sessions" / car["id"] / "frames.jsonl").open("a") as file:
+        file.write('{"seq": 3, "event": {"type": "te')
+
+    second, _ = process(tmp_path)
+    with second:
+        assert [session["id"] for session in second.get("/sessions").json()] == [car["id"]]
+        assert (tmp_path / "data" / "sessions" / house["id"]).is_dir()
+        assert len(frames(second, car["id"], 2)) == 2
+    # The broken line is gone: what the second life wrote sits on a line of its own.
+    kept = (tmp_path / "data" / "sessions" / car["id"] / "frames.jsonl").read_text().splitlines()
+    assert [json.loads(line)["seq"] for line in kept] == [1, 2]
+    assert engine.opened

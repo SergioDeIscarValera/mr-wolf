@@ -1,17 +1,14 @@
 """The HTTP routes. Each one answers in the models of `wolf_contracts.api`."""
 
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Request, Response
 
-from wolf_agent.engine import SessionSpec
-from wolf_agent.persona import WOLFE
 from wolf_api import auth
 from wolf_api.context import Wolf, logged_in, require_login
 from wolf_api.errors import ApiError
-from wolf_api.sessions import LiveSession
-from wolf_api.settings import Settings
+from wolf_api.sessions import LiveSession, spec_for
+from wolf_api.sessions import projects as projects_of
 from wolf_contracts.api import (
     Access,
     Login,
@@ -64,30 +61,15 @@ async def logout(response: Response) -> None:
     response.delete_cookie(auth.COOKIE, httponly=True, samesite="strict")
 
 
-def _projects(settings: Settings) -> dict[str, Path]:
-    """The directories right under the root: nothing else can be named."""
-    children = sorted(settings.projects_root.iterdir())
-    return {path.name: path for path in children if path.is_dir() and path.name[0] != "."}
-
-
 @router.get("/projects")
 async def projects(wolf: Wolf) -> list[Project]:
-    return [Project(name=name) for name in _projects(wolf.settings)]
+    return [Project(name=name) for name in projects_of(wolf.settings)]
 
 
 @router.post("/sessions", status_code=201)
 async def open_session(request: SessionRequest, wolf: Wolf) -> SessionInfo:
-    directory = _projects(wolf.settings).get(request.project)
-    if directory is None:
-        raise ApiError(404, "project_not_found", f"No project {request.project}.")
-    spec = SessionSpec(
-        cwd=directory,
-        resume=request.resume,
-        instructions=WOLFE,
-        model=request.model or wolf.settings.model,
-        effort=request.effort or wolf.settings.effort,
-    )
-    session = LiveSession(request.project, spec, await wolf.engine.open(spec))
+    session = LiveSession(request.project, spec_for(wolf.settings, request), wolf.engine.open)
+    await session.connect()
     wolf.registry.add(session)
     return session.info
 
