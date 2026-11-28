@@ -20,6 +20,10 @@ class UsageGuard:
     def record(self, usage: UsageReported) -> None:
         self.last, self._read_at = usage, self.clock()
 
+    def read_within(self, seconds: float) -> bool:
+        """Whether the last reading is that recent: measuring starts a process, so not twice."""
+        return self._read_at is not None and self.clock() - self._read_at <= seconds
+
     @property
     def stale(self) -> bool:
         return self._read_at is None or self.clock() - self._read_at > self.max_age

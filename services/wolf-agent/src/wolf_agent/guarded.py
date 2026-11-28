@@ -9,6 +9,8 @@ from wolf_agent.usage import UsageGuard
 from wolf_contracts import engine as wire
 
 log = logging.getLogger(__name__)
+# A reading this recent is good enough to let a prompt through: the turns report their own.
+PROMPT_FRESH = 30
 
 
 class GuardedSession(Session):
@@ -63,7 +65,7 @@ class GuardedEngine(Engine):
         return await self._inner.models()
 
     async def refusal(self) -> str | None:
-        await self.measure()
+        await self.measure(fresh=PROMPT_FRESH)
         return self.guard.refusal()
 
     async def watch(self, every: float) -> None:
@@ -77,8 +79,11 @@ class GuardedEngine(Engine):
         self.guard.record(usage)
         await self._enforce()
 
-    async def measure(self) -> None:
+    async def measure(self, fresh: float = 0) -> None:
+        """Reads the usage, unless a reading no older than `fresh` seconds is already held."""
         async with self._measuring:
+            if self.guard.read_within(fresh):
+                return
             try:
                 usage = await self._inner.usage()
             except Exception:
