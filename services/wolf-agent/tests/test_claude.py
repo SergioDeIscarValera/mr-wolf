@@ -7,7 +7,7 @@ import claude_agent_sdk as sdk
 import pytest
 
 from wolf_agent.claude import ClaudeEngine, ClaudeSession
-from wolf_agent.engine import Engine, SessionSpec
+from wolf_agent.engine import Engine, EngineError, SessionSpec
 from wolf_contracts import engine as wire
 
 INIT = sdk.SystemMessage(subtype="init", data={"session_id": "s1", "model": "opus"})
@@ -30,7 +30,9 @@ class FakeClient:
         self.interrupted = asyncio.Event()
         self.decision: Any = None
 
-    async def connect(self) -> None: ...
+    async def connect(self) -> None:
+        if self.script and isinstance(self.script[0], Exception):
+            raise self.script[0]
 
     async def disconnect(self) -> None: ...
 
@@ -83,6 +85,20 @@ async def test_a_prompt_runs_a_turn_in_the_directory_with_the_instructions() -> 
 async def test_a_turn_that_breaks_still_ends() -> None:
     seen, _ = await turn([INIT, RuntimeError("the process died")])
     assert seen[-1] == wire.TurnFinished(outcome="failed", detail="the process died")
+
+
+async def test_a_failure_carries_what_the_cli_said_and_not_the_wrapper_of_the_sdk() -> None:
+    died = sdk.ProcessError("Command failed with exit code 1", exit_code=1)
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    assert client.options.stderr is not None
+    client.options.stderr("Temp directory is owned by uid 0.\n")
+    client.script = [died]
+    with pytest.raises(EngineError, match=r"^Temp directory is owned by uid 0\.$"):
+        await session.connect()
+
+    seen, _ = await turn([INIT, died])
+    assert seen[-1].detail.startswith("Command failed")  # type: ignore[union-attr]
 
 
 async def test_a_denied_permission_reaches_the_agent_with_its_reason() -> None:

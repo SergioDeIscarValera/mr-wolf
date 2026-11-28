@@ -1,15 +1,44 @@
 """Claude Code as an engine, on the login of the machine it runs on."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections import deque
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
 
 import claude_agent_sdk as sdk
 
 from wolf_agent.claude_events import models, translate, usage
-from wolf_agent.engine import Engine, Session, SessionSpec
+from wolf_agent.engine import Engine, EngineError, Session, SessionSpec
 from wolf_contracts import engine as wire
+
+
+class _Stderr(deque[str]):
+    """The last lines the CLI wrote to stderr, which is where it says why it stopped."""
+
+    def __init__(self) -> None:
+        super().__init__(maxlen=5)
+
+    def reason(self, error: Exception) -> str:
+        return "\n".join(line.strip() for line in self if line.strip()) or str(error)
+
+    @asynccontextmanager
+    async def explained(self) -> AsyncIterator[None]:
+        try:
+            yield
+        except sdk.ClaudeSDKError as error:
+            raise EngineError(self.reason(error)) from error
+
+
+async def _ask_cli[T](request: Callable[[sdk.ClaudeSDKClient], Awaitable[T]]) -> T:
+    """One request to a CLI started for it, with no settings and no turn."""
+    stderr = _Stderr()
+    options = sdk.ClaudeAgentOptions(setting_sources=[], stderr=stderr.append)
+    async with stderr.explained(), sdk.ClaudeSDKClient(options) as client:
+        reply = await request(client)
+    # A `return` inside reads to mypy as a path that may swallow the error and return nothing.
+    return reply  # noqa: RET504
 
 
 class ClaudeSession(Session):
@@ -23,6 +52,7 @@ class ClaudeSession(Session):
         self._turn: asyncio.Task[None] | None = None
         self._started = False
         self._cancel: wire.Cancel | None = None
+        self._stderr = _Stderr()
         self._client = client(
             sdk.ClaudeAgentOptions(
                 cwd=spec.cwd,
@@ -37,11 +67,13 @@ class ClaudeSession(Session):
                 # The session behaves as one started from a terminal in that directory.
                 setting_sources=["user", "project", "local"],
                 can_use_tool=self._ask,
+                stderr=self._stderr.append,
             )
         )
 
     async def connect(self) -> None:
-        await self._client.connect()
+        async with self._stderr.explained():
+            await self._client.connect()
 
     async def events(self) -> AsyncIterator[wire.Event]:
         while (event := await self._events.get()) is not None:
@@ -72,7 +104,7 @@ class ClaudeSession(Session):
                     self._emit(event)
         except Exception as error:
             # Whoever listens must always see the turn end.
-            self._emit(wire.TurnFinished(outcome="failed", detail=str(error)))
+            self._emit(wire.TurnFinished(outcome="failed", detail=self._stderr.reason(error)))
 
     async def _ask(
         self, tool: str, tool_input: dict[str, Any], _context: sdk.ToolPermissionContext
@@ -102,12 +134,12 @@ class ClaudeEngine(Engine):
         return session
 
     async def usage(self) -> wire.UsageReported | None:
-        async with sdk.ClaudeSDKClient(sdk.ClaudeAgentOptions(setting_sources=[])) as client:
-            # The SDK has no public call for this request of the CLI. It spends nothing.
-            reply = await client._query._send_control_request({"subtype": "get_usage"})  # type: ignore[union-attr]
-        return usage(reply)
+        # The SDK has no public call for this request of the CLI. It spends nothing.
+        return usage(
+            await _ask_cli(
+                lambda client: client._query._send_control_request({"subtype": "get_usage"})  # type: ignore[union-attr]
+            )
+        )
 
     async def models(self) -> list[wire.ModelOption]:
-        async with sdk.ClaudeSDKClient(sdk.ClaudeAgentOptions(setting_sources=[])) as client:
-            info = await client.get_server_info()
-        return models(info)
+        return models(await _ask_cli(lambda client: client.get_server_info()))
