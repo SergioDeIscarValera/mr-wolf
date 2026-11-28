@@ -26,7 +26,7 @@ def test_a_session_is_idle_busy_or_closed() -> None:
 def test_the_schema_defines_what_a_client_sends_and_receives() -> None:
     definitions = schema()["$defs"]
     assert {"Frame", "SessionInfo", "Problem", "Event", "Command", "Prompt"} <= definitions.keys()
-    assert {"Access", "Login"} <= definitions.keys()
+    assert {"Access", "Login", "Job", "JobChange"} <= definitions.keys()
     assert "$defs" not in definitions["Command"]
 
 
@@ -73,3 +73,10 @@ def test_a_session_change_names_only_what_changes() -> None:
     with pytest.raises(ValidationError):
         SessionChange.model_validate({"effort": "heroic"})
     assert {"SessionChange", "Level"} <= schema()["$defs"].keys()
+
+
+def test_a_session_says_what_opened_it_and_what_it_holds_for_a_person() -> None:
+    plain = SessionInfo(id="a1", project="car", state="idle")
+    assert (plain.job, plain.unread, plain.waiting) == (None, False, False)
+    run = SessionInfo(id="a2", project="car", state="busy", job="Morning", waiting=True)
+    assert SessionInfo.model_validate_json(run.model_dump_json()) == run

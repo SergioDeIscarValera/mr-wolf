@@ -57,7 +57,7 @@ def test_a_session_comes_back_with_its_transcript_and_resumes_its_engine(tmp_pat
         assert (spec.resume, spec.model, spec.effort) == ("engine-1", "haiku", "low")
         engine.session.queue.put_nowait(TurnFinished(outcome="completed"))
         assert frames(second, opened["id"], 6)[4:] == [
-            PROMPT | {"media": [], "sender": ""},
+            PROMPT | {"media": [], "sender": "", "job": False},
             {"type": "turn.finished", "outcome": "completed", "detail": None},
         ]
 

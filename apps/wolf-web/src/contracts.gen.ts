@@ -23,6 +23,8 @@ export type Event =
   | MediaShared
   | PeersRequest
   | PeerMessage
+  | JobsRequest
+  | JobOrder
   | QuestionRequest
   | TurnFinished
   | UsageReported;
@@ -30,7 +32,8 @@ export type Event =
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Command".
  */
-export type Command = Prompt | PermissionAnswer | QuestionAnswer | PeersAnswer | PeerReply | Cancel;
+export type Command =
+  Prompt | PermissionAnswer | QuestionAnswer | PeersAnswer | PeerReply | JobsAnswer | JobReply | Cancel;
 
 export interface MrWolfApiV1 {
   [k: string]: unknown;
@@ -157,6 +160,35 @@ export interface PeerMessage {
   text: string;
 }
 /**
+ * The agent asks which jobs there are. A `jobs.answer` with this id follows.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "JobsRequest".
+ */
+export interface JobsRequest {
+  type?: "jobs.request";
+  request_id: string;
+}
+/**
+ * The agent schedules a job, changes one or deletes it. A `job.reply` follows.
+ *
+ * To create, `name`, `prompt` and `schedule` are set. To change, `job` is its id and only
+ * what changes is set.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "JobOrder".
+ */
+export interface JobOrder {
+  type?: "job.order";
+  request_id: string;
+  action: "create" | "change" | "delete";
+  job?: string;
+  name?: string | null;
+  prompt?: string | null;
+  schedule?: string | null;
+  paused?: boolean | null;
+}
+/**
  * The agent stops and asks. The turn waits for the `question.answer` with this id.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -228,6 +260,7 @@ export interface Prompt {
   text: string;
   media?: Media[];
   sender?: string;
+  job?: boolean;
 }
 /**
  * What the person chose: each question, by its text, with the label taken or own words.
@@ -241,6 +274,34 @@ export interface QuestionAnswer {
   answers: {
     [k: string]: string;
   };
+}
+/**
+ * A prompt that runs by itself: each time it is due, in a new session of its project.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Job".
+ */
+export interface Job {
+  id: string;
+  name: string;
+  project: string;
+  prompt: string;
+  schedule: string;
+  paused?: boolean;
+  model?: string | null;
+  effort?: Effort | null;
+  next_at?: number | null;
+  last_at?: number | null;
+  last_session?: string | null;
+}
+/**
+ * What a person changes of a job from the list: whether it is paused.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "JobChange".
+ */
+export interface JobChange {
+  paused: boolean;
 }
 /**
  * A model and an effort under one plain name, for whoever does not want to pick both.
@@ -330,6 +391,9 @@ export interface SessionInfo {
   effort?: Effort | null;
   title?: string | null;
   active_at?: number;
+  job?: string | null;
+  unread?: boolean;
+  waiting?: boolean;
 }
 /**
  * Unset, the model and the effort are the ones the deployment set.
@@ -368,6 +432,27 @@ export interface UsageStatus {
 export interface Cancel {
   type?: "cancel";
   reason?: string | null;
+}
+/**
+ * What became of an order about a job: what was done, or, with `failed`, why not.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "JobReply".
+ */
+export interface JobReply {
+  type?: "job.reply";
+  request_id: string;
+  text: string;
+  failed?: boolean;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "JobsAnswer".
+ */
+export interface JobsAnswer {
+  type?: "jobs.answer";
+  request_id: string;
+  jobs: Job[];
 }
 /**
  * Another session an agent can talk to.
