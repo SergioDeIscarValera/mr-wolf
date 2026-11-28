@@ -13,7 +13,7 @@ working on a project on the same machine.
 - [x] The API: sessions over HTTP and WebSocket, in the contract's messages
 - [x] The chat: one session from the browser, with tool calls and permission
       prompts
-- [ ] One command to start it on the machine the agent works on
+- [x] One command to start it on the machine the agent works on
 
 The micro MVP listens on localhost only and has no login.
 
