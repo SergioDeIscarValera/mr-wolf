@@ -4,6 +4,17 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.4.2 (2026-11-28)
+
+- **Turns nobody asked for.** When a task left in the background comes back,
+  the agent starts a turn of its own. It is now read as it happens and the
+  chat shows it working. Before, its result waited unread and ended the next
+  turn at once: a session messaged by another answered that it had said
+  nothing.
+- **An agent that stops is not a closed session.** If the engine ends by
+  itself the turn in progress fails and the next prompt resumes the
+  conversation.
+
 ## v0.4.1 (2026-11-28)
 
 - **Sessions that talk.** A session can list the others and send one a
