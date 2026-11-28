@@ -32,3 +32,42 @@ def test_unknown_usage_refuses() -> None:
     guard.record(usage(five_hour=0.1))
     now[0] = 61
     assert guard.refusal() == "The usage of the account is unknown."
+
+
+WEEK, DAY = 7 * 86400, 86400
+
+
+def paced(day: float, used: float) -> UsageGuard:
+    """A guard `day` days into a week limited to 80%, with `used` of it spent."""
+    guard = UsageGuard(limits={"seven_day": 0.8}, clock=lambda: day * DAY)
+    guard.record(UsageReported(windows={"seven_day": Window(used=used, resets_at=WEEK)}))
+    return guard
+
+
+def test_a_week_is_earned_day_by_day_and_whole_only_at_its_end() -> None:
+    # One day is there from the start; each day that goes by adds another seventh.
+    for day, allowed in ((0, 0.8 / 7), (1, 1.6 / 7), (3, 3.2 / 7), (6, 0.8), (7, 0.8)):
+        assert abs(paced(day, 0).allowed("seven_day") - allowed) < 1e-9, day
+    assert paced(3, 0.45).refusal() is None
+    assert paced(6.5, 0.79).refusal() is None
+
+
+def test_a_week_spent_ahead_of_its_days_waits_and_says_until_when() -> None:
+    ahead = paced(1, 0.4)
+    assert ahead.refusal() == (
+        "The seven_day window is at 40% and may be at 23% by now; "
+        "its limit rises to 80% by the reset. It opens again in about 36 h."
+    )
+    assert paced(2.6, 0.4).refusal() is None
+    # Past the whole limit it is the plain refusal: no day of this week will open it.
+    assert paced(6.9, 0.8).refusal() == "The seven_day window is at 80% and its limit is 80%."
+
+
+def test_only_the_windows_named_are_paced() -> None:
+    plain = UsageGuard(limits={"seven_day": 0.8}, paced=frozenset(), clock=lambda: 0.0)
+    plain.record(UsageReported(windows={"seven_day": Window(used=0.7, resets_at=WEEK)}))
+    assert (plain.allowed("seven_day"), plain.refusal()) == (0.8, None)
+    # A window that does not say when it resets cannot be paced: its whole limit stands.
+    unknown = UsageGuard(limits={"seven_day": 0.8}, clock=lambda: 0.0)
+    unknown.record(UsageReported(windows={"seven_day": Window(used=0.7)}))
+    assert unknown.refusal() is None
