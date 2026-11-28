@@ -21,6 +21,8 @@ class Settings:
     permissions: Permissions = "auto"
     web_dist: Path | None = None
     data_dir: Path | None = None
+    # How long a session sits untouched before its engine process is let go.
+    idle_seconds: float = 900
     # Browsers a session may drive, by the name a person calls each: empty, none at all.
     browsers: Mapping[str, str] | None = None
     password_hash: str | None = None
@@ -44,6 +46,7 @@ class Settings:
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
             permissions=_permissions(env.get("WOLF_PERMISSIONS") or "auto"),
+            idle_seconds=float(env.get("WOLF_IDLE_SECONDS") or 900),
             browsers=_named(env.get("WOLF_BROWSERS", "")),
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
