@@ -54,6 +54,8 @@ fix(web): keep the scroll position when a message arrives
 - The title follows the commit convention.
 - The description follows the template (what, why, evidence), stays under 1500
   characters and reads like a person wrote it for a person. No tool attribution.
+- A pull request that changes how the web looks shows it: a screenshot of
+  before and one of after, of the same screen, under Evidence.
 - Merge commits only: squash and rebase are disabled, so the small commits stay
   in history.
 - A pull request merges with the checks green, by somebody with write access

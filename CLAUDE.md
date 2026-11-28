@@ -9,6 +9,8 @@ pipelines enforce them. These are the rules no tool checks:
   merging one branch of the stack into another.
 - Write the least code that solves it. No abstraction without a second caller,
   no comment that restates the code, no test that cannot fail for a real reason.
+- A pull request that changes how the web looks carries a screenshot of
+  before and one of after.
 - React, Python and FastAPI are the stack. Ask before adding anything else.
 - Nothing calls a model provider directly: every agent goes through the engine
   contract.

@@ -10,4 +10,5 @@
 
 ## Evidence
 
-<!-- The test, log line or screenshot that shows it works. Not "tests pass". -->
+<!-- The test, log line or screenshot that shows it works. Not "tests pass".
+     A change to how the web looks: a screenshot of before and one of after. -->
