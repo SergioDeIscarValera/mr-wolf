@@ -36,3 +36,14 @@ updates:
     groups:
       all:
         patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /apps/wolf-web
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "build(repo)"
+    open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ["*"]
