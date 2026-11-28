@@ -4,6 +4,14 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.4.3 (2026-11-29)
+
+- **A message between sessions is a line, not a bubble.** Sent or received,
+  it folds like a tool call and opens to its whole text.
+- **A live lane for the service.** Real turns against the whole API, run
+  before every release: a restart, a background task that comes back, two
+  sessions that message each other, a stopped turn, a file each way.
+
 ## v0.4.2 (2026-11-28)
 
 - **Turns nobody asked for.** When a task left in the background comes back,
