@@ -23,6 +23,7 @@ from wolf_contracts.engine import Command
 # What anybody may call: is it up, does it ask for a login, and the login itself.
 door = APIRouter()
 router = APIRouter(dependencies=[Depends(require_login)])
+USAGE_FRESH_WORKING, USAGE_FRESH_IDLE = 60, 300
 
 
 @door.get("/health")
@@ -96,7 +97,10 @@ async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wo
 
 @router.get("/usage")
 async def usage(wolf: Wolf) -> UsageStatus:
-    await wolf.engine.measure()
+    # Every open page asks, every half minute, and a measurement starts a process. While
+    # turns run they report their own usage; with none running, the account barely moves.
+    working = any(session.state == "busy" for session in wolf.registry.all())
+    await wolf.engine.measure(fresh=USAGE_FRESH_WORKING if working else USAGE_FRESH_IDLE)
     guard = wolf.engine.guard
     return UsageStatus(usage=guard.last, limits=dict(guard.limits))
 
