@@ -127,7 +127,17 @@ minute, with `too_many_attempts` (429).
 ## Tests
 
 ```bash
-uv run --frozen pytest services/wolf-api/tests
+uv run --frozen pytest services/wolf-api/tests           # the gate, no model
+uv run --frozen pytest services/wolf-api/tests -m live   # the whole service, real turns
 ```
 
-The tests run on the scripted engine of `wolf_agent.fake`. No model is called.
+The gate runs on the scripted engine of `wolf_agent.fake`. No model is called.
+
+The live lane, `test_live.py`, starts the service as `main` builds it, on a
+port and a data directory of its own, and talks to it over HTTP and the
+stream as the web does. Its turns are real, on the smallest model: a restart
+in the middle of a conversation, a background task that comes back, two
+sessions that message each other, a stopped turn, a file each way. It takes
+about a minute and a half and spends usage of the local login, under the
+`WOLF_LIMITS` of the environment. A behaviour that only shows with the real
+engine gets its scenario here.
