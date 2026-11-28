@@ -16,6 +16,9 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | Route | Does |
 | --- | --- |
 | `GET /projects` | Lists the directories right under the root |
+| `POST /projects` | Makes an empty project |
+| `PATCH /projects/{name}` | Renames one that no session is open in |
+| `DELETE /projects/{name}` | Moves one that no session is open in to `.trash` under the root, with the time in its name. Nothing is erased |
 | `GET /options` | Lists the models and efforts a session can open with, and the defaults |
 | `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
 | `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, reads one |
