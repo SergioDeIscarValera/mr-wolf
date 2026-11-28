@@ -37,6 +37,10 @@ attempt "workflows read by default and may open the back-merge" \
 attempt "default branch is develop" \
   gh api -X PATCH "repos/$REPO" --silent -f default_branch=develop
 
+attempt "workflows of a pull request from outside wait for an approval" \
+  gh api -X PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval" --silent \
+    -f approval_policy=all_external_contributors
+
 existing="$(gh api "repos/$REPO/rulesets" --jq '.[] | "\(.name)\t\(.id)"' 2>/dev/null)"
 for file in "$ROOT"/.github/rulesets/*.json; do
   name="$(jq -r .name "$file")"
