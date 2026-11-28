@@ -27,6 +27,12 @@ On the server: run it on a machine at home and reach it from another one.
 - **A browser, on trial.** `WOLF_BROWSERS` names the browsers a session may
   drive through the Claude extension: the one of the server, or the one of the
   person talking to it. Each action asks for permission like any other tool.
+- **Permissions.** `WOLF_PERMISSIONS=auto`, the default, lets the engine judge
+  each action and ask only about the rest; `ask` puts every one in the chat.
+- **Lighter and faster.** A transcript is drawn one item at a time and from
+  its end, a tool result is bounded text with images named instead of carried,
+  the usage is not measured on every poll, an idle session lets go of its
+  engine process, and the web is a fifth of its size, compressed and cached.
 - **Failures say why.** A failure of the engine reaches the web with the words
   of the CLI, and every error of the API is a `Problem`.
 - **Open repository.** A security policy, issue forms, and the settings of a
