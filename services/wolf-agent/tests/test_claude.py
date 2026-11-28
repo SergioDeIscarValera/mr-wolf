@@ -28,6 +28,7 @@ class FakeClient:
         self.options = options
         self.script: list[Any] = []
         self.interrupted = asyncio.Event()
+        self.prompted = asyncio.Event()
         self.decision: Any = None
 
     async def connect(self) -> None:
@@ -36,16 +37,20 @@ class FakeClient:
 
     async def disconnect(self) -> None: ...
 
-    async def query(self, prompt: str) -> None: ...
+    async def query(self, prompt: Any) -> None:
+        self.prompted.set()
 
     async def interrupt(self) -> None:
         self.interrupted.set()
 
-    async def receive_response(self) -> AsyncIterator[Any]:
+    async def receive_messages(self) -> AsyncIterator[Any]:
+        """Everything the CLI says: the script, once the first prompt is in, then silence."""
+        await self.prompted.wait()
         for step in self.script:
             if isinstance(step, Exception):
                 raise step
             yield await step(self) if callable(step) else step
+        await asyncio.Event().wait()
 
 
 async def turn(
@@ -55,6 +60,7 @@ async def turn(
     session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
     client: FakeClient = session._client  # type: ignore[assignment]
     client.script = script
+    await session.connect()
     await session.send(wire.Prompt(text="Clean the car."))
     seen: list[wire.Event] = []
     async for event in session.events():
@@ -176,6 +182,50 @@ async def test_the_session_brings_its_own_tools_and_drops_the_messaging_of_the_c
     client: FakeClient = ClaudeSession(SPEC, client=FakeClient)._client  # type: ignore[arg-type, assignment]
     assert "wolf" in client.options.mcp_servers  # type: ignore[operator]
     assert client.options.disallowed_tools == ["SendMessage", "ListAgents"]
+
+
+async def test_a_turn_the_cli_begins_on_its_own_is_read_when_it_happens() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    # The answer to the prompt, then, with nobody asking, what a background task left to say.
+    client.script = [INIT, says("Started."), DONE, INIT, says("The task ended."), DONE]
+    await session.connect()
+    await session.send(wire.Prompt(text="Run it in the background."))
+    events = session.events()
+    seen = [await anext(events) for _ in range(5)]
+    assert seen == [
+        wire.SessionStarted(session_id="s1", engine="claude", model="opus"),
+        wire.Text(text="Started."),
+        wire.TurnFinished(outcome="completed"),
+        wire.Text(text="The task ended."),
+        wire.TurnFinished(outcome="completed"),
+    ]
+    await session.close()
+
+
+async def test_a_prompt_sent_while_the_cli_works_alone_ends_with_its_own_answer() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    sent = asyncio.Event()
+
+    async def prompted(_client: FakeClient) -> sdk.ResultMessage:
+        # The CLI was in a turn of its own when the prompt came: that turn ends first.
+        await sent.wait()
+        return DONE
+
+    client.script = [says("Checking the task."), prompted, says("Clean."), DONE]
+    await session.connect()
+    client.prompted.set()
+    events = session.events()
+    assert await anext(events) == wire.Text(text="Checking the task.")
+    await session.send(wire.Prompt(text="Is the car clean?"))
+    sent.set()
+    # One end of turn, after the answer: the end of the other is not mistaken for it.
+    assert [await anext(events), await anext(events)] == [
+        wire.Text(text="Clean."),
+        wire.TurnFinished(outcome="completed"),
+    ]
+    await session.close()
 
 
 async def test_cancel_interrupts_and_the_turn_ends_cancelled() -> None:
