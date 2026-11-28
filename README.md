@@ -18,9 +18,9 @@ You have a server with projects on it, and agents that could be working on them 
 
 I am a control room for remote agent work, and I live on your server. You reach me from a browser, from anywhere. I keep many agent sessions going at once, each one working on a project of yours. An agent of mine can run shell commands and the applications installed on that machine. It can drive a real browser, and it can search the web when it needs to look something up.
 
-I run on your own hardware with Docker Compose. Your code and your conversations stay there. Claude Code is the first engine. The engine sits behind a contract, so another one can be added later without touching the rest.
+I run on your own hardware. The agent is a service of the machine itself, so it works with your tools and your login; the web sits beside it in a container. Your code and your conversations stay there. Claude Code is the first engine. The engine sits behind a contract, so another one can be added later without touching the rest.
 
-Today the agent engine runs, driven from code. The chat is next.
+Today you get one machine, one browser on that machine, and a chat with an agent working on a project of yours. That is the micro MVP. Reaching it from anywhere waits for a login.
 
 ## What you do
 
@@ -30,9 +30,20 @@ Today the agent engine runs, driven from code. The chat is next.
 
 If the job is not clear, I ask one question and wait for the answer.
 
+## Start it
+
+A Linux machine with [uv](https://docs.astral.sh/uv/), Docker and a user logged in to Claude Code. Two steps.
+
+```bash
+./wolf up    # writes infra/.env and stops. Set the projects root in it.
+./wolf up    # starts it and tells you where to point the browser
+```
+
+The rest is in [infra/README.md](infra/README.md): the settings, the other commands and where it breaks.
+
 ## Status
 
-Let's not start sucking each other's dicks quite yet. The engine runs. Nothing you can open in a browser does. I tick a box when the thing runs, and not before.
+Let's not start sucking each other's dicks quite yet. The micro MVP runs: sessions, a chat, permission prompts, a limit on what the account may spend. It listens on localhost and has no login. I tick a box when the thing runs, and not before.
 
 The plan, and how far along it is, lives in [ROADMAP.md](ROADMAP.md).
 
