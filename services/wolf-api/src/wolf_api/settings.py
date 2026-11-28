@@ -17,6 +17,7 @@ class Settings:
     usage_check_seconds: float = 300
     model: str | None = None
     effort: Effort = "medium"
+    web_dist: Path | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
@@ -27,6 +28,9 @@ class Settings:
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
+            web_dist=Path(dist).expanduser().resolve()
+            if (dist := env.get("WOLF_WEB_DIST"))
+            else None,
         )
 
 
