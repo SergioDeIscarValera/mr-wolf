@@ -81,6 +81,8 @@ def test_options_are_the_models_of_the_engine_and_the_defaults(client: TestClien
         ],
         "model": "haiku",
         "effort": "medium",
+        # The other levels name models this engine does not offer.
+        "levels": [{"name": "Low", "model": "haiku", "effort": "medium"}],
     }
 
 

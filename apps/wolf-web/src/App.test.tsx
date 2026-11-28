@@ -18,6 +18,7 @@ beforeEach(() => {
     models: [{ id: 'haiku', name: 'Haiku 5.5', efforts: ['low', 'medium'] }],
     model: 'haiku',
     effort: 'medium',
+    levels: [],
   })
   vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: { five_hour: 0.8 } })
   vi.spyOn(api, 'send').mockResolvedValue()
