@@ -29,7 +29,7 @@ Run it on a home server and reach it from somewhere else.
 - [x] `./wolf update`: move a deployment to the latest release, by hand or daily
 - [x] The persona, sharper: closer to Wolfe in manner, and better at closing a
       job without being led
-- [ ] A trial of the browser extension on the server, to learn what v0.6 can
+- [x] A trial of the browser extension on the server, to learn what v0.6 can
       count on before it is planned
 
 ## v0.3: the look
@@ -50,6 +50,19 @@ Run it on a home server and reach it from somewhere else.
       page open
 
 ## v0.6: the browser
+
+What the trial on a real server found, with Brave from a snap on Ubuntu:
+
+- The extension works in Brave, and a session started with `--chrome` drives
+  it. Through the Agent SDK that is `extra_args={"chrome": None}`.
+- Every browser action arrives as a tool call, `mcp__claude-in-chrome__*`, so
+  it already goes through the permission prompt of the chat.
+- The link runs through the account, not through the machine: a session sees
+  every browser signed in to that account, the owner's laptop included. Mr.
+  Wolf must pin the browser of the server by its device id, or an agent could
+  drive the wrong one.
+- It needs a desktop session that is logged in and a browser that is open and
+  signed in to the same account and organisation as Claude Code.
 
 - [ ] A session drives the browser of the server through the Claude extension,
       each action behind the same permission prompt
