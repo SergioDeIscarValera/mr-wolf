@@ -8,9 +8,18 @@ from wolf_api.site import Site
 def test_one_port_serves_the_built_web_and_the_api_under_its_prefix(
     client: TestClient, tmp_path: Path
 ) -> None:
-    (tmp_path / "index.html").write_text("<title>Mr. Wolf</title>")
-    with TestClient(Site(client.app, tmp_path)) as site:
-        assert "Mr. Wolf" in site.get("/").text
+    # Hidden, so it is not one more project under the root the client fixture uses.
+    dist = tmp_path / ".dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<title>Mr. Wolf</title>")
+    (dist / "assets" / "app-1a2b.js").write_text("console.log('wolf');" * 200)
+    with TestClient(Site(client.app, dist)) as site:
+        page = site.get("/")
+        assert "Mr. Wolf" in page.text and "immutable" not in page.headers.get("cache-control", "")
+        asset = site.get("/assets/app-1a2b.js", headers={"accept-encoding": "gzip"})
+        assert asset.headers["content-encoding"] == "gzip"
+        assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert "cache-control" not in site.get("/assets/missing.js").headers
         assert site.get("/api/health").json() == {"status": "ok"}
         assert site.get("/api/projects").json() == [{"name": "car"}, {"name": "house"}]
         # Without the prefix there is no API: the web owns every other path.
