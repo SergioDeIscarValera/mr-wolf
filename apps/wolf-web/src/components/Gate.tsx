@@ -54,7 +54,7 @@ function Login({ onDone }: { onDone: (access: Access) => void }) {
     <main className="grid h-dvh place-items-center p-6">
       <form onSubmit={submit} className="flex w-full max-w-xs flex-col gap-3">
         <h1 className="mb-4 flex flex-col items-center gap-4 text-4xl">
-          <Logo className="size-16" />
+          <Logo tie className="size-20" />
           <Wordmark />
         </h1>
         <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">

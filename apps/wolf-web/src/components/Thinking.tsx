@@ -41,6 +41,22 @@ export function Thinking({ options, model, effort, disabled, onChange }: Props) 
 
   return (
     <div className="flex min-w-0 items-center gap-1" title={disabled ? 'It changes after this turn.' : undefined}>
+      {/* First, so it stays put when what follows it changes width. */}
+      {levels.length > 0 && (
+        <button
+          type="button"
+          aria-pressed={detail}
+          aria-label="Choose the model and the effort"
+          title={detail ? 'Back to levels' : 'Choose the model and the effort'}
+          className={cn(
+            'grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+            detail && 'text-foreground',
+          )}
+          onClick={() => show(!detail)}
+        >
+          <Icon name="tune" className="text-[1.125rem]!" />
+        </button>
+      )}
       {detail || levels.length === 0 ? (
         <>
           <Select value={model ?? ''} disabled={disabled} onValueChange={(id) => onChange({ model: id })}>
@@ -95,21 +111,6 @@ export function Thinking({ options, model, effort, disabled, onChange }: Props) 
             )
           })}
         </div>
-      )}
-      {levels.length > 0 && (
-        <button
-          type="button"
-          aria-pressed={detail}
-          aria-label="Choose the model and the effort"
-          title={detail ? 'Back to levels' : 'Choose the model and the effort'}
-          className={cn(
-            'grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-            detail && 'text-foreground',
-          )}
-          onClick={() => show(!detail)}
-        >
-          <Icon name="tune" className="text-[1.125rem]!" />
-        </button>
       )}
     </div>
   )
