@@ -7,13 +7,17 @@ What a deployment runs, on one Linux machine:
 | [wolf-api](../services/wolf-api/README.md), with the agent | A systemd service of your user | The agent works with your login to Claude Code, your tools and your projects |
 | [wolf-web](../apps/wolf-web/README.md) | A container, on the network of the host | It is only files and a proxy, so it is rebuilt and replaced whole |
 
+A machine whose user may not run Docker sets `WOLF_WEB=built`: the web is built
+there with pnpm and the API serves it, on one port, with no container at all.
+
 Both listen on `127.0.0.1` only. Nothing has a login yet: do not put either
 behind a public address.
 
 ## Start it
 
-It needs [uv](https://docs.astral.sh/uv/), Docker with Compose, systemd, and a
-user logged in to Claude Code (`claude`, then `/login`).
+It needs [uv](https://docs.astral.sh/uv/), systemd, a user logged in to Claude
+Code (`claude`, then `/login`), and one of two: Docker with Compose, which that
+user can run, or Node 24 with pnpm for `WOLF_WEB=built`.
 
 ```bash
 ./wolf up        # the first run writes infra/.env and stops: set the projects root in it
@@ -47,4 +51,7 @@ the file reaches the API and the agent as it is, for example
   installed later in a new directory needs another `./wolf up`.
 - It runs the checkout it was started from. Moving the directory needs another
   `./wolf up`.
-- Linux only: it needs systemd and the host network of Docker.
+- Linux only: it needs systemd, and the container needs the host network of
+  Docker.
+- Changing `WOLF_WEB` from `container` to `built` leaves the container running:
+  run `./wolf down` before the change.
