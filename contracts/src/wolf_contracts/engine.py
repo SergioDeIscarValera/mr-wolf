@@ -31,11 +31,26 @@ class ToolCall(Message):
     input: dict[str, Any]
 
 
+class Media(Message):
+    """An image, a sound, a film or any file that goes with a message.
+
+    An engine hands it over with its bytes in `data`, as base64. Whoever keeps the transcript
+    puts the bytes away and leaves an `id` in their place: a transcript never carries them.
+    """
+
+    mime: str
+    name: str = ""
+    size: int = Field(default=0, ge=0)
+    data: str | None = None
+    id: str | None = None
+
+
 class ToolResult(Message):
     type: Literal["tool.result"] = "tool.result"
     call_id: str
     output: str
     is_error: bool = False
+    media: list[Media] = []
 
 
 class PermissionRequest(Message):

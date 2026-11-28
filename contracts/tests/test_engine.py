@@ -3,13 +3,18 @@ from typing import Any
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from wolf_contracts.engine import COMMAND, EVENT
+from wolf_contracts.engine import (
+    COMMAND,
+    EVENT,
+    Media,
+    ToolResult,
+)
 
 EVENTS = [
     {"type": "session.started", "session_id": "s1", "engine": "claude", "model": "opus"},
     {"type": "text", "text": "It's handled."},
     {"type": "tool.call", "call_id": "c1", "tool": "Bash", "input": {"command": "ls"}},
-    {"type": "tool.result", "call_id": "c1", "output": "README.md", "is_error": False},
+    {"type": "tool.result", "call_id": "c1", "output": "README.md", "is_error": False, "media": []},
     {"type": "permission.request", "request_id": "r1", "tool": "Bash", "input": {}},
     {"type": "turn.finished", "outcome": "completed", "detail": None},
     {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": 1795365000}}},
@@ -37,3 +42,18 @@ def test_a_command_is_not_an_event() -> None:
 def test_unknown_fields_are_refused() -> None:
     with pytest.raises(ValidationError):
         EVENT.validate_python({"type": "text", "text": "Done.", "mood": "calm"})
+
+
+def test_a_tool_result_carries_its_media_with_bytes_or_by_id() -> None:
+    handed = Media(mime="image/png", size=3, data="AAAA")
+    result = ToolResult(call_id="c1", output="Took it.", media=[handed])
+    assert EVENT.validate_json(result.model_dump_json()) == result
+    kept = handed.model_copy(update={"data": None, "id": "m1"})
+    assert kept.model_dump() == {
+        "mime": "image/png",
+        "name": "",
+        "size": 3,
+        "data": None,
+        "id": "m1",
+    }
+    assert ToolResult(call_id="c1", output="").media == []

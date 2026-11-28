@@ -14,7 +14,7 @@ streamed updates, permission requests and cancellation.
 | --- | --- | --- |
 | Event | `session.started` | The session exists; `session_id` resumes it later |
 | Event | `text` | The agent said something |
-| Event | `tool.call`, `tool.result` | The agent used a tool, paired by `call_id` |
+| Event | `tool.call`, `tool.result` | The agent used a tool, paired by `call_id`. A result may carry `media`: images and other files, by `id` once the transcript has put their bytes away |
 | Event | `permission.request` | The agent waits for a `permission.answer` |
 | Event | `question.request` | The agent asks, with choices, and waits for a `question.answer` |
 | Event | `turn.finished` | The turn ended: `completed`, `cancelled`, `failed` or `refused` |
