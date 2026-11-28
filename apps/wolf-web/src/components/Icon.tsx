@@ -1,4 +1,5 @@
 import add from '@material-symbols/svg-400/outlined/add.svg?raw'
+import attach_file from '@material-symbols/svg-400/outlined/attach_file.svg?raw'
 import arrow_upward from '@material-symbols/svg-400/outlined/arrow_upward.svg?raw'
 import block from '@material-symbols/svg-400/outlined/block.svg?raw'
 import check from '@material-symbols/svg-400/outlined/check.svg?raw'
@@ -25,7 +26,7 @@ import stop_circle from '@material-symbols/svg-400/outlined/stop_circle.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, arrow_upward, block, check, check_circle, chevron_right, close, delete: delete_, draft, edit, error, folder, help, keyboard_arrow_down, keyboard_arrow_up, logout, menu, more_horiz, search, shield, shield_question, stop, stop_circle, tune }
+const SYMBOLS = { add, arrow_upward, attach_file, block, check, check_circle, chevron_right, close, delete: delete_, draft, edit, error, folder, help, keyboard_arrow_down, keyboard_arrow_up, logout, menu, more_horiz, search, shield, shield_question, stop, stop_circle, tune }
 
 /**
  * A Material Symbol by its name: https://fonts.google.com/icons

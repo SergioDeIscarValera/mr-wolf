@@ -33,6 +33,9 @@ def _output(content: object) -> tuple[str, list[wire.Media]]:
             case {"type": "image", "source": {"data": str(data), **source}}:
                 mime = str(source.get("media_type") or "image/png")
                 media.append(wire.Media(mime=mime, size=len(data) * 3 // 4, data=data))
+            case {"type": str(kind), "source": {"data": str(data)}}:
+                # A document the tool read for the model: the person does not need it back.
+                parts.append(f"[{kind}, {len(data) * 3 // 4 // 1024} KB]")
             case None:
                 pass
             case _:

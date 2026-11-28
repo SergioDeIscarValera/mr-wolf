@@ -43,6 +43,15 @@ browser signed in to it, on whatever machine. `persona.browser_note` tells the
 session which is which, and sets the rules: its own tab, no passwords or card
 numbers typed, nothing paid or sent without a clear yes.
 
+## Files
+
+A `prompt` may carry `media`. The Claude engine writes each one into a
+directory of the session's own, outside any project, names their paths at the
+end of the prompt and shows the model the images directly; the directory goes
+when the session closes. The other way, the session has a `send_file` tool:
+the agent names a file and it leaves as a `media` event, bytes and all.
+Either way a file is 25 MB at most.
+
 ## Usage limits
 
 `GuardedEngine` wraps any engine and holds it to a share of the account:

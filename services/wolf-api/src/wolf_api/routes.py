@@ -2,6 +2,7 @@
 
 import logging
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, Request, Response
 
@@ -23,7 +24,7 @@ from wolf_contracts.api import (
     SessionRequest,
     UsageStatus,
 )
-from wolf_contracts.engine import Command
+from wolf_contracts.engine import Command, Media
 
 # What anybody may call: is it up, does it ask for a login, and the login itself.
 door = APIRouter()
@@ -129,13 +130,24 @@ async def close_session(session_id: str, wolf: Wolf) -> None:
     await wolf.registry.remove(session_id).close()
 
 
+@router.post("/sessions/{session_id}/media", status_code=201)
+async def attach(session_id: str, request: Request, wolf: Wolf, name: str = "") -> Media:
+    """Takes one file, as the body of the request, to attach to a prompt by the id returned."""
+    session = wolf.registry.get(session_id)
+    mime = request.headers.get("content-type", "application/octet-stream").split(";")[0]
+    return session.upload(mime, name, await request.body())
+
+
 @router.get("/sessions/{session_id}/media/{media_id}")
 async def media(session_id: str, media_id: str, wolf: Wolf) -> Response:
-    mime, data = wolf.registry.get(session_id).media(media_id)
+    known, data = wolf.registry.get(session_id).media(media_id)
+    name = quote(known.name or media_id)
     return Response(
         data,
-        media_type=mime,
+        media_type=known.mime,
         headers={
+            # A browser that saves it gives it the name it came with.
+            "content-disposition": f"inline; filename*=UTF-8''{name}",
             # It came from wherever the agent looked: shown, never run as a page of this site.
             "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             "x-content-type-options": "nosniff",

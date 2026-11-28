@@ -23,7 +23,7 @@ test('a result folds into its call and a completed turn leaves no trace', () => 
     model: 'haiku',
     last: 6,
     items: [
-      { kind: 'prompt', seq: 1, text: 'List the files.' },
+      { kind: 'prompt', seq: 1, text: 'List the files.', media: [] },
       { kind: 'tool', seq: 3, call, result },
       { kind: 'text', seq: 5, text: 'One file.' },
     ],
@@ -60,4 +60,19 @@ test('a question shows its answer once given, and stops waiting when its turn en
   const left = transcript(frames(asked, { type: 'turn.finished', outcome: 'cancelled' }))
   expect(left.items[0]).toMatchObject({ kind: 'question', open: false })
   expect(left.items[0]).not.toHaveProperty('answers')
+})
+
+test('files travel with a prompt, and the agent hands over its own', () => {
+  const shot = { mime: 'image/png', id: 'm1', name: 'dent.png', size: 3 }
+  const pdf = { mime: 'application/pdf', id: 'm2', name: 'invoice.pdf', size: 4 }
+  const seen = transcript(
+    frames(
+      { type: 'prompt', text: 'Can this be fixed?', media: [shot] },
+      { type: 'media', media: [pdf], note: 'The invoice.' },
+    ),
+  )
+  expect(seen.items).toEqual([
+    { kind: 'prompt', seq: 1, text: 'Can this be fixed?', media: [shot] },
+    { kind: 'media', seq: 2, media: [pdf], note: 'The invoice.' },
+  ])
 })

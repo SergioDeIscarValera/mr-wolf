@@ -63,6 +63,9 @@ def test_a_screenshot_travels_as_media_and_never_in_the_text() -> None:
     assert taken.output == "Took it."
     assert taken.media == [wire.Media(mime="image/jpeg", size=300_000, data="A" * 400_000)]
     assert (output_of("plain"), result_of("plain").media) == ("plain", [])
+    # A document read for the model is named and left out: megabytes nobody asked to see.
+    pdf = {"type": "document", "source": {"type": "base64", "data": "A" * 400_000}}
+    assert output_of([{"type": "text", "text": "Read it."}, pdf]) == "Read it.\n[document, 292 KB]"
     assert output_of(None) == ""
 
 

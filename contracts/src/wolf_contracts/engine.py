@@ -60,6 +60,14 @@ class PermissionRequest(Message):
     input: dict[str, Any]
 
 
+class MediaShared(Message):
+    """Files the agent hands to the person on purpose, with a word about them."""
+
+    type: Literal["media"] = "media"
+    media: list[Media]
+    note: str = ""
+
+
 class Choice(Message):
     label: str
     description: str = ""
@@ -111,8 +119,11 @@ class UsageReported(Message):
 
 
 class Prompt(Message):
+    """What the person says, and anything they attach to it."""
+
     type: Literal["prompt"] = "prompt"
     text: str
+    media: list[Media] = []
 
 
 class PermissionAnswer(Message):
@@ -141,6 +152,7 @@ type Event = Annotated[
     | ToolCall
     | ToolResult
     | PermissionRequest
+    | MediaShared
     | QuestionRequest
     | TurnFinished
     | UsageReported,

@@ -21,6 +21,7 @@ from wolf_contracts.engine import (
     Effort,
     Event,
     Media,
+    MediaShared,
     Prompt,
     QuestionAnswer,
     SessionStarted,
@@ -94,6 +95,14 @@ class LiveSession:
         self.active_at = active_at if active_at is not None else time.time()
         # The bytes of the media of a session without a journal. With one, they are on disk.
         self._media: dict[str, bytes] = {}
+        # What each media of the session is, by its id: from its frames, and from what is attached.
+        self._known: dict[str, Media] = {
+            media.id: media
+            for frame in self._frames
+            if isinstance(frame.event, Prompt | ToolResult | MediaShared)
+            for media in frame.event.media
+            if media.id
+        }
         prompts = (frame.event.text for frame in self._frames if isinstance(frame.event, Prompt))
         self.title = _title(next(prompts, None))
 
@@ -113,35 +122,50 @@ class LiveSession:
             journal.put(media_id, data)
         self._media.clear()
 
-    def media(self, media_id: str) -> tuple[str, bytes]:
-        """A media of this session, with its type. Only what a frame names can be read."""
-        known = (
-            media
-            for frame in self._frames
-            if isinstance(frame.event, ToolResult)
-            for media in frame.event.media
-            if media.id == media_id
-        )
-        found = next(known, None)
+    def media(self, media_id: str) -> tuple[Media, bytes]:
+        """A media of this session and its bytes. Only what the session knows can be read."""
+        known = self._known.get(media_id)
         data = self.journal.get(media_id) if self.journal else self._media.get(media_id)
-        if found is None or data is None:
+        if known is None or data is None:
             raise ApiError(404, "media_not_found", "That file is not part of this session.")
-        return found.mime, data
+        return known, data
+
+    def upload(self, mime: str, name: str, data: bytes) -> Media:
+        """Takes a file the person wants to attach to a prompt, and names it by a new id."""
+        if not data:
+            raise ApiError(422, "invalid_request", "The file is empty.")
+        if len(data) > MEDIA_BYTES:
+            raise ApiError(413, "media_too_large", f"A file is {MEDIA_BYTES} bytes at most.")
+        return self._keep(Media(mime=mime, name=name), data)
+
+    def _keep(self, media: Media, data: bytes) -> Media:
+        media_id = uuid4().hex
+        if self.journal is not None:
+            self.journal.put(media_id, data)
+        else:
+            self._media[media_id] = data
+        kept = media.model_copy(update={"data": None, "id": media_id, "size": len(data)})
+        self._known[media_id] = kept
+        return kept
 
     def _put(self, media: Media) -> Media | None:
-        """Puts the bytes of a media away and returns what a transcript holds: its id."""
+        """Puts the bytes an engine handed over away and returns what a transcript holds."""
         try:
             data = base64.b64decode(media.data or "", validate=True)
         except binascii.Error:
             return None
         if not data or len(data) > MEDIA_BYTES:
             return None
-        media_id = uuid4().hex
-        if self.journal is not None:
-            self.journal.put(media_id, data)
-        else:
-            self._media[media_id] = data
-        return media.model_copy(update={"data": None, "id": media_id, "size": len(data)})
+        return self._keep(media, data)
+
+    def _attached(self, prompt: Prompt) -> tuple[Prompt, Prompt]:
+        """A prompt as the transcript keeps it, by id, and as the engine needs it, with bytes."""
+        kept, sent = [], []
+        for asked in prompt.media:
+            media, data = self.media(asked.id or "")
+            kept.append(media)
+            sent.append(media.model_copy(update={"data": base64.b64encode(data).decode()}))
+        return prompt.model_copy(update={"media": kept}), prompt.model_copy(update={"media": sent})
 
     async def interrupted(self) -> None:
         """Ends a turn the process died in the middle of, so no reader waits for it."""
@@ -168,6 +192,8 @@ class LiveSession:
         if self.state == "closed":
             raise ApiError(409, "session_closed", "This session is closed.")
         if isinstance(command, Prompt):
+            # Before anything starts: a file that is not of this session stops the prompt.
+            kept, command = self._attached(command)
             if self.state == "busy":
                 raise ApiError(409, "turn_running", "A turn is already running in this session.")
             self.state = "busy"
@@ -177,7 +203,7 @@ class LiveSession:
             except BaseException:
                 self.state = "idle"
                 raise
-            await self._record(command)
+            await self._record(kept)
         if self._session is not None:
             if isinstance(command, QuestionAnswer):
                 # Part of the transcript: every reader sees what was chosen.
@@ -250,7 +276,7 @@ class LiveSession:
 
     async def _record(self, entry: Event | Prompt | QuestionAnswer | None = None) -> None:
         self._active_at = time.monotonic()
-        if isinstance(entry, ToolResult) and entry.media:
+        if isinstance(entry, ToolResult | MediaShared) and entry.media:
             # A transcript holds what a media is and where its bytes are, never the bytes.
             kept = [put for media in entry.media if (put := self._put(media)) is not None]
             entry = entry.model_copy(update={"media": kept})

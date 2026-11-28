@@ -15,7 +15,15 @@ export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
  * via the `definition` "Event".
  */
 export type Event =
-  SessionStarted | Text | ToolCall | ToolResult | PermissionRequest | QuestionRequest | TurnFinished | UsageReported;
+  | SessionStarted
+  | Text
+  | ToolCall
+  | ToolResult
+  | PermissionRequest
+  | MediaShared
+  | QuestionRequest
+  | TurnFinished
+  | UsageReported;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Command".
@@ -113,6 +121,17 @@ export interface PermissionRequest {
   };
 }
 /**
+ * Files the agent hands to the person on purpose, with a word about them.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "MediaShared".
+ */
+export interface MediaShared {
+  type?: "media";
+  media: Media[];
+  note?: string;
+}
+/**
  * The agent stops and asks. The turn waits for the `question.answer` with this id.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -174,12 +193,15 @@ export interface Frame {
   event: Event | Prompt | QuestionAnswer;
 }
 /**
+ * What the person says, and anything they attach to it.
+ *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Prompt".
  */
 export interface Prompt {
   type?: "prompt";
   text: string;
+  media?: Media[];
 }
 /**
  * What the person chose: each question, by its text, with the label taken or own words.
