@@ -1,58 +1,20 @@
 import { useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { type ProjectActions, ProjectList } from '@/components/ProjectList'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import type { Effort, Options, Project } from '@/contracts.gen'
-import { useChoice } from '@/hooks/useChoice'
-import { effortName } from '@/lib/options'
+import type { Project } from '@/contracts.gen'
 
 interface Props extends ProjectActions {
   projects: Project[]
-  options?: Options
-  onOpen: (project: string, model?: string, effort?: Effort) => void
+  onOpen: (project: string) => void
 }
 
-const trigger = 'h-7! w-full min-w-0 text-xs'
-
-/** Pick how the next session runs, then the project it runs in. */
-export function NewSession({ projects, options, onOpen, ...actions }: Props) {
+/** The projects, to find one and open a session in it. */
+export function NewSession({ projects, onOpen, ...actions }: Props) {
   const { onCreate, onRename, onDelete } = actions
-  const { models, model, efforts, effort, choose } = useChoice(options)
   const [filter, setFilter] = useState('')
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="grid grid-cols-[3fr_2fr] gap-1.5 px-2">
-        <Select value={model?.id ?? ''} onValueChange={(id) => choose({ model: id })}>
-          <SelectTrigger aria-label="Model" className={trigger}>
-            <SelectValue placeholder="Model" />
-          </SelectTrigger>
-          <SelectContent position="popper" align="start">
-            {models.map(({ id, name }) => (
-              <SelectItem key={id} value={id}>
-                {name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={effort ?? ''}
-          disabled={efforts.length === 0}
-          onValueChange={(level) => choose({ effort: level as Effort })}
-        >
-          <SelectTrigger aria-label="Effort" className={trigger}>
-            <SelectValue placeholder="Effort" />
-          </SelectTrigger>
-          <SelectContent position="popper" align="start">
-            {efforts.map((level) => (
-              <SelectItem key={level} value={level}>
-                {effortName(level)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
       <label className="mx-2 flex h-7 items-center gap-1.5 rounded-lg border border-input px-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
         <Icon name="search" className="text-[1rem]! text-muted-foreground" />
         <input
@@ -67,7 +29,7 @@ export function NewSession({ projects, options, onOpen, ...actions }: Props) {
       <ProjectList
         projects={projects}
         filter={filter}
-        onOpen={(name) => onOpen(name, model?.id, effort)}
+        onOpen={onOpen}
         onCreate={onCreate}
         onRename={onRename}
         onDelete={onDelete}

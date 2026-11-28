@@ -3,14 +3,15 @@ import { Composer } from '@/components/Composer'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { TranscriptItem } from '@/components/TranscriptItem'
-import type { Command, SessionInfo } from '@/contracts.gen'
+import { Thinking } from '@/components/Thinking'
+import type { Command, Options, SessionChange, SessionInfo } from '@/contracts.gen'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
-import { effortName } from '@/lib/options'
 
 interface Props {
   session: SessionInfo
-  model?: string
+  options?: Options
+  onChange: (id: string, change: SessionChange) => void
   onTurn: () => void
 }
 
@@ -19,7 +20,7 @@ const NEAR_PX = 80
 const PAGE = 150
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
+export const Chat = memo(function Chat({ session, options, onChange, onTurn }: Props) {
   const { transcript, connected } = useSession(session.id)
   const { items, busy, last } = transcript
   const [shown, setShown] = useState(PAGE)
@@ -73,8 +74,6 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
               Reconnecting
             </span>
           )}
-          {model && <span>{model}</span>}
-          {session.effort && <span>{effortName(session.effort)} effort</span>}
         </span>
       </header>
 
@@ -127,6 +126,15 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
         )}
         <Composer
           busy={busy}
+          controls={
+            <Thinking
+              options={options}
+              model={session.model}
+              effort={session.effort}
+              disabled={busy}
+              onChange={(change) => onChange(session.id, change)}
+            />
+          }
           onPrompt={(text) => void send({ type: 'prompt', text })}
           onStop={() => void send({ type: 'cancel' })}
         />

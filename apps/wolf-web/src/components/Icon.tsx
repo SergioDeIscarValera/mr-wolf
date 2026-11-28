@@ -18,12 +18,13 @@ import pets from '@material-symbols/svg-400/outlined/pets.svg?raw'
 import search from '@material-symbols/svg-400/outlined/search.svg?raw'
 import shield from '@material-symbols/svg-400/outlined/shield.svg?raw'
 import shield_question from '@material-symbols/svg-400/outlined/shield_question.svg?raw'
+import tune from '@material-symbols/svg-400/outlined/tune.svg?raw'
 import stop from '@material-symbols/svg-400/outlined/stop.svg?raw'
 import stop_circle from '@material-symbols/svg-400/outlined/stop_circle.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, arrow_upward, block, check, check_circle, chevron_right, close, delete: delete_, edit, error, folder, forum, help, keyboard_arrow_down, keyboard_arrow_up, logout, pets, search, shield, shield_question, stop, stop_circle }
+const SYMBOLS = { add, arrow_upward, block, check, check_circle, chevron_right, close, delete: delete_, edit, error, folder, forum, help, keyboard_arrow_down, keyboard_arrow_up, logout, pets, search, shield, shield_question, stop, stop_circle, tune }
 
 /**
  * A Material Symbol by its name: https://fonts.google.com/icons

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { Effort, Options } from '@/contracts.gen'
 
 const KEY = 'wolf.choice'
@@ -26,10 +26,13 @@ export function useChoice(options?: Options) {
   const has = (level?: Effort | null) => efforts.find((one) => one === level)
   const effort = has(stored.effort) ?? has(options?.effort) ?? efforts[0]
 
-  const choose = (next: Stored) => {
-    const merged = { ...stored, ...next }
-    setStored(merged)
-    localStorage.setItem(KEY, JSON.stringify(merged))
-  }
+  // The same function on every draw. A field left out of `next` keeps what was stored.
+  const choose = useCallback((next: Stored) => {
+    setStored((held) => {
+      const merged = { model: next.model ?? held.model, effort: next.effort ?? held.effort }
+      localStorage.setItem(KEY, JSON.stringify(merged))
+      return merged
+    })
+  }, [])
   return { models, model, efforts, effort, choose }
 }

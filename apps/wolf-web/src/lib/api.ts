@@ -4,6 +4,7 @@ import type {
   Options,
   Problem,
   Project,
+  SessionChange,
   SessionInfo,
   SessionRequest,
   UsageStatus,
@@ -52,6 +53,8 @@ export const api = {
   usage: () => call<UsageStatus>('GET', '/usage'),
   sessions: () => call<SessionInfo[]>('GET', '/sessions'),
   open: (request: SessionRequest) => call<SessionInfo>('POST', '/sessions', request),
+  change: (id: string, change: SessionChange) =>
+    call<SessionInfo>('PATCH', `/sessions/${id}`, change),
   close: (id: string) => call<void>('DELETE', `/sessions/${id}`),
   send: (id: string, command: Command) => call<void>('POST', `/sessions/${id}/commands`, command),
   stream: (id: string, after: number) => {
