@@ -18,7 +18,15 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
     info = opened.json()
     assert (opened.status_code, info) == (
         201,
-        {"id": info["id"], "project": "car", "state": "idle", "model": "haiku", "effort": "medium"},
+        {
+            "id": info["id"],
+            "project": "car",
+            "state": "idle",
+            "model": "haiku",
+            "effort": "medium",
+            "title": None,
+            "active_at": info["active_at"],
+        },
     )
     spec = engine.opened[0][0]
     assert (spec.cwd.name, spec.resume, spec.instructions) == ("car", "s1", WOLFE)

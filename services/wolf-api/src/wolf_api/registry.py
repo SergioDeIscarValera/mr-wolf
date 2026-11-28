@@ -70,7 +70,9 @@ class DiskRegistry(MemoryRegistry):
                     "session %s is left on disk: its project %s is gone", info.id, info.project
                 )
                 continue
-            session = LiveSession(info.project, spec, self._opener, info.id, frames)
+            session = LiveSession(
+                info.project, spec, self._opener, info.id, frames, journal.written_at()
+            )
             session.journal = journal
             await session.interrupted()
             super().add(session)

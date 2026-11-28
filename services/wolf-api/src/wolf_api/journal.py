@@ -50,6 +50,10 @@ class Journal:
             (self._directory / FRAMES).write_text(kept)
         return SessionInfo(state="idle", **meta), frames
 
+    def written_at(self) -> float:
+        """When the last frame was written, as the clock of the machine had it."""
+        return (self._directory / FRAMES).stat().st_mtime
+
     def delete(self) -> None:
         shutil.rmtree(self._directory, ignore_errors=True)
 

@@ -21,7 +21,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `DELETE /projects/{name}` | Moves one that no session is open in to `.trash` under the root, with the time in its name. Nothing is erased |
 | `GET /options` | Lists the models and efforts a session can run on, the defaults, and the levels: Low, Medium, High and Ultra, each a model and an effort the login offers |
 | `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
-| `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, reads one |
+| `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title taken from its first prompt; reads one |
 | `PATCH /sessions/{id}` | Sets the model, the effort or both of a session that is not in a turn, from its next prompt |
 | `DELETE /sessions/{id}` | Closes a session and forgets it |
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer`, a `question.answer` or a `cancel` |

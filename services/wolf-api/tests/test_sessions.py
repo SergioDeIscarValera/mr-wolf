@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from wolf_agent.engine import SessionSpec
 from wolf_agent.fake import FakeEngine, FakeSession
@@ -46,7 +47,13 @@ async def test_a_session_is_busy_from_its_prompt_to_the_end_of_the_turn() -> Non
     frames = session.frames()
     assert await anext(frames) == Frame(seq=1, event=PROMPT)
     assert await anext(frames) == Frame(seq=2, event=DONE)
-    assert session.info == SessionInfo(id=session.id, project="car", state="idle")
+    assert session.info == SessionInfo(
+        id=session.id,
+        project="car",
+        state="idle",
+        title="Clean the car.",
+        active_at=session.active_at,
+    )
     assert inner.received == [PROMPT]
 
 
@@ -146,3 +153,27 @@ async def test_a_session_changes_what_it_runs_on_between_turns_and_keeps_its_con
     with pytest.raises(ApiError, match="Wait for the turn"):
         await session.change(None, "high")
     assert session.info.effort == "low"
+
+
+async def test_a_session_is_named_by_how_its_first_prompt_starts() -> None:
+    session, _ = await live()
+    unnamed = session.info
+    assert unnamed.title is None
+    long = "Go through every pull request of this month and tell me which ones touched the API"
+    await session.send(Prompt(text=f"\n  {long}\nand be quick about it."))
+    title = session.info.title or ""
+    assert title == "Go through every pull request of this month and tell me…"
+    assert len(title) <= 61
+
+
+def test_sessions_are_listed_with_the_last_one_touched_first(client: TestClient) -> None:
+    first = client.post("/sessions", json={"project": "car"}).json()
+    second = client.post("/sessions", json={"project": "house"}).json()
+    assert [session["id"] for session in client.get("/sessions").json()] == [
+        second["id"],
+        first["id"],
+    ]
+    client.post(f"/sessions/{first['id']}/commands", json={"type": "prompt", "text": "Clean it."})
+    listed = client.get("/sessions").json()
+    assert [session["id"] for session in listed] == [first["id"], second["id"]]
+    assert listed[0]["title"] == "Clean it."

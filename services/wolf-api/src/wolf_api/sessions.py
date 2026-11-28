@@ -50,6 +50,17 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
     )
 
 
+TITLE_LENGTH = 60
+
+
+def _title(prompt: str | None) -> str | None:
+    """A session is named by how its first prompt starts: one line, cut at a word."""
+    line = next(iter((prompt or "").strip().splitlines()), "").strip()
+    if len(line) <= TITLE_LENGTH:
+        return line or None
+    return line[:TITLE_LENGTH].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
+
+
 class LiveSession:
     """A session and its transcript. Its engine session starts with `connect`, or on its next
     prompt when it was brought back from a journal."""
@@ -61,6 +72,7 @@ class LiveSession:
         opener: Opener,
         session_id: str | None = None,
         frames: Sequence[Frame] = (),
+        active_at: float | None = None,
     ) -> None:
         self.id = session_id or uuid4().hex
         self.project, self.spec = project, spec
@@ -72,6 +84,10 @@ class LiveSession:
         self._changed = asyncio.Condition()
         self._collecting: asyncio.Task[None] | None = None
         self._active_at = time.monotonic()
+        # The same moment on the clock a person reads, to tell sessions apart by age.
+        self.active_at = active_at if active_at is not None else time.time()
+        prompts = (frame.event.text for frame in self._frames if isinstance(frame.event, Prompt))
+        self.title = _title(next(prompts, None))
 
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
@@ -103,6 +119,8 @@ class LiveSession:
             state=self.state,
             model=self.spec.model,
             effort=self.spec.effort,
+            title=self.title,
+            active_at=self.active_at,
         )
 
     async def send(self, command: Command) -> None:
@@ -193,6 +211,9 @@ class LiveSession:
         self._active_at = time.monotonic()
         async with self._changed:
             if entry is not None:
+                self.active_at = time.time()
+                if self.title is None and isinstance(entry, Prompt):
+                    self.title = _title(entry.text)
                 frame = Frame(seq=len(self._frames) + 1, event=entry)
                 self._frames.append(frame)
                 if self.journal is not None:

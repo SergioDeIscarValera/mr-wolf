@@ -58,6 +58,10 @@ class SessionInfo(Message):
     state: Literal["idle", "busy", "closed"]
     model: str | None = None
     effort: Effort | None = None
+    # What it is about: the start of its first prompt, until it has one.
+    title: str | None = None
+    # When it last said or was told something, in seconds since 1970. Sessions list newest first.
+    active_at: float = 0
 
 
 class Level(Message):
