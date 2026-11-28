@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { Logo, Wordmark } from '@/components/Logo'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import type { Access } from '@/contracts.gen'
@@ -52,9 +53,9 @@ function Login({ onDone }: { onDone: (access: Access) => void }) {
   return (
     <main className="grid h-dvh place-items-center p-6">
       <form onSubmit={submit} className="flex w-full max-w-xs flex-col gap-3">
-        <h1 className="mb-2 flex items-center gap-2.5 text-base font-semibold tracking-tight">
-          <Icon name="pets" className="text-primary" />
-          Mr. Wolf
+        <h1 className="mb-4 flex flex-col items-center gap-4 text-4xl">
+          <Logo className="size-16" />
+          <Wordmark />
         </h1>
         <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
           Password
