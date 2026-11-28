@@ -84,6 +84,10 @@ jobs:
         working-directory: apps/wolf-web
         run: pnpm contracts && git diff --exit-code -- src/contracts.gen.ts
 
+      - name: Web image builds
+        if: ${{ !cancelled() }}
+        run: docker build --quiet apps/wolf-web
+
       - name: No file over 512 KB
         if: ${{ !cancelled() }}
         run: |
