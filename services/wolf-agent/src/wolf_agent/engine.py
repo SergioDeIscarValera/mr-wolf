@@ -15,6 +15,8 @@ class SessionSpec:
     instructions: str = ""
     model: str | None = None
     effort: Effort | None = None
+    # Whether the session may drive a web browser, where the engine can.
+    browser: bool = False
 
 
 class EngineError(Exception):
