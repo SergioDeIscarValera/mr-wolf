@@ -7,6 +7,12 @@ from dataclasses import dataclass, field
 from wolf_contracts.engine import UsageReported
 
 LIMITS: Mapping[str, float] = {"five_hour": 0.8, "seven_day": 0.5}
+# How long each window of the account lasts, in seconds.
+LENGTHS: Mapping[str, float] = {"five_hour": 5 * 3600, "seven_day": 7 * 86400}
+# The windows whose limit is earned as they go by, instead of standing whole from the start.
+PACED = frozenset({"seven_day"})
+# The part of a paced window that is there from its first moment: one day of a week.
+HEAD_START = 1 / 7
 
 
 @dataclass
@@ -15,6 +21,8 @@ class UsageGuard:
     max_age: float = 900
     clock: Callable[[], float] = time.time
     last: UsageReported | None = None
+    paced: frozenset[str] = PACED
+    head_start: float = HEAD_START
     _read_at: float | None = None
 
     def record(self, usage: UsageReported) -> None:
@@ -28,6 +36,34 @@ class UsageGuard:
     def stale(self) -> bool:
         return self._read_at is None or self.clock() - self._read_at > self.max_age
 
+    def _gone(self, name: str) -> float | None:
+        """How much of a paced window has gone by, from 0 to 1. None when it is not paced."""
+        window = self.last.windows.get(name) if self.last else None
+        if name not in self.paced or name not in LENGTHS or window is None:
+            return None
+        if window.resets_at is None:
+            return None
+        return min(1.0, max(0.0, 1 - (window.resets_at - self.clock()) / LENGTHS[name]))
+
+    def allowed(self, name: str) -> float:
+        """The share of the window that may be spent by now.
+
+        A paced window opens with its head start and earns the rest evenly, reaching its
+        limit as it resets: a week cannot be spent on its first day.
+        """
+        gone = self._gone(name)
+        if gone is None:
+            return self.limits[name]
+        return self.limits[name] * min(1.0, gone + self.head_start)
+
+    def _opens_in(self, name: str, used: float) -> float | None:
+        """Seconds until a paced window allows what is already spent. None when it never will."""
+        gone = self._gone(name)
+        needed = used / self.limits[name] - self.head_start
+        if gone is None or needed >= 1:
+            return None
+        return max(0.0, needed - gone) * LENGTHS[name]
+
     def refusal(self) -> str | None:
         """Why no turn may run now. An unknown usage refuses like a spent one."""
         if self.last is None or self.stale:
@@ -36,6 +72,22 @@ class UsageGuard:
             window = self.last.windows.get(name)
             if window is None:
                 return f"The usage of the {name} window is unknown."
-            if window.used >= limit:
+            allowed = self.allowed(name)
+            if window.used < allowed:
+                continue
+            if allowed >= limit:
                 return f"The {name} window is at {window.used:.0%} and its limit is {limit:.0%}."
+            wait = self._opens_in(name, window.used)
+            opens = f" It opens again in about {_span(wait)}." if wait is not None else ""
+            return (
+                f"The {name} window is at {window.used:.0%} and may be at {allowed:.0%} by now; "
+                f"its limit rises to {limit:.0%} by the reset.{opens}"
+            )
         return None
+
+
+def _span(seconds: float) -> str:
+    hours = seconds / 3600
+    if hours < 1:
+        return f"{max(1, round(seconds / 60))} min"
+    return f"{round(hours)} h" if hours < 48 else f"{round(hours / 24)} days"

@@ -60,6 +60,10 @@ watch = asyncio.create_task(engine.watch(every=300))
 - Readings come from three places: a measurement before every prompt, the
   `usage` events of the sessions themselves, and `watch`, which measures on a
   timer while any turn runs.
+- The week is paced: its limit is earned as the days go by. One day's worth is
+  there from the reset and the rest arrives evenly, so the whole limit stands
+  only as the week ends. A week spent ahead of its days is refused with the
+  time it opens again. `UsageGuard(paced=frozenset())` turns that off.
 - Unknown counts as spent. With no reading newer than `max_age`, or a limited
   window missing from the reading, prompts are refused and running turns stop.
 
