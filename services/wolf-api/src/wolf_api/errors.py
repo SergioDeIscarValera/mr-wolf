@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from wolf_agent.engine import EngineError
 from wolf_contracts.api import Problem
 
 
@@ -22,6 +23,15 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def known(_request: Request, error: ApiError) -> JSONResponse:
         return JSONResponse(error.problem.model_dump(), status_code=error.status)
+
+    @app.exception_handler(EngineError)
+    async def engine(_request: Request, error: EngineError) -> JSONResponse:
+        return _reply(502, "engine_failed", str(error))
+
+    @app.exception_handler(Exception)
+    async def unknown(_request: Request, _error: Exception) -> JSONResponse:
+        # The server logs the traceback; a reader only needs to know where to look.
+        return _reply(500, "internal_error", "The API failed. Its log says why.")
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_request: Request, error: RequestValidationError) -> JSONResponse:

@@ -1,5 +1,7 @@
+import pytest
 from fastapi.testclient import TestClient
 
+from wolf_agent.engine import EngineError
 from wolf_agent.fake import FakeEngine
 from wolf_agent.persona import WOLFE
 from wolf_contracts.engine import Prompt
@@ -80,3 +82,31 @@ def test_options_are_the_models_of_the_engine_and_the_defaults(client: TestClien
         "model": "haiku",
         "effort": "medium",
     }
+
+
+def test_a_failure_of_the_engine_leaves_as_a_problem_with_its_reason(
+    client: TestClient, engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*_args: object) -> None:
+        raise EngineError("Not logged in.")
+
+    monkeypatch.setattr(engine, "models", broken)
+    monkeypatch.setattr(engine, "open", broken)
+    for failed in (client.get("/options"), client.post("/sessions", json={"project": "car"})):
+        assert (failed.status_code, failed.json()) == (
+            502,
+            {"code": "engine_failed", "message": "Not logged in."},
+        )
+    assert client.get("/sessions").json() == []
+
+
+def test_an_unexpected_failure_is_a_problem_too(
+    client: TestClient, engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken() -> None:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(engine, "models", broken)
+    failed = TestClient(client.app, raise_server_exceptions=False).get("/options")
+    assert (failed.status_code, failed.json()["code"]) == (500, "internal_error")
+    assert "secret" not in failed.text
