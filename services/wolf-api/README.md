@@ -85,13 +85,14 @@ ends in the transcript as `failed`. Closing a session deletes its directory.
 
 ## Sessions that talk
 
-A session may ask which others there are and ask one of them something. The
-API answers the first itself. The second it carries: the other session gets
-the question as a prompt that names its sender, works on it as on any prompt,
-and what it says until its turn ends goes back as the answer. A session that
-is busy, closed, unknown or refused by the limits answers with the reason, and
-one that takes over fifteen minutes is no longer waited for. The question
-shows as a tool call in the chat of who asks and as a prompt in the other.
+A session may ask which others there are and send one of them a message. The
+API answers the first itself. The second it carries, and says at once whether
+it arrived: nobody waits. An idle session reads the message as a prompt that
+names its sender; a busy one keeps it, with any others, and reads them in
+order as its turns end. What it says in that turn goes back the same way, as
+a prompt in the session that asked, and starts a turn there. That answer is
+owed no answer, so two sessions do not talk for ever on their own. A turn that
+fails, and a session closed with a message unread, answer with why.
 
 ## Login
 

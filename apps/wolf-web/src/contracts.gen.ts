@@ -144,7 +144,8 @@ export interface PeersRequest {
   request_id: string;
 }
 /**
- * The agent asks another session something, and waits for its `peer.reply`.
+ * The agent sends another session a message. Its `peer.reply` says at once whether it
+ * was delivered; what that session answers comes later, as a `prompt` with a `sender`.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "PeerMessage".
@@ -381,7 +382,8 @@ export interface Peer {
   state?: string;
 }
 /**
- * What the other session answered, or why it did not: `failed` tells which.
+ * What became of a message to another session: delivered, waiting behind a turn, or,
+ * with `failed`, why it could not be handed over.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "PeerReply".

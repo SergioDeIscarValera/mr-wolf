@@ -49,7 +49,16 @@ def test_a_session_is_told_which_others_there_are(client: TestClient, engine: Fa
     )
 
 
-def test_a_question_reaches_the_other_session_as_a_prompt_and_its_answer_comes_back(
+def prompts(session: FakeSession) -> list[Prompt]:
+    return [command for command in session.received if isinstance(command, Prompt)]
+
+
+def settled(client: TestClient, session: dict[str, Any], state: str) -> None:
+    while client.get(f"/sessions/{session['id']}").json()["state"] != state:
+        pass
+
+
+def test_a_message_is_delivered_at_once_and_its_answer_comes_back_as_a_message(
     client: TestClient, engine: FakeEngine
 ) -> None:
     asker, asking, other, answering = two(client, engine)
@@ -58,25 +67,69 @@ def test_a_question_reaches_the_other_session_as_a_prompt_and_its_answer_comes_b
     )
     asking.queue.put_nowait(PeerMessage(request_id="p1", to=other["id"][:8], text="Is it clean?"))
 
-    # The other session reads it as a prompt that says who sends it.
-    assert received(client, answering, Prompt) == Prompt(text="Is it clean?", sender="Fix the tap.")
+    # Whoever asks is told at once that it arrived, and goes on with its turn.
+    sent = received(client, asking, PeerReply)
+    assert (sent.failed, sent.text.split(".")[0]) == (False, "Delivered")
+    asking.queue.put_nowait(TurnFinished(outcome="completed"))
+
+    # The other reads it as a prompt: its chat shows the message, its agent also who sent it.
+    (read,) = prompts(answering)
+    assert read.sender == "Fix the tap."
+    assert read.text.startswith("[Message from the session “Fix the tap.”")
+    assert read.text.endswith("\n\nIs it clean?")
+    with client.websocket_connect(f"/sessions/{other['id']}/stream") as stream:
+        shown = stream.receive_json()["event"]
+        assert (shown["text"], shown["sender"]) == ("Is it clean?", "Fix the tap.")
+
     for event in (
         Text(text="Seats done."),
         Text(text="Spotless."),
         TurnFinished(outcome="completed"),
     ):
         answering.queue.put_nowait(event)
-    assert received(client, asking, PeerReply) == PeerReply(
-        request_id="p1", text="Seats done.\n\nSpotless."
-    )
+    # What it said comes back as a prompt of its own, which starts a turn in who asked.
+    settled(client, asker, "busy")
+    answer = prompts(asking)[-1]
+    assert answer.sender == "Is it clean?"
+    assert answer.text.startswith("[The session “Is it clean?” answers your message “Is it clean?”")
+    assert answer.text.endswith("\n\nSeats done.\n\nSpotless.")
 
-    # The question is a tool call in the chat of who asks, and a prompt in the other: no frame
-    # of its own in either.
-    with client.websocket_connect(f"/sessions/{other['id']}/stream") as stream:
-        assert stream.receive_json()["event"]["sender"] == "Fix the tap."
+    # An answer is owed no answer: the turn it starts ends, and nothing goes back.
+    asking.queue.put_nowait(Text(text="Good."))
+    asking.queue.put_nowait(TurnFinished(outcome="completed"))
+    settled(client, asker, "idle")
+    assert len(prompts(answering)) == 1
 
 
-def test_a_question_that_cannot_be_delivered_says_why(
+def test_a_message_for_a_busy_session_waits_for_its_turn_to_end(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    _, asking, other, answering = two(client, engine)
+    client.post(f"/sessions/{other['id']}/commands", json={"type": "prompt", "text": "Clean it."})
+    for number in (1, 2):
+        asking.queue.put_nowait(
+            PeerMessage(request_id=f"p{number}", to=other["id"], text=f"Q{number}?")
+        )
+    while len([c for c in asking.received if isinstance(c, PeerReply)]) < 2:
+        client.get("/health")
+    assert all("waits" in c.text for c in asking.received if isinstance(c, PeerReply))
+    assert len(prompts(answering)) == 1
+
+    # Its own turn ends: the first that waited is read, then the second, in the order they came.
+    answering.queue.put_nowait(TurnFinished(outcome="completed"))
+    while len(prompts(answering)) < 2:
+        client.get("/health")
+    assert prompts(answering)[1].text.endswith("Q1?")
+    answering.queue.put_nowait(TurnFinished(outcome="refused", detail="Over the limit."))
+    while len(prompts(answering)) < 3:
+        client.get("/health")
+    assert prompts(answering)[2].text.endswith("Q2?")
+    # A turn that ends badly answers with why.
+    refused = prompts(asking)[0]
+    assert refused.text.endswith("Its turn was refused. Over the limit.")
+
+
+def test_a_message_that_cannot_be_delivered_says_why(
     client: TestClient, engine: FakeEngine
 ) -> None:
     _, asking, other, answering = two(client, engine)
@@ -84,20 +137,15 @@ def test_a_question_that_cannot_be_delivered_says_why(
     unknown = received(client, asking, PeerReply)
     assert unknown.failed and other["id"] in unknown.text
 
+    # One closed while a message waited tells whoever sent it.
     client.post(f"/sessions/{other['id']}/commands", json={"type": "prompt", "text": "Clean it."})
     asking.received.clear()
-    asking.queue.put_nowait(PeerMessage(request_id="p2", to=other["id"], text="Hello?"))
-    busy = received(client, asking, PeerReply)
-    assert busy.failed and "already running" in busy.text
-
-    # A turn that ends badly is an answer too: the reason, marked as a failure.
-    answering.queue.put_nowait(TurnFinished(outcome="completed"))
-    while client.get(f"/sessions/{other['id']}").json()["state"] != "idle":
-        pass
-    asking.received.clear()
-    answering.received.clear()
-    asking.queue.put_nowait(PeerMessage(request_id="p3", to=other["id"], text="And now?"))
-    received(client, answering, Prompt)
-    answering.queue.put_nowait(TurnFinished(outcome="refused", detail="Over the limit."))
-    refused = received(client, asking, PeerReply)
-    assert refused.failed and "Over the limit." in refused.text
+    asking.queue.put_nowait(PeerMessage(request_id="p2", to=other["id"], text="Still there?"))
+    received(client, asking, PeerReply)
+    client.delete(f"/sessions/{other['id']}")
+    while not prompts(asking):
+        client.get("/health")
+    assert prompts(asking)[0].text.endswith(
+        "That session was closed before it answered your message."
+    )
+    assert answering.received[-1] != prompts(asking)[0]

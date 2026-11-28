@@ -9,7 +9,7 @@ from wolf_contracts import engine as wire
 
 # Asks whoever holds the session something, by the event built for a request id, and waits.
 type Asker = Callable[[Callable[[str], wire.Event]], Awaitable[wire.Command]]
-LIST, ASK = "list_sessions", "ask_session"
+LIST, MESSAGE = "list_sessions", "message_session"
 # Claude Code has messaging of its own between the sessions of a machine. Nothing here
 # listens to it, so a message sent that way is never seen or answered.
 NATIVE = ["SendMessage", "ListAgents"]
@@ -37,27 +37,28 @@ def peer_tools(ask: Asker) -> list[sdk.SdkMcpTool[Any]]:
         return _said("\n".join(lines))
 
     @sdk.tool(
-        ASK,
-        "Ask another session of this control room something and wait for its answer. It reads "
-        "your message as a prompt, works on it with its own project and memory, and what it "
-        "says comes back to you. The person sees the exchange in both chats. Say everything it "
-        "needs in the message: it does not see this conversation.",
+        MESSAGE,
+        "Send a message to another session of this control room. It returns at once: you are "
+        "told whether the message was delivered or waits behind the turn that session is in. "
+        "The session reads it as a prompt, works on it with its own project and memory, and "
+        "what it says arrives later in this conversation as a message from it. Do not wait or "
+        "ask again in the meantime. Say everything it needs: it does not see this conversation.",
         {
             "type": "object",
             "properties": {
                 "session": {"type": "string", "description": "Its id, from list_sessions."},
-                "message": {"type": "string", "description": "What you ask of it."},
+                "message": {"type": "string", "description": "What you tell it or ask of it."},
             },
             "required": ["session", "message"],
         },
     )
-    async def ask_session(arguments: dict[str, Any]) -> dict[str, Any]:
+    async def message_session(arguments: dict[str, Any]) -> dict[str, Any]:
         to, text = str(arguments["session"]), str(arguments["message"])
         reply = await ask(
             lambda request_id: wire.PeerMessage(request_id=request_id, to=to, text=text)
         )
         if not isinstance(reply, wire.PeerReply):
-            return _said("No answer came back.", failed=True)
+            return _said("The message could not be handed over.", failed=True)
         return _said(reply.text, failed=reply.failed)
 
-    return [list_sessions, ask_session]
+    return [list_sessions, message_session]

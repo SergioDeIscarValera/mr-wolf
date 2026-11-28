@@ -85,7 +85,8 @@ class PeersRequest(Message):
 
 
 class PeerMessage(Message):
-    """The agent asks another session something, and waits for its `peer.reply`."""
+    """The agent sends another session a message. Its `peer.reply` says at once whether it
+    was delivered; what that session answers comes later, as a `prompt` with a `sender`."""
 
     type: Literal["peer.message"] = "peer.message"
     request_id: str
@@ -175,7 +176,8 @@ class PeersAnswer(Message):
 
 
 class PeerReply(Message):
-    """What the other session answered, or why it did not: `failed` tells which."""
+    """What became of a message to another session: delivered, waiting behind a turn, or,
+    with `failed`, why it could not be handed over."""
 
     type: Literal["peer.reply"] = "peer.reply"
     request_id: str

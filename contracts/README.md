@@ -16,7 +16,7 @@ streamed updates, permission requests and cancellation.
 | Event | `text` | The agent said something |
 | Event | `tool.call`, `tool.result` | The agent used a tool, paired by `call_id`. A result may carry `media`: images and other files, by `id` once the transcript has put their bytes away |
 | Event | `media` | Files the agent hands to the person on purpose, with a note |
-| Event | `peers.request`, `peer.message` | The agent asks which other sessions there are, or asks one something, and waits for the `peers.answer` or the `peer.reply` |
+| Event | `peers.request`, `peer.message` | The agent asks which other sessions there are, or sends one a message; the `peers.answer` or the `peer.reply` follows at once |
 | Event | `permission.request` | The agent waits for a `permission.answer` |
 | Event | `question.request` | The agent asks, with choices, and waits for a `question.answer` |
 | Event | `turn.finished` | The turn ended: `completed`, `cancelled`, `failed` or `refused` |
@@ -24,7 +24,7 @@ streamed updates, permission requests and cancellation.
 | Command | `prompt` | Start a turn, with the `media` attached to it if any, and its `sender` when another session says it |
 | Command | `permission.answer` | Allow or deny a request, by `request_id` |
 | Command | `question.answer` | Answer a question, by `request_id`: each question with the choice taken |
-| Command | `peers.answer`, `peer.reply` | The other sessions there are; what one of them answered, or why it did not |
+| Command | `peers.answer`, `peer.reply` | The other sessions there are; whether a message was delivered, waits, or could not be handed over. The answer of the other session is a later `prompt` |
 | Command | `cancel` | Stop the turn in progress, with an optional reason |
 
 ## API

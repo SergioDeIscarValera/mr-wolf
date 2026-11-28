@@ -34,17 +34,16 @@ async def test_the_other_sessions_are_listed_one_a_line() -> None:
     assert nobody["content"][0]["text"] == "There is no other session."
 
 
-async def test_asking_a_session_brings_its_answer_back_or_why_there_is_none() -> None:
-    asked, ask = answering(
-        lambda request_id: wire.PeerReply(request_id=request_id, text="Spotless.")
-    )
-    _, asking = peer_tools(ask)  # type: ignore[arg-type]
-    answer = await asking.handler({"session": "a2", "message": "Is the car clean?"})
+async def test_a_message_is_handed_over_and_what_became_of_it_is_said_at_once() -> None:
+    told = "Delivered. Its answer will arrive in this conversation."
+    asked, ask = answering(lambda request_id: wire.PeerReply(request_id=request_id, text=told))
+    _, messaging = peer_tools(ask)  # type: ignore[arg-type]
+    done = await messaging.handler({"session": "a2", "message": "Is the car clean?"})
     assert asked == [wire.PeerMessage(request_id="r1", to="a2", text="Is the car clean?")]
-    assert (answer["content"][0]["text"], answer["is_error"]) == ("Spotless.", False)
+    assert (done["content"][0]["text"], done["is_error"]) == (told, False)
 
     _, refused = answering(
-        lambda request_id: wire.PeerReply(request_id=request_id, text="It is busy.", failed=True)
+        lambda request_id: wire.PeerReply(request_id=request_id, text="No session a9.", failed=True)
     )
-    busy = await peer_tools(refused)[1].handler({"session": "a2", "message": "Hello?"})  # type: ignore[arg-type]
-    assert (busy["content"][0]["text"], busy["is_error"]) == ("It is busy.", True)
+    unknown = await peer_tools(refused)[1].handler({"session": "a9", "message": "Hello?"})  # type: ignore[arg-type]
+    assert (unknown["content"][0]["text"], unknown["is_error"]) == ("No session a9.", True)
