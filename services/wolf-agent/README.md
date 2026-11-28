@@ -29,8 +29,10 @@ accepts. It spends nothing.
 When the CLI fails, `open`, `usage` and `models` raise `EngineError` with the
 last lines it wrote to stderr, and a turn ends `failed` with them as `detail`.
 
-Every tool the settings do not already allow becomes a `permission.request`,
-and the turn waits for its `permission.answer`.
+With `SessionSpec.permissions` at `ask`, the default of the engine, every tool
+the settings do not already allow becomes a `permission.request`, and the turn
+waits for its `permission.answer`. At `auto` the CLI judges each call itself
+and only what it will not decide alone reaches the person.
 
 ## Browser
 
