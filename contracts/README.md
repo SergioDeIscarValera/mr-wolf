@@ -16,10 +16,12 @@ streamed updates, permission requests and cancellation.
 | Event | `text` | The agent said something |
 | Event | `tool.call`, `tool.result` | The agent used a tool, paired by `call_id` |
 | Event | `permission.request` | The agent waits for a `permission.answer` |
+| Event | `question.request` | The agent asks, with choices, and waits for a `question.answer` |
 | Event | `turn.finished` | The turn ended: `completed`, `cancelled`, `failed` or `refused` |
 | Event | `usage` | How much of each allowance window is used, from 0 to 1, and when it resets if it has started |
 | Command | `prompt` | Start a turn |
 | Command | `permission.answer` | Allow or deny a request, by `request_id` |
+| Command | `question.answer` | Answer a question, by `request_id`: each question with the choice taken |
 | Command | `cancel` | Stop the turn in progress, with an optional reason |
 
 ## API

@@ -14,6 +14,7 @@ from wolf_contracts.engine import (
     Message,
     ModelOption,
     Prompt,
+    QuestionAnswer,
     UsageReported,
 )
 
@@ -50,10 +51,11 @@ class Options(Message):
 
 
 class Frame(Message):
-    """One entry of a session transcript: what the agent emitted, or the prompt it was sent."""
+    """One entry of a session transcript: what the agent emitted, or what the person said back,
+    a prompt or the answer to a question."""
 
     seq: int
-    event: Event | Prompt
+    event: Event | Prompt | QuestionAnswer
 
 
 class UsageStatus(Message):
