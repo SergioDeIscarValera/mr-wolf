@@ -33,6 +33,7 @@ from wolf_contracts.engine import (
     QuestionAnswer,
     SessionStarted,
     Text,
+    ToolCall,
     ToolResult,
     TurnFinished,
 )
@@ -126,6 +127,8 @@ class LiveSession:
         # Where the other sessions are, once this one is among them, and what it asks of them.
         self.board: Board | None = None
         self._relays: set[asyncio.Task[None]] = set()
+        # Whether the session is being closed on purpose, and not left by its engine.
+        self._closing = False
         # Messages from other sessions that arrived during a turn, in the order they came.
         self._inbox: deque[Letter] = deque()
         # The question the turn in progress owes an answer to, and what it has said so far.
@@ -385,6 +388,7 @@ class LiveSession:
                 self._post(letter.sender, Letter(text=gone, sender=self, answers=letter.text))
         self._inbox.clear()
         self._owes = None
+        self._closing = True
         if self._session is None or self._collecting is None:
             self.state = "closed"
             await self._record()
@@ -414,15 +418,29 @@ class LiveSession:
                 continue
             if isinstance(event, Text) and self._owes is not None:
                 self._said.append(event.text)
+            if isinstance(event, Text | ToolCall) and self.state == "idle":
+                # The agent works with nobody asking: a task it left running came back to it.
+                self.state = "busy"
             if isinstance(event, TurnFinished):
                 self.state = "idle"
             await self._record(event)
             if isinstance(event, TurnFinished):
                 await self._after(event)
-        if self._session is session:
-            # It ended by itself or was closed. One put to rest stays open for its readers.
+        if self._session is not session:
+            # Put to rest: it stays open for its readers, and wakes on its next prompt.
+            return
+        if self._closing:
             self.state = "closed"
             await self._record()
+            return
+        # The engine went away by itself. The session stays, and starts another on its next
+        # prompt: what it was in the middle of is ended, not left hanging.
+        self._session = self._collecting = None
+        if self.state == "busy":
+            self.state = "idle"
+            end = TurnFinished(outcome="failed", detail="The agent stopped before it finished.")
+            await self._record(end)
+            await self._after(end)
 
     async def _record(self, entry: Event | Prompt | QuestionAnswer | None = None) -> None:
         self._active_at = time.monotonic()
