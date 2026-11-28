@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import uuid4
 
 from wolf_agent.engine import Session, SessionSpec
-from wolf_agent.persona import WOLFE
+from wolf_agent.persona import WOLFE, browser_note
 from wolf_api.errors import ApiError
 from wolf_api.journal import Journal
 from wolf_api.settings import Settings
@@ -29,12 +29,14 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
     directory = projects(settings).get(request.project)
     if directory is None:
         raise ApiError(404, "project_not_found", f"No project {request.project}.")
+    browsers = settings.browsers
     return SessionSpec(
         cwd=directory,
         resume=request.resume,
-        instructions=WOLFE,
+        instructions=WOLFE if browsers is None else WOLFE + browser_note(browsers),
         model=request.model or settings.model,
         effort=request.effort or settings.effort,
+        browser=browsers is not None,
     )
 
 

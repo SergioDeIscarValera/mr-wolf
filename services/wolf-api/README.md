@@ -44,6 +44,7 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
 | `WOLF_MODEL` | the login's default | The model every session runs on |
 | `WOLF_PASSWORD_HASH`, `WOLF_SECRET` | unset | The hash of the password and the key that signs the session cookie. Set both and every route asks for the cookie, except `/health`, `/access`, `/login` and `/logout`. `./wolf password` writes them |
+| `WOLF_BROWSERS` | unset | The browsers sessions may drive: `server=<device id>,laptop=<device id>`, or `on` for any, unnamed. Unset or `off`, sessions have no browser |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
 | `WOLF_EFFORT` | `medium` | How hard every session thinks: `low`, `medium`, `high`, `xhigh` or `max` |

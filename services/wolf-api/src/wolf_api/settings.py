@@ -19,6 +19,8 @@ class Settings:
     effort: Effort = "medium"
     web_dist: Path | None = None
     data_dir: Path | None = None
+    # Browsers a session may drive, by the name a person calls each: empty, none at all.
+    browsers: Mapping[str, str] | None = None
     password_hash: str | None = None
     secret: str | None = None
 
@@ -39,6 +41,7 @@ class Settings:
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
+            browsers=_named(env.get("WOLF_BROWSERS", "")),
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
             data_dir=Path(data).expanduser().resolve()
@@ -58,6 +61,16 @@ def _shares(text: str) -> dict[str, float]:
     if not all(0 < share <= 1 for share in shares.values()):
         raise ValueError(f"WOLF_LIMITS holds a share outside 0 to 1: {text}")
     return shares
+
+
+def _named(text: str) -> dict[str, str] | None:
+    """`server=<device id>,laptop=<device id>`. `on` alone: any browser, none of them named."""
+    if text.strip() in ("", "off"):
+        return None
+    if text.strip() == "on":
+        return {}
+    pairs = (pair.split("=") for pair in text.split(","))
+    return {name.strip(): device.strip() for name, device in pairs}
 
 
 def _effort(text: str) -> Effort:

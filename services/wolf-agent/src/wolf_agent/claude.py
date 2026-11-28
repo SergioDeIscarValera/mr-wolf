@@ -68,6 +68,8 @@ class ClaudeSession(Session):
                 setting_sources=["user", "project", "local"],
                 can_use_tool=self._ask,
                 stderr=self._stderr.append,
+                # The CLI has a flag for its browser extension and the SDK no option of its own.
+                extra_args={"chrome": None} if spec.browser else {},
             )
         )
 

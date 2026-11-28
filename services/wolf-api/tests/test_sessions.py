@@ -4,10 +4,12 @@ import pytest
 
 from wolf_agent.engine import SessionSpec
 from wolf_agent.fake import FakeEngine, FakeSession
+from wolf_agent.persona import WOLFE
 from wolf_api.errors import ApiError
 from wolf_api.registry import MemoryRegistry
-from wolf_api.sessions import LiveSession
-from wolf_contracts.api import Frame, SessionInfo
+from wolf_api.sessions import LiveSession, spec_for
+from wolf_api.settings import Settings
+from wolf_contracts.api import Frame, SessionInfo, SessionRequest
 from wolf_contracts.engine import Prompt, Text, TurnFinished
 
 PROMPT = Prompt(text="Clean the car.")
@@ -65,3 +67,17 @@ async def test_the_registry_keeps_sessions_until_they_are_removed() -> None:
     with pytest.raises(ApiError, match="No session"):
         registry.get(session.id)
     await session.close()
+
+
+def test_a_session_gets_a_browser_and_its_rules_only_when_the_deployment_names_one(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "car").mkdir()
+    request = SessionRequest(project="car")
+    plain = spec_for(Settings(projects_root=tmp_path), request)
+    assert (plain.browser, plain.instructions) == (False, WOLFE)
+
+    browsing = spec_for(Settings(projects_root=tmp_path, browsers={"laptop": "40cc"}), request)
+    assert browsing.browser
+    assert browsing.instructions.startswith(WOLFE)
+    assert 'The browser called "laptop" has the device id 40cc.' in browsing.instructions
