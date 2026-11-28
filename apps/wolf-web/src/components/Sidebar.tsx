@@ -1,11 +1,12 @@
 import { Icon } from '@/components/Icon'
 import { NewSession } from '@/components/NewSession'
+import type { ProjectActions } from '@/components/ProjectList'
 import { Spinner } from '@/components/Spinner'
 import type { Effort, Options, Project, SessionInfo } from '@/contracts.gen'
 import { modelName } from '@/lib/options'
 import { cn } from '@/lib/utils'
 
-interface Props {
+interface Props extends ProjectActions {
   projects: Project[]
   sessions: SessionInfo[]
   options?: Options
@@ -17,7 +18,16 @@ interface Props {
 
 const heading = 'px-4 pt-4 pb-1.5 text-xs font-medium text-muted-foreground'
 
-export function Sidebar({ projects, sessions, options, selected, onSelect, onOpen, onClose }: Props) {
+export function Sidebar({
+  projects,
+  sessions,
+  options,
+  selected,
+  onSelect,
+  onOpen,
+  onClose,
+  ...actions
+}: Props) {
   return (
     <nav aria-label="Sessions and projects" className="flex w-64 shrink-0 flex-col border-r bg-card">
       <h2 className={heading}>Sessions</h2>
@@ -62,7 +72,7 @@ export function Sidebar({ projects, sessions, options, selected, onSelect, onOpe
       </ul>
 
       <h2 className={heading}>New session</h2>
-      <NewSession projects={projects} options={options} onOpen={onOpen} />
+      <NewSession projects={projects} options={options} onOpen={onOpen} {...actions} />
     </nav>
   )
 }

@@ -30,6 +30,11 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       await api.close(id)
       await refresh()
     })
+  /** Any change to the projects, then the list as the server now has it. */
+  const shelve = (change: () => Promise<unknown>) =>
+    run(async () => {
+      await change().finally(refresh)
+    })
 
   const problem = failure ?? error
   return (
@@ -68,6 +73,9 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           onSelect={setSelected}
           onOpen={(project, model, effort) => void open(project, model, effort)}
           onClose={(id) => void close(id)}
+          onCreate={(name) => void shelve(() => api.createProject(name))}
+          onRename={(name, next) => void shelve(() => api.renameProject(name, next))}
+          onDelete={(name) => void shelve(() => api.deleteProject(name))}
         />
         {session ? (
           <Chat

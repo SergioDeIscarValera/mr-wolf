@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { type ProjectActions, ProjectList } from '@/components/ProjectList'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Effort, Options, Project } from '@/contracts.gen'
 import { useChoice } from '@/hooks/useChoice'
 import { effortName } from '@/lib/options'
 
-interface Props {
+interface Props extends ProjectActions {
   projects: Project[]
   options?: Options
   onOpen: (project: string, model?: string, effort?: Effort) => void
@@ -14,10 +15,10 @@ interface Props {
 const trigger = 'h-7! w-full min-w-0 text-xs'
 
 /** Pick how the next session runs, then the project it runs in. */
-export function NewSession({ projects, options, onOpen }: Props) {
+export function NewSession({ projects, options, onOpen, ...actions }: Props) {
+  const { onCreate, onRename, onDelete } = actions
   const { models, model, efforts, effort, choose } = useChoice(options)
   const [filter, setFilter] = useState('')
-  const shown = projects.filter(({ name }) => name.toLowerCase().includes(filter.toLowerCase()))
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -63,28 +64,14 @@ export function NewSession({ projects, options, onOpen }: Props) {
         />
       </label>
 
-      <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {shown.map(({ name }) => (
-          <li key={name}>
-            <button
-              className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent"
-              onClick={() => onOpen(name, model?.id, effort)}
-            >
-              <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
-              <span className="truncate">{name}</span>
-              <Icon
-                name="add"
-                className="ml-auto text-[1.125rem]! text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
-              />
-            </button>
-          </li>
-        ))}
-        {shown.length === 0 && (
-          <li className="px-2 py-1.5 text-xs text-muted-foreground">
-            {projects.length === 0 ? 'No projects under the root.' : `Nothing matches “${filter}”.`}
-          </li>
-        )}
-      </ul>
+      <ProjectList
+        projects={projects}
+        filter={filter}
+        onOpen={(name) => onOpen(name, model?.id, effort)}
+        onCreate={onCreate}
+        onRename={onRename}
+        onDelete={onDelete}
+      />
     </div>
   )
 }

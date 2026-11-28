@@ -1,8 +1,9 @@
 """What the API serves over HTTP, and the frames of a session stream."""
 
 import json
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
+from pydantic import StringConstraints
 from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 from pydantic_core import CoreSchema
 
@@ -23,6 +24,16 @@ VERSION = 1
 
 class Project(Message):
     name: str
+
+
+# A project is a directory: its name is one path segment, never hidden, never a way out.
+PROJECT_NAME = r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$"
+
+
+class ProjectRequest(Message):
+    """The name a new project gets, or the new name of one that exists."""
+
+    name: Annotated[str, StringConstraints(pattern=PROJECT_NAME)]
 
 
 class SessionRequest(Message):
@@ -90,6 +101,7 @@ def schema() -> dict[str, Any]:
     """Every model a client needs, as the definitions of one JSON Schema."""
     models = (
         Project,
+        ProjectRequest,
         SessionRequest,
         SessionInfo,
         Options,

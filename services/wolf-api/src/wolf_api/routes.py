@@ -1,10 +1,12 @@
 """The HTTP routes. Each one answers in the models of `wolf_contracts.api`."""
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Request, Response
 
 from wolf_api import auth
+from wolf_api import projects as shelf
 from wolf_api.context import Wolf, logged_in, require_login
 from wolf_api.errors import ApiError
 from wolf_api.sessions import LiveSession, spec_for
@@ -14,6 +16,7 @@ from wolf_contracts.api import (
     Login,
     Options,
     Project,
+    ProjectRequest,
     SessionInfo,
     SessionRequest,
     UsageStatus,
@@ -23,6 +26,7 @@ from wolf_contracts.engine import Command
 # What anybody may call: is it up, does it ask for a login, and the login itself.
 door = APIRouter()
 router = APIRouter(dependencies=[Depends(require_login)])
+log = logging.getLogger(__name__)
 USAGE_FRESH_WORKING, USAGE_FRESH_IDLE = 60, 300
 
 
@@ -65,6 +69,24 @@ async def logout(response: Response) -> None:
 @router.get("/projects")
 async def projects(wolf: Wolf) -> list[Project]:
     return [Project(name=name) for name in projects_of(wolf.settings)]
+
+
+@router.post("/projects", status_code=201)
+async def create_project(request: ProjectRequest, wolf: Wolf) -> Project:
+    shelf.create(wolf.settings, request.name)
+    return Project(name=request.name)
+
+
+@router.patch("/projects/{name}")
+async def rename_project(name: str, request: ProjectRequest, wolf: Wolf) -> Project:
+    shelf.rename(wolf.settings, wolf.registry, name, request.name)
+    return Project(name=request.name)
+
+
+@router.delete("/projects/{name}", status_code=204)
+async def discard_project(name: str, wolf: Wolf) -> None:
+    binned = shelf.discard(wolf.settings, wolf.registry, name)
+    log.info("project %s moved to %s", name, binned)
 
 
 @router.post("/sessions", status_code=201)

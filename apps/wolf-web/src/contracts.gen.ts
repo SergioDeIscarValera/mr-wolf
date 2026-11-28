@@ -223,6 +223,15 @@ export interface Project {
   name: string;
 }
 /**
+ * The name a new project gets, or the new name of one that exists.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ProjectRequest".
+ */
+export interface ProjectRequest {
+  name: string;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "SessionInfo".
  */
