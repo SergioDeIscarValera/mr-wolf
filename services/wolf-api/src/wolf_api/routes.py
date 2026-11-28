@@ -18,6 +18,7 @@ from wolf_contracts.api import (
     Options,
     Project,
     ProjectRequest,
+    SessionChange,
     SessionInfo,
     SessionRequest,
     UsageStatus,
@@ -113,6 +114,13 @@ async def sessions(wolf: Wolf) -> list[SessionInfo]:
 @router.get("/sessions/{session_id}")
 async def session(session_id: str, wolf: Wolf) -> SessionInfo:
     return wolf.registry.get(session_id).info
+
+
+@router.patch("/sessions/{session_id}")
+async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> SessionInfo:
+    session = wolf.registry.get(session_id)
+    await session.change(change.model, change.effort)
+    return session.info
 
 
 @router.delete("/sessions/{session_id}", status_code=204)

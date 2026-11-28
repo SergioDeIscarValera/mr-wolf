@@ -124,3 +124,25 @@ async def test_the_answer_to_a_question_is_kept_in_the_transcript() -> None:
         Frame(seq=2, event=answer),
     ]
     assert inner.received == [PROMPT, answer]
+
+
+async def test_a_session_changes_what_it_runs_on_between_turns_and_keeps_its_conversation() -> None:
+    engine = FakeEngine()
+    spec = SessionSpec(cwd=Path("/srv/car"), model="haiku", effort="low")
+    session = LiveSession("car", spec, engine.open)
+    await session.connect()
+    engine.session.queue.put_nowait(
+        SessionStarted(session_id="engine-1", engine="fake", model="haiku")
+    )
+    frames = session.frames()
+    await anext(frames)
+
+    await session.change("opus", None)
+    assert (session.info.model, session.info.effort, session.info.state) == ("opus", "low", "idle")
+    await session.send(PROMPT)
+    started = engine.opened[-1][0]
+    assert (started.model, started.effort, started.resume) == ("opus", "low", "engine-1")
+
+    with pytest.raises(ApiError, match="Wait for the turn"):
+        await session.change(None, "high")
+    assert session.info.effort == "low"

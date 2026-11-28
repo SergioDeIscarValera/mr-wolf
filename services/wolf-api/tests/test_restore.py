@@ -113,3 +113,15 @@ def test_a_cut_line_and_a_vanished_project_do_not_stop_the_rest(tmp_path: Path) 
     kept = (tmp_path / "data" / "sessions" / car["id"] / "frames.jsonl").read_text().splitlines()
     assert [json.loads(line)["seq"] for line in kept] == [1, 2]
     assert engine.opened
+
+
+def test_a_changed_session_comes_back_on_what_it_was_changed_to(tmp_path: Path) -> None:
+    first, _ = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car", "effort": "low"}).json()
+        changed = first.patch(f"/sessions/{opened['id']}", json={"model": "opus", "effort": "high"})
+        assert changed.json() == opened | {"model": "opus", "effort": "high"}
+        assert first.patch("/sessions/nope", json={}).json()["code"] == "session_not_found"
+    second, _ = process(tmp_path)
+    with second:
+        assert second.get("/sessions").json() == [changed.json()]
