@@ -21,9 +21,10 @@ Released as v0.1.0. It listens on localhost only and has no login.
 
 Run it on a home server and reach it from somewhere else.
 
-- [ ] A login for one user, so the web can listen beyond localhost
-- [ ] The address the web listens on is a setting: a private network such as
+- [x] A login for one user, so the web can listen beyond localhost
+- [x] The address the web listens on is a setting: a private network such as
       ZeroTier, never the open internet
+- [x] A deployment without Docker, for a user who may not run it
 - [ ] Sessions that survive a restart, with their history
 - [ ] `./wolf update`: move a deployment to the latest release
 - [ ] The persona, sharper: closer to Wolfe in manner, and better at closing a
