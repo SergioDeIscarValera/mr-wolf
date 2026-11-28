@@ -9,7 +9,7 @@ from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
 from wolf_api.settings import Settings
-from wolf_contracts.engine import Media, ToolResult, UsageReported, Window
+from wolf_contracts.engine import Media, MediaShared, ToolResult, UsageReported, Window
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 USAGE = UsageReported(windows={"five_hour": Window(used=0.3)})
@@ -85,3 +85,77 @@ def test_media_survive_a_restart_with_their_session_and_go_with_it(tmp_path: Pat
         assert second.get(f"/sessions/{session}/media/{kept['id']}").content == PNG
         second.delete(f"/sessions/{session}")
     assert not on_disk.exists()
+
+
+def test_a_file_is_attached_to_a_prompt_and_reaches_the_engine_with_its_bytes(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    taken = client.post(
+        f"/sessions/{session}/media?name=dent.png",
+        content=PNG,
+        headers={"content-type": "image/png"},
+    )
+    attached = taken.json()
+    assert (taken.status_code, attached) == (
+        201,
+        {
+            "mime": "image/png",
+            "name": "dent.png",
+            "size": len(PNG),
+            "data": None,
+            "id": attached["id"],
+        },
+    )
+
+    prompt = {
+        "type": "prompt",
+        "text": "Can this be fixed?",
+        "media": [{"mime": "", "id": attached["id"]}],
+    }
+    assert client.post(f"/sessions/{session}/commands", json=prompt).status_code == 202
+    # The transcript holds the file by id and by what it is, whatever the request said it was.
+    assert frame(client, session) == prompt | {"media": [attached]}
+    (sent,) = engine.session.received
+    assert sent.media == [  # type: ignore[union-attr]
+        Media(
+            mime="image/png",
+            name="dent.png",
+            size=len(PNG),
+            id=attached["id"],
+            data=base64.b64encode(PNG).decode(),
+        )
+    ]
+    assert client.get(f"/sessions/{session}/media/{attached['id']}").content == PNG
+
+
+def test_a_prompt_cannot_attach_what_its_session_does_not_hold(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    other = client.post("/sessions", json={"project": "house"}).json()["id"]
+    theirs = client.post(f"/sessions/{other}/media", content=PNG).json()["id"]
+    prompt = {"type": "prompt", "text": "Look.", "media": [{"mime": "image/png", "id": theirs}]}
+    refused = client.post(f"/sessions/{session}/commands", json=prompt)
+    assert (refused.status_code, refused.json()["code"]) == (404, "media_not_found")
+    assert client.get(f"/sessions/{session}").json()["state"] == "idle"
+    assert client.post(f"/sessions/{session}/media", content=b"").status_code == 422
+
+
+def test_a_file_the_agent_hands_over_is_kept_like_any_other(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    pdf = Media(mime="application/pdf", name="invoice.pdf", data=base64.b64encode(b"%PDF").decode())
+    engine.session.queue.put_nowait(MediaShared(media=[pdf], note="The invoice."))
+    shared = frame(client, session)
+    (kept,) = shared["media"]
+    assert (shared["type"], shared["note"], kept["data"], kept["size"]) == (
+        "media",
+        "The invoice.",
+        None,
+        4,
+    )
+    served = client.get(f"/sessions/{session}/media/{kept['id']}")
+    assert (served.content, served.headers["content-type"]) == (b"%PDF", "application/pdf")
+    assert "invoice.pdf" in served.headers["content-disposition"]

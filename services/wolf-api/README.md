@@ -24,7 +24,8 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title taken from its first prompt; reads one |
 | `PATCH /sessions/{id}` | Sets the model, the effort or both of a session that is not in a turn, from its next prompt |
 | `DELETE /sessions/{id}` | Closes a session and forgets it |
-| `GET /sessions/{id}/media/{media}` | Serves an image or a file a tool result of the session carries, by the `id` in its frame |
+| `POST /sessions/{id}/media?name=` | Takes one file, as the body, typed by `content-type`, and returns it as a `Media` with an `id` to attach to a prompt |
+| `GET /sessions/{id}/media/{media}` | Serves a media of the session by the `id` in its frame: attached by the person, brought back by a tool or handed over by the agent |
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer`, a `question.answer` or a `cancel` |
 | `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
 | `GET /usage` | Measures the account and returns it beside the limits |
