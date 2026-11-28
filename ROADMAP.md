@@ -26,7 +26,7 @@ Run it on a home server and reach it from somewhere else.
       ZeroTier, never the open internet
 - [x] A deployment without Docker, for a user who may not run it
 - [ ] Sessions that survive a restart, with their history
-- [ ] `./wolf update`: move a deployment to the latest release
+- [x] `./wolf update`: move a deployment to the latest release, by hand or daily
 - [ ] The persona, sharper: closer to Wolfe in manner, and better at closing a
       job without being led
 - [ ] A trial of the browser extension on the server, to learn what v0.6 can

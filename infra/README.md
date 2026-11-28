@@ -29,6 +29,7 @@ user can run, or Node 24 with pnpm for `WOLF_WEB=built`.
 | `./wolf up` | Starts it, or restarts it on the settings of `infra/.env`. Run it after a `git pull` too |
 | `./wolf down` | Stops it and keeps it stopped across a reboot |
 | `./wolf status` | Says which part is up, and whether it survives a logout |
+| `./wolf update` | Moves the checkout to the latest release and restarts on it. `--force` even while a session works |
 | `./wolf password` | Sets the password that opens it, and a new key for the session cookie |
 | `./wolf logs [api\|web]` | Follows the logs of one part |
 
@@ -50,6 +51,18 @@ or WireGuard, and then:
 Never use an address the internet reaches: there is no TLS, so the password
 and the cookie would travel readable.
 
+## Updates
+
+`./wolf update` asks the repository for its releases, checks out the highest
+one and runs `./wolf up` from it. It never goes backwards: a checkout that
+already holds that release, a branch ahead of it for instance, is left alone.
+It also leaves alone a checkout with changes of its own, and a deployment where
+a session is in the middle of a turn.
+
+With `WOLF_AUTO_UPDATE=daily` a timer of the user runs it once a day. The
+server asks; nothing reaches into it. What it installs is whatever was
+released, unread: leave it empty on a machine where that is not acceptable.
+
 ## Settings
 
 `infra/.env`, copied from [`.env.example`](.env.example) and never committed.
@@ -62,7 +75,8 @@ the file reaches the API and the agent as it is, for example
 
 - The agent can do whatever your user can do on the machine, not only inside
   the projects root. The permission prompts of the chat are the only brake.
-- A restart of the API forgets the open sessions: they live in memory.
+- A restart of the API forgets the open sessions: they live in memory. An
+  update is a restart: it waits for a turn to end, not for a session to close.
 - The service gets the `PATH` of the shell that ran `./wolf up`. A tool
   installed later in a new directory needs another `./wolf up`.
 - It runs the checkout it was started from. Moving the directory needs another
