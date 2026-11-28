@@ -9,7 +9,7 @@ WOLF_PROJECTS_ROOT=~/projects \
   uv run --frozen uvicorn --factory wolf_api.main:app --host 127.0.0.1 --port 8000
 ```
 
-It has no login. Bind it to `127.0.0.1` and nothing else.
+Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 
 ## Routes
 
@@ -24,6 +24,8 @@ It has no login. Bind it to `127.0.0.1` and nothing else.
 | `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /health` | Says the service is up |
+| `GET /access` | Says whether a login is asked for, and whether the caller is logged in |
+| `POST /login`, `POST /logout` | Takes the password and sets the session cookie; clears it |
 
 Commands go in by HTTP and events come out by the stream. A command fails with
 a status and a `Problem`: `engine_failed` (502) carries what the engine said,
@@ -41,6 +43,7 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `WOLF_LIMITS` | `five_hour=0.8,seven_day=0.5` | The share of each usage window sessions may spend |
 | `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
 | `WOLF_MODEL` | the login's default | The model every session runs on |
+| `WOLF_PASSWORD_HASH`, `WOLF_SECRET` | unset | The hash of the password and the key that signs the session cookie. Set both and every route asks for the cookie, except `/health`, `/access`, `/login` and `/logout`. `./wolf password` writes them |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
 | `WOLF_EFFORT` | `medium` | How hard every session thinks: `low`, `medium`, `high`, `xhigh` or `max` |
 
@@ -52,12 +55,28 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `routes`, `stream` | The HTTP routes and the WebSocket |
 | `sessions` | `LiveSession`: one engine session, its state and its numbered events |
 | `registry` | `SessionRegistry`, and the in-memory one |
+| `auth` | The password hash, the signed token and the limit on wrong attempts |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
 | `site` | `Site`: the built web and the API on one port |
 | `settings`, `main` | The environment, and the service assembled on the Claude engine |
 
+## Login
+
+One password, for one user. It is kept as an scrypt hash. A right password
+sets `wolf_session`, a cookie scripts cannot read and other sites cannot send,
+which says until when it holds (30 days) and is signed with `WOLF_SECRET`.
+HTTP routes answer `unauthenticated` (401) without it and the stream closes
+with code 4401. Five wrong passwords in a minute close the login for that
+minute, with `too_many_attempts` (429).
+
 ## Where it breaks
 
+- A session cookie cannot be withdrawn one by one: logging out clears it in
+  that browser only. Changing `WOLF_SECRET` ends every session.
+- The limit on wrong passwords counts everybody together, so somebody on the
+  network can keep the owner out for as long as they keep trying.
+- Over plain HTTP the cookie travels readable. Keep it on a private network
+  that encrypts, or behind TLS.
 - Sessions live in memory: a restart forgets them. `session.started` carries the
   id that `POST /sessions` takes as `resume`.
 - A session keeps every event it emitted until it is closed. A very long one
