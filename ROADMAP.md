@@ -27,7 +27,7 @@ Run it on a home server and reach it from somewhere else.
 - [x] A deployment without Docker, for a user who may not run it
 - [x] Sessions that survive a restart, with their history
 - [x] `./wolf update`: move a deployment to the latest release, by hand or daily
-- [ ] The persona, sharper: closer to Wolfe in manner, and better at closing a
+- [x] The persona, sharper: closer to Wolfe in manner, and better at closing a
       job without being led
 - [ ] A trial of the browser extension on the server, to learn what v0.6 can
       count on before it is planned
