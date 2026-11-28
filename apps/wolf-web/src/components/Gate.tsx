@@ -27,7 +27,7 @@ export function Gate({ children }: Props) {
 
   if (!access) {
     return (
-      <main className="grid h-dvh place-items-center text-muted-foreground">
+      <main className="grid h-(--screen) place-items-center text-muted-foreground">
         {error ? <p role="alert">{error}</p> : <Spinner className="size-5" />}
       </main>
     )
@@ -52,7 +52,7 @@ function Login({ onDone }: { onDone: (access: Access) => void }) {
   }
 
   return (
-    <main className="grid h-dvh place-items-center p-6">
+    <main className="grid h-(--screen) place-items-center p-6">
       <form onSubmit={submit} className="flex w-full max-w-xs flex-col gap-3">
         <h1 className="mb-4 flex flex-col items-center gap-4 text-4xl">
           <Logo tie className="size-20" />

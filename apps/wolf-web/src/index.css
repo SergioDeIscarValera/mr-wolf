@@ -74,6 +74,15 @@
   }
   html {
     color-scheme: dark;
+    /* The height of what is visible: the whole screen until a keyboard takes part of it. */
+    --screen: 100dvh;
+  }
+  html,
+  body {
+    /* The app fills the screen and scrolls inside itself: the page never moves under it. */
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
   }
   body {
     /* Larger where a finger does the pointing and a field under 16px makes a phone zoom in. */
