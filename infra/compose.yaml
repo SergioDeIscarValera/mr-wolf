@@ -8,5 +8,6 @@ services:
     network_mode: host
     restart: unless-stopped
     environment:
+      WOLF_WEB_HOST: ${WOLF_WEB_HOST:-127.0.0.1}
       WOLF_WEB_PORT: ${WOLF_WEB_PORT:?set it in infra/.env}
       WOLF_API_PORT: ${WOLF_API_PORT:?set it in infra/.env}

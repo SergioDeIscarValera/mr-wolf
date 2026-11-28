@@ -20,11 +20,12 @@ the API, WebSocket included:
 
 ```bash
 docker build -t wolf-web apps/wolf-web
-docker run --network host -e WOLF_WEB_PORT=8080 -e WOLF_API_PORT=8765 wolf-web
+docker run --network host \
+  -e WOLF_WEB_HOST=127.0.0.1 -e WOLF_WEB_PORT=8080 -e WOLF_API_PORT=8765 wolf-web
 ```
 
 It shares the network of the host, because the API listens on `127.0.0.1` and
-nothing else. It listens on `127.0.0.1` itself: neither has a login yet.
+nothing else. It listens where `WOLF_WEB_HOST` says.
 [`infra/`](../../infra/README.md) starts it beside the API.
 
 ## Layout

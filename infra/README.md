@@ -10,8 +10,8 @@ What a deployment runs, on one Linux machine:
 A machine whose user may not run Docker sets `WOLF_WEB=built`: the web is built
 there with pnpm and the API serves it, on one port, with no container at all.
 
-Both listen on `127.0.0.1` only. Nothing has a login yet: do not put either
-behind a public address.
+Out of the box both listen on `127.0.0.1` only and nobody is asked who they
+are. To reach it from another machine, see below.
 
 ## Start it
 
@@ -29,10 +29,26 @@ user can run, or Node 24 with pnpm for `WOLF_WEB=built`.
 | `./wolf up` | Starts it, or restarts it on the settings of `infra/.env`. Run it after a `git pull` too |
 | `./wolf down` | Stops it and keeps it stopped across a reboot |
 | `./wolf status` | Says which part is up, and whether it survives a logout |
+| `./wolf password` | Sets the password that opens it, and a new key for the session cookie |
 | `./wolf logs [api\|web]` | Follows the logs of one part |
 
 A service of a user stops when that user logs out. To keep it up, and to start
 it with the machine, run `loginctl enable-linger` once.
+
+## From another machine
+
+Put the server on a private network that encrypts, such as ZeroTier, Tailscale
+or WireGuard, and then:
+
+```bash
+./wolf password      # asks twice; keeps only a hash, in infra/.env
+# set WOLF_WEB_HOST in infra/.env to the address of the server on that network
+./wolf up
+```
+
+`./wolf up` refuses an address beyond this machine while no password is set.
+Never use an address the internet reaches: there is no TLS, so the password
+and the cookie would travel readable.
 
 ## Settings
 

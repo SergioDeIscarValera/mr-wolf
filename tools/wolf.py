@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import getpass
+import ipaddress
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -21,6 +24,8 @@ PORTS = ("WOLF_WEB_PORT", "WOLF_API_PORT")
 WEB = REPO / "apps" / "wolf-web"
 # Where the web runs: in a container behind nginx, or built here and served by the API.
 MODES = ("container", "built")
+LOCAL = "127.0.0.1"
+SHORTEST = 12
 
 
 def read_env(text: str) -> dict[str, str]:
@@ -42,17 +47,39 @@ def problems(env: dict[str, str]) -> list[str]:
     for name in PORTS:
         if not env.get(name, "").isdigit():
             found.append(f"{name} is not a port: {env.get(name, '')!r}")
+    host = env.get("WOLF_WEB_HOST") or LOCAL
+    try:
+        beyond = not ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        found.append(f"WOLF_WEB_HOST is not an address: {host!r}")
+    else:
+        if beyond and not (env.get("WOLF_PASSWORD_HASH") and env.get("WOLF_SECRET")):
+            found.append(
+                f"WOLF_WEB_HOST is {host}, beyond this machine, and no password is set: "
+                "run `./wolf password` first"
+            )
     return found
 
 
-def unit(repo: Path, path: str, built: bool = False) -> str:
+def set_env(text: str, values: dict[str, str]) -> str:
+    """The file with each name set to its value: its line replaced where it was, or added."""
+    left = dict(values)
+    lines = []
+    for line in text.splitlines():
+        name = line.split("=", 1)[0].strip()
+        lines.append(f"{name}={left.pop(name)}" if name in left else line)
+    return "\n".join([*lines, *(f"{name}={value}" for name, value in left.items())]) + "\n"
+
+
+def unit(repo: Path, path: str, built: bool = False, host: str = LOCAL) -> str:
     """The systemd unit of the API. A `%` is systemd's own, so a real one is doubled.
 
-    With the web built here, the API serves it too, on the port of the web.
+    With the web built here, the API serves it too, on the address and port of the web.
+    Behind the container it stays on this machine, whatever the web listens on.
     """
     here = str(repo).replace("%", "%%")
     port = "${WOLF_WEB_PORT}" if built else "${WOLF_API_PORT}"
-    serve = f"--factory wolf_api.main:app --host 127.0.0.1 --port {port}"
+    serve = f"--factory wolf_api.main:app --host {host if built else LOCAL} --port {port}"
     dist = f'Environment="WOLF_WEB_DIST={here}/apps/wolf-web/dist"\n' if built else ""
     return f"""\
 [Unit]
@@ -66,6 +93,8 @@ EnvironmentFile={here}/infra/.env
 Environment="PATH={path.replace("%", "%%")}"
 {dist}ExecStart="{here}/.venv/bin/uvicorn" {serve}
 Restart=on-failure
+# An address of a private network may not be there yet when the machine starts.
+RestartSec=5
 
 [Install]
 WantedBy=default.target
@@ -119,18 +148,50 @@ def up() -> None:
         run("pnpm", "build", cwd=WEB)
     target = Path.home() / ".config" / "systemd" / "user" / SERVICE
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(unit(REPO, os.environ["PATH"], built(env)))
+    host = env.get("WOLF_WEB_HOST") or LOCAL
+    target.write_text(unit(REPO, os.environ["PATH"], built(env), host))
     run("systemctl", "--user", "daemon-reload")
     run("systemctl", "--user", "enable", "--quiet", SERVICE)
     run("systemctl", "--user", "restart", SERVICE)
     if not built(env):
         run(*COMPOSE, "up", "--detach", "--build", "--quiet-pull")
-    web = f"http://127.0.0.1:{env['WOLF_WEB_PORT']}"
+    web = f"http://{reach(env)}:{env['WOLF_WEB_PORT']}"
     if not healthy(f"{web}/api/health", 60):
         sys.exit("It did not answer in a minute. Look at `./wolf status` and `./wolf logs`.")
     print(f"Mr. Wolf is at {web}")
     if not lingers():
         print("It stops when this user logs out. To keep it up: loginctl enable-linger")
+
+
+def reach(env: dict[str, str]) -> str:
+    """The address to call the web on from this machine: every address means this one."""
+    host = env.get("WOLF_WEB_HOST") or LOCAL
+    return LOCAL if ipaddress.ip_address(host).is_unspecified else host
+
+
+def password() -> None:
+    """Asks for the password and writes its hash, with a new signing key, to infra/.env."""
+    settings()
+    first = getpass.getpass("Password: ")
+    if len(first) < SHORTEST:
+        sys.exit(f"Too short: {SHORTEST} characters at least.")
+    if first != getpass.getpass("Again: "):
+        sys.exit("They differ. Nothing was changed.")
+    run("uv", "sync", "--frozen", "--all-packages", "--quiet")
+    # The API owns the scheme: it hashes, so the two can never disagree.
+    script = "import sys; from wolf_api.auth import hash_password as h; print(h(sys.stdin.read()))"
+    hashed = subprocess.run(
+        (str(REPO / ".venv" / "bin" / "python"), "-c", script),
+        input=first,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    # A new key ends every session opened under the old password.
+    values = {"WOLF_PASSWORD_HASH": hashed, "WOLF_SECRET": secrets.token_hex(32)}
+    ENV.write_text(set_env(ENV.read_text(), values))
+    ENV.chmod(0o600)
+    print("Set. Run `./wolf up` for it to take effect.")
 
 
 def down() -> None:
@@ -142,13 +203,11 @@ def down() -> None:
 
 def status() -> None:
     env = settings()
-    api = (
-        ("api", "WOLF_WEB_PORT", "/api/health")
-        if built(env)
-        else ("api", "WOLF_API_PORT", "/health")
-    )
-    for name, port, path in (api, ("web", "WOLF_WEB_PORT", "/")):
-        url = f"http://127.0.0.1:{env[port]}"
+    api = ("api", reach(env), "WOLF_WEB_PORT", "/api/health")
+    if not built(env):
+        api = ("api", LOCAL, "WOLF_API_PORT", "/health")
+    for name, host, port, path in (api, ("web", reach(env), "WOLF_WEB_PORT", "/")):
+        url = f"http://{host}:{env[port]}"
         print(f"{name}  {'up  ' if healthy(url + path, 2) else 'down'}  {url}")
     print(f"survives a logout: {'yes' if lingers() else 'no (loginctl enable-linger)'}")
 
@@ -167,6 +226,7 @@ def main() -> None:
     commands.add_parser("up", help="start it, or restart it on the settings of infra/.env")
     commands.add_parser("down", help="stop it and keep it stopped")
     commands.add_parser("status", help="say what is up")
+    commands.add_parser("password", help="set the password that opens it")
     commands.add_parser("logs", help="follow the logs").add_argument(
         "part", nargs="?", default="api", choices=("api", "web")
     )
@@ -175,7 +235,7 @@ def main() -> None:
         if args.command == "logs":
             logs(args.part)
         else:
-            {"up": up, "down": down, "status": status}[args.command]()
+            {"up": up, "down": down, "status": status, "password": password}[args.command]()
     except subprocess.CalledProcessError as failed:
         sys.exit(f"`{' '.join(failed.cmd)}` failed with {failed.returncode}.")
 

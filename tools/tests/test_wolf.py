@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from wolf import problems, read_env, unit
+from wolf import problems, read_env, set_env, unit
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "infra" / ".env.example"
 
@@ -25,6 +25,24 @@ class WolfTest(unittest.TestCase):
         self.assertIn("WOLF_WEB is 'vm'", "\n".join(problems({"WOLF_WEB": "vm"})))
         self.assertIn("WOLF_PROJECTS_ROOT is not set", problems({})[0])
 
+    def test_listening_beyond_this_machine_takes_a_password(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            env = read_env(EXAMPLE.read_text()) | {"WOLF_PROJECTS_ROOT": root}
+            self.assertEqual(problems(env | {"WOLF_WEB_HOST": "127.0.0.1"}), [])
+            for host in ("192.168.195.201", "0.0.0.0"):  # noqa: S104 -- the case under test
+                found = problems(env | {"WOLF_WEB_HOST": host})
+                self.assertIn("no password is set", found[0], host)
+                secured = {"WOLF_WEB_HOST": host, "WOLF_PASSWORD_HASH": "h", "WOLF_SECRET": "s"}
+                self.assertEqual(problems(env | secured), [])
+            self.assertIn("not an address", problems(env | {"WOLF_WEB_HOST": "my-server"})[0])
+
+    def test_a_setting_is_replaced_where_it_was_or_added(self) -> None:
+        text = "# kept\nWOLF_SECRET=old\nWOLF_MODEL=\n"
+        self.assertEqual(
+            set_env(text, {"WOLF_SECRET": "new", "WOLF_PASSWORD_HASH": "scrypt:a:b"}),
+            "# kept\nWOLF_SECRET=new\nWOLF_MODEL=\nWOLF_PASSWORD_HASH=scrypt:a:b\n",
+        )
+
     def test_the_unit_runs_the_checkout_on_its_settings(self) -> None:
         text = unit(Path("/srv/my wolf/100%"), "/usr/bin:/home/me/.local/bin")
         self.assertIn("WorkingDirectory=/srv/my wolf/100%%\n", text)
@@ -38,6 +56,12 @@ class WolfTest(unittest.TestCase):
         text = unit(Path("/srv/wolf"), "/usr/bin", built=True)
         self.assertIn('Environment="WOLF_WEB_DIST=/srv/wolf/apps/wolf-web/dist"\n', text)
         self.assertIn("--host 127.0.0.1 --port ${WOLF_WEB_PORT}\n", text)
+
+    def test_only_a_built_web_puts_the_api_on_the_address_of_the_web(self) -> None:
+        built = unit(Path("/srv/wolf"), "/usr/bin", built=True, host="192.168.195.201")
+        self.assertIn("--host 192.168.195.201 --port ${WOLF_WEB_PORT}\n", built)
+        behind = unit(Path("/srv/wolf"), "/usr/bin", built=False, host="192.168.195.201")
+        self.assertIn("--host 127.0.0.1 --port ${WOLF_API_PORT}\n", behind)
 
 
 if __name__ == "__main__":
