@@ -83,6 +83,16 @@ session is not started until the next prompt, and then it resumes the one the
 last `session.started` named, so the agent remembers. A turn the restart cut
 ends in the transcript as `failed`. Closing a session deletes its directory.
 
+## Sessions that talk
+
+A session may ask which others there are and ask one of them something. The
+API answers the first itself. The second it carries: the other session gets
+the question as a prompt that names its sender, works on it as on any prompt,
+and what it says until its turn ends goes back as the answer. A session that
+is busy, closed, unknown or refused by the limits answers with the reason, and
+one that takes over fifteen minutes is no longer waited for. The question
+shows as a tool call in the chat of who asks and as a prompt in the other.
+
 ## Login
 
 One password, for one user. It is kept as an scrypt hash. A right password

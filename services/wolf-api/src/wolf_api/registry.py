@@ -31,6 +31,8 @@ class MemoryRegistry(SessionRegistry):
 
     def add(self, session: LiveSession) -> None:
         self._sessions[session.id] = session
+        # From here on it can find the others, and they it.
+        session.board = self
 
     def get(self, session_id: str) -> LiveSession:
         try:

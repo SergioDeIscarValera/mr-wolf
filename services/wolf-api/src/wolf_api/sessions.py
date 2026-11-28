@@ -7,7 +7,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import uuid4
 
 from wolf_agent.engine import Session, SessionSpec
@@ -22,9 +22,15 @@ from wolf_contracts.engine import (
     Event,
     Media,
     MediaShared,
+    Peer,
+    PeerMessage,
+    PeerReply,
+    PeersAnswer,
+    PeersRequest,
     Prompt,
     QuestionAnswer,
     SessionStarted,
+    Text,
     ToolResult,
     TurnFinished,
 )
@@ -56,6 +62,8 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
 
 
 TITLE_LENGTH = 60
+# How long a session waits for the answer of another before it stops waiting.
+PEER_SECONDS = 15 * 60
 # The largest media a transcript keeps. A larger one is named and dropped.
 MEDIA_BYTES = 25 * 1024 * 1024
 
@@ -66,6 +74,12 @@ def _title(prompt: str | None) -> str | None:
     if len(line) <= TITLE_LENGTH:
         return line or None
     return line[:TITLE_LENGTH].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
+
+
+class Board(Protocol):
+    """Where a session finds the others."""
+
+    def all(self) -> list[LiveSession]: ...
 
 
 class LiveSession:
@@ -90,6 +104,9 @@ class LiveSession:
         self._frames = list(frames)
         self._changed = asyncio.Condition()
         self._collecting: asyncio.Task[None] | None = None
+        # Where the other sessions are, once this one is among them, and what it asks of them.
+        self.board: Board | None = None
+        self._relays: set[asyncio.Task[None]] = set()
         self._active_at = time.monotonic()
         # The same moment on the clock a person reads, to tell sessions apart by age.
         self.active_at = active_at if active_at is not None else time.time()
@@ -241,6 +258,43 @@ class LiveSession:
         await self.rest(after=0, quiet=False)
         await self._record()
 
+    def _peers(self) -> list[LiveSession]:
+        return [other for other in (self.board.all() if self.board else []) if other is not self]
+
+    async def asked(self, text: str, sender: str) -> str:
+        """Takes a prompt from another session and returns what this one says in answer."""
+        after = len(self._frames)
+        await self.send(Prompt(text=text, sender=sender))
+        said: list[str] = []
+        async with asyncio.timeout(PEER_SECONDS):
+            async for frame in self.frames(after):
+                match frame.event:
+                    case Text(text=part):
+                        said.append(part)
+                    case TurnFinished(outcome="completed"):
+                        return "\n\n".join(said) or "It finished and said nothing."
+                    case TurnFinished(outcome=outcome, detail=detail):
+                        raise ApiError(
+                            409, "peer_failed", f"Its turn {outcome}. {detail or ''}".strip()
+                        )
+        raise ApiError(409, "session_closed", "That session closed before it answered.")
+
+    async def _relay(self, session: Session, message: PeerMessage) -> None:
+        """Carries a question of this session to another and its answer back."""
+        matching = [other for other in self._peers() if other.id.startswith(message.to)]
+        try:
+            if len(matching) != 1:
+                known = ", ".join(other.id for other in self._peers()) or "none"
+                raise ApiError(
+                    404, "session_not_found", f"No session {message.to}. There are: {known}."
+                )
+            text, failed = await matching[0].asked(message.text, self.title or self.project), False
+        except ApiError as error:
+            text, failed = error.problem.message, True
+        except TimeoutError:
+            text, failed = "It is still working. Ask it again later for what it found.", True
+        await session.send(PeerReply(request_id=message.request_id, text=text, failed=failed))
+
     async def rest(self, after: float, quiet: bool = True) -> bool:
         """Lets go of the engine of a session nobody has touched for `after` seconds.
 
@@ -266,6 +320,24 @@ class LiveSession:
 
     async def _collect(self, session: Session) -> None:
         async for event in session.events():
+            if isinstance(event, PeersRequest):
+                peers = [
+                    Peer(
+                        id=other.id,
+                        project=other.project,
+                        title=other.title or "",
+                        state=other.state,
+                    )
+                    for other in self._peers()
+                ]
+                await session.send(PeersAnswer(request_id=event.request_id, peers=peers))
+                continue
+            if isinstance(event, PeerMessage):
+                # Apart from the reading of events: its own turn waits on the answer.
+                relay = asyncio.create_task(self._relay(session, event))
+                self._relays.add(relay)
+                relay.add_done_callback(self._relays.discard)
+                continue
             if isinstance(event, TurnFinished):
                 self.state = "idle"
             await self._record(event)
