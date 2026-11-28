@@ -141,7 +141,11 @@ async def usage(wolf: Wolf) -> UsageStatus:
     working = any(session.state == "busy" for session in wolf.registry.all())
     await wolf.engine.measure(fresh=USAGE_FRESH_WORKING if working else USAGE_FRESH_IDLE)
     guard = wolf.engine.guard
-    return UsageStatus(usage=guard.last, limits=dict(guard.limits))
+    return UsageStatus(
+        usage=guard.last,
+        limits={name: guard.allowed(name) for name in guard.limits},
+        ceilings=dict(guard.limits),
+    )
 
 
 @router.get("/options")

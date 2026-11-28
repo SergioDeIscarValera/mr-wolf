@@ -68,6 +68,7 @@ def test_usage_is_a_new_reading_beside_the_limits(client: TestClient) -> None:
     assert client.get("/usage").json() == {
         "usage": {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": None}}},
         "limits": {"five_hour": 0.8},
+        "ceilings": {"five_hour": 0.8},
     }
 
 

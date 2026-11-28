@@ -20,7 +20,7 @@ beforeEach(() => {
     effort: 'medium',
     levels: [],
   })
-  vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: { five_hour: 0.8 } })
+  vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: { five_hour: 0.8 }, ceilings: { five_hour: 0.8 } })
   vi.spyOn(api, 'send').mockResolvedValue()
   vi.spyOn(api, 'open').mockImplementation(async () => {
     sessions = [SESSION]

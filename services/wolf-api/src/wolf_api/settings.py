@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import get_args
 
 from wolf_agent.engine import Permissions
-from wolf_agent.usage import LIMITS
+from wolf_agent.usage import LIMITS, PACED
 from wolf_contracts.engine import Effort
 
 
@@ -16,6 +16,8 @@ class Settings:
     projects_root: Path
     limits: Mapping[str, float] = field(default_factory=lambda: LIMITS)
     usage_check_seconds: float = 300
+    # The windows whose limit is earned as they go by.
+    paced: frozenset[str] = PACED
     model: str | None = None
     effort: Effort = "medium"
     permissions: Permissions = "auto"
@@ -42,6 +44,7 @@ class Settings:
         return cls(
             projects_root=Path(env["WOLF_PROJECTS_ROOT"]).expanduser().resolve(),
             limits=_shares(limits) if limits else LIMITS,
+            paced=_names(env["WOLF_PACED"]) if "WOLF_PACED" in env else PACED,
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
@@ -57,6 +60,11 @@ class Settings:
             if (dist := env.get("WOLF_WEB_DIST"))
             else None,
         )
+
+
+def _names(text: str) -> frozenset[str]:
+    """`seven_day,five_hour`, or nothing for none."""
+    return frozenset(name.strip() for name in text.split(",") if name.strip())
 
 
 def _shares(text: str) -> dict[str, float]:

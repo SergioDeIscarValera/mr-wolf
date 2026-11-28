@@ -279,12 +279,20 @@ export interface SessionRequest {
   effort?: Effort | null;
 }
 /**
+ * The last reading of the account, and the share of each window sessions may spend.
+ *
+ * `limits` is what may be spent by now; `ceilings`, what it rises to by the reset of the
+ * window. They are the same for a window that is not paced.
+ *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "UsageStatus".
  */
 export interface UsageStatus {
   usage: UsageReported | null;
   limits: {
+    [k: string]: number;
+  };
+  ceilings: {
     [k: string]: number;
   };
 }
