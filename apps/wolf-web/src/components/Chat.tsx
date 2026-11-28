@@ -64,7 +64,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
   )
 
   return (
-    <section aria-label={`Session in ${session.project}`} className="flex min-w-0 flex-1 flex-col">
+    <section aria-label={t('chat.label', { project: session.project })} className="flex min-w-0 flex-1 flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
         <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
         <h2 className="truncate font-medium">{session.project}</h2>
@@ -88,8 +88,8 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
         <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
           {items.length === 0 && (
             <div className="m-auto text-center text-muted-foreground">
-              <p className="text-sm text-foreground">Nothing said yet.</p>
-              <p>Describe the job. It works in {session.project} and asks before it acts.</p>
+              <p className="text-sm text-foreground">{t('chat.empty.title')}</p>
+              <p>{t('chat.empty.body', { project: session.project })}</p>
             </div>
           )}
           {items.length > shown && (

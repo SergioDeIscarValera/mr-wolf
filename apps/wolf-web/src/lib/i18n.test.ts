@@ -28,3 +28,13 @@ test('a name from elsewhere is only said when the screen has words for it', () =
   expect(said('problem.engine_failed')).toBeUndefined()
   expect(said('level.Turbo')).toBeUndefined()
 })
+
+test('no component writes its own sentences: they all come from the dictionary', () => {
+  const sources = import.meta.glob('../components/*.tsx', { query: '?raw', import: 'default', eager: true })
+  for (const [file, source] of Object.entries(sources as Record<string, string>)) {
+    if (file.endsWith('.test.tsx') || file.endsWith('Logo.tsx')) continue
+    // Text between tags, or a label written as a plain string, that reads like words.
+    const written = source.match(/>\s*[A-Z][a-z]+[a-z ,.'?]*\s*<|(aria-label|title|placeholder)="[A-Z][^"]*"/g)
+    expect(written ?? [], file).toEqual([])
+  }
+})

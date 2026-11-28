@@ -36,6 +36,9 @@ const en = {
   'confirm.bin.body':
     'It leaves the list. Its files are kept in .trash under the projects folder, where a shell can bring them back.',
   'confirm.bin.action': 'Bin it',
+  'chat.label': 'Session in {project}',
+  'chat.empty.title': 'Nothing said yet.',
+  'chat.empty.body': 'Tell me the job. I work in {project}.',
   'chat.reconnecting': 'Reconnecting',
   'chat.earlier': 'Show earlier',
   'chat.working': 'Working',
@@ -132,6 +135,9 @@ const es: Record<Key, string> = {
   'confirm.bin.body':
     'Sale de la lista. Sus ficheros se guardan en .trash dentro de la carpeta de proyectos, de donde una terminal puede recuperarlos.',
   'confirm.bin.action': 'Tirarlo',
+  'chat.label': 'Sesión en {project}',
+  'chat.empty.title': 'Aún no se ha dicho nada.',
+  'chat.empty.body': 'Dígame el trabajo. Trabajo en {project}.',
   'chat.reconnecting': 'Reconectando',
   'chat.earlier': 'Ver lo anterior',
   'chat.working': 'Trabajando',
