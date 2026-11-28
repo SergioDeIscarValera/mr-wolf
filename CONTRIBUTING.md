@@ -56,9 +56,8 @@ fix(web): keep the scroll position when a message arrives
   characters and reads like a person wrote it for a person. No tool attribution.
 - Merge commits only: squash and rebase are disabled, so the small commits stay
   in history.
-- A pull request merges with the checks green and the approval of a code owner
-  ([CODEOWNERS](.github/CODEOWNERS)). Only an administrator of the repository
-  merges without that approval, and nobody merges with a check red.
+- A pull request merges with the checks green, by somebody with write access
+  to the repository. Nobody merges with a check red.
 - The workflows of a pull request from outside the repository run once a
   maintainer approves them.
 - The branch is deleted when its pull request merges or closes.
