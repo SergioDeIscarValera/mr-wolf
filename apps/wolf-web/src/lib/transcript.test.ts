@@ -41,3 +41,23 @@ test('a permission waits for an answer only while its turn runs', () => {
     items: [{}, { open: false }, { kind: 'end', outcome: 'refused', detail: 'Over the limit.' }],
   })
 })
+
+test('a question shows its answer once given, and stops waiting when its turn ends', () => {
+  const asked: Frame['event'] = {
+    type: 'question.request',
+    request_id: 'q1',
+    questions: [{ question: 'Cans or bottles?', header: 'Format', options: [{ label: 'Cans' }] }],
+  }
+  const open = transcript(frames({ type: 'prompt', text: 'Fill the basket.' }, asked))
+  expect(open.items[1]).toMatchObject({ kind: 'question', open: true })
+
+  const chosen = { 'Cans or bottles?': 'Cans' }
+  const answered = transcript(
+    frames({ type: 'prompt', text: 'Fill the basket.' }, asked, { type: 'question.answer', request_id: 'q1', answers: chosen }),
+  )
+  expect(answered.items[1]).toMatchObject({ kind: 'question', open: false, answers: chosen })
+
+  const left = transcript(frames(asked, { type: 'turn.finished', outcome: 'cancelled' }))
+  expect(left.items[0]).toMatchObject({ kind: 'question', open: false })
+  expect(left.items[0]).not.toHaveProperty('answers')
+})

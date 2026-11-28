@@ -55,6 +55,11 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
     },
     [send],
   )
+  const reply = useCallback(
+    (requestId: string, answers: Record<string, string>) =>
+      void send({ type: 'question.answer', request_id: requestId, answers }),
+    [send],
+  )
 
   return (
     <section aria-label={`Session in ${session.project}`} className="flex min-w-0 flex-1 flex-col">
@@ -101,6 +106,7 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
               item={item}
               answered={item.kind === 'permission' && answered.includes(item.request.request_id)}
               onAnswer={answer}
+              onReply={reply}
             />
           ))}
           {busy && (
