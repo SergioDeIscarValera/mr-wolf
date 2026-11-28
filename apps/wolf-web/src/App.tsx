@@ -40,7 +40,9 @@ export default function App() {
         {problem && (
           <p role="alert" className="ml-4 flex min-w-0 items-center gap-1.5 text-xs text-destructive">
             <Icon name="error" className="text-[1rem]!" />
-            <span className="truncate">{problem}</span>
+            <span className="truncate" title={problem}>
+              {problem}
+            </span>
           </p>
         )}
         <div className="ml-auto">

@@ -17,6 +17,10 @@ class SessionSpec:
     effort: Effort | None = None
 
 
+class EngineError(Exception):
+    """The engine could not do what it was asked. The message is for whoever asked."""
+
+
 class Session(Protocol):
     def events(self) -> AsyncIterator[Event]: ...
 
@@ -26,6 +30,8 @@ class Session(Protocol):
 
 
 class Engine(Protocol):
+    """Each call raises `EngineError` when the engine itself fails."""
+
     async def open(self, spec: SessionSpec) -> Session: ...
 
     async def usage(self) -> UsageReported | None: ...

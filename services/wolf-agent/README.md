@@ -26,6 +26,9 @@ login.
 `Engine.models()` lists the models the login offers, each with the efforts it
 accepts. It spends nothing.
 
+When the CLI fails, `open`, `usage` and `models` raise `EngineError` with the
+last lines it wrote to stderr, and a turn ends `failed` with them as `detail`.
+
 Every tool the settings do not already allow becomes a `permission.request`,
 and the turn waits for its `permission.answer`.
 

@@ -50,3 +50,15 @@ test('a session opens from a project, takes a prompt and asks before using a too
   expect(vi.mocked(api.sessions).mock.calls.length).toBeLessThan(6)
   unmount()
 })
+
+test('a failure of the engine is said, and the models arrive once it works again', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.mocked(api.options).mockRejectedValueOnce(new Error('Not logged in.'))
+  const { unmount } = render(<App />)
+  expect((await screen.findByRole('alert')).textContent).toContain('Not logged in.')
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(await screen.findByText('Haiku 5.5')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+  unmount()
+  vi.useRealTimers()
+})

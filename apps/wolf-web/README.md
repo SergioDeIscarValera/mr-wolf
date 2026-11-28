@@ -54,8 +54,8 @@ nothing is fetched from another host.
 - The image needs the network of the host, which Docker only gives on Linux.
 - The model and effort picked are kept in this browser only (`localStorage`,
   `wolf.choice`). They set the next session; an open one keeps its own.
-- The models are read once per page load. A login that gains a model needs a
-  reload to show it.
+- The models are read until they arrive, then never again. A login that gains
+  a model needs a reload to show it.
 - A permission answered in one tab still shows its buttons in another until
   the turn ends: the stream carries no event for the answer.
 - The whole transcript is drawn. A session with thousands of events gets slow.
