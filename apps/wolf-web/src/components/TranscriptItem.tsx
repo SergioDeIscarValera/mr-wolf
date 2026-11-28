@@ -1,3 +1,4 @@
+import { memo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
 import { Spinner } from '@/components/Spinner'
@@ -10,7 +11,7 @@ const ENDS = {
   failed: { icon: 'error', tone: 'text-destructive', label: 'Failed' },
   cancelled: { icon: 'stop_circle', tone: 'text-muted-foreground', label: 'Stopped' },
   completed: { icon: 'check_circle', tone: 'text-muted-foreground', label: 'Done' },
-}
+} as const
 
 /** The one line that says what a tool was asked: a command, a path, or the first value. */
 function summary(input: Record<string, unknown>) {
@@ -27,7 +28,8 @@ interface Props {
   onAnswer: (requestId: string, allow: boolean) => void
 }
 
-export function TranscriptItem({ item, answered, onAnswer }: Props) {
+/** Drawn again only when its own item changes: a transcript grows one item at a time. */
+export const TranscriptItem = memo(function TranscriptItem({ item, answered, onAnswer }: Props) {
   switch (item.kind) {
     case 'prompt':
       return (
@@ -42,35 +44,7 @@ export function TranscriptItem({ item, answered, onAnswer }: Props) {
         </div>
       )
     case 'tool':
-      return (
-        <details className="group rounded-lg border bg-card open:pb-0">
-          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-            <Icon
-              name="chevron_right"
-              className="text-[1.125rem]! text-muted-foreground transition-transform group-open:rotate-90"
-            />
-            <span className="font-medium">{item.call.tool}</span>
-            <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-              {summary(item.call.input)}
-            </code>
-            {!item.result && <Spinner className="size-3.5" />}
-            {item.result?.is_error && (
-              <Icon name="error" className="text-[1.125rem]! text-destructive" />
-            )}
-            {item.result && !item.result.is_error && (
-              <Icon name="check" className="text-[1.125rem]! text-muted-foreground" />
-            )}
-          </summary>
-          <div className="space-y-2 border-t p-2">
-            <pre className={block}>{JSON.stringify(item.call.input, null, 2)}</pre>
-            {item.result && (
-              <pre className={cn(block, item.result.is_error && 'text-destructive')}>
-                {item.result.output || 'No output.'}
-              </pre>
-            )}
-          </div>
-        </details>
-      )
+      return <Tool item={item} />
     case 'permission': {
       const waiting = item.open && !answered
       return (
@@ -121,4 +95,43 @@ export function TranscriptItem({ item, answered, onAnswer }: Props) {
       )
     }
   }
+})
+
+/** A tool call. Its input and output can be long, so they are drawn only once it is opened. */
+function Tool({ item }: { item: Extract<Item, { kind: 'tool' }> }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details
+      className="group rounded-lg border bg-card open:pb-0"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <Icon
+              name="chevron_right"
+              className="text-[1.125rem]! text-muted-foreground transition-transform group-open:rotate-90"
+            />
+            <span className="font-medium">{item.call.tool}</span>
+            <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+              {summary(item.call.input)}
+            </code>
+            {!item.result && <Spinner className="size-3.5" />}
+            {item.result?.is_error && (
+              <Icon name="error" className="text-[1.125rem]! text-destructive" />
+            )}
+            {item.result && !item.result.is_error && (
+              <Icon name="check" className="text-[1.125rem]! text-muted-foreground" />
+            )}
+          </summary>
+          {open && (
+          <div className="space-y-2 border-t p-2">
+            <pre className={block}>{JSON.stringify(item.call.input, null, 2)}</pre>
+            {item.result && (
+              <pre className={cn(block, item.result.is_error && 'text-destructive')}>
+                {item.result.output || 'No output.'}
+              </pre>
+            )}
+          </div>
+          )}
+    </details>
+  )
 }

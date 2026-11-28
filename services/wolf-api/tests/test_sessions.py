@@ -10,7 +10,7 @@ from wolf_api.registry import MemoryRegistry
 from wolf_api.sessions import LiveSession, spec_for
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
-from wolf_contracts.engine import Prompt, Text, TurnFinished
+from wolf_contracts.engine import Prompt, SessionStarted, Text, TurnFinished
 
 PROMPT = Prompt(text="Clean the car.")
 DONE = TurnFinished(outcome="completed")
@@ -76,8 +76,38 @@ def test_a_session_gets_a_browser_and_its_rules_only_when_the_deployment_names_o
     request = SessionRequest(project="car")
     plain = spec_for(Settings(projects_root=tmp_path), request)
     assert (plain.browser, plain.instructions) == (False, WOLFE)
+    assert plain.permissions == "auto"
+    asking = Settings(projects_root=tmp_path, permissions="ask")
+    assert spec_for(asking, request).permissions == "ask"
 
     browsing = spec_for(Settings(projects_root=tmp_path, browsers={"laptop": "40cc"}), request)
     assert browsing.browser
     assert browsing.instructions.startswith(WOLFE)
     assert 'The browser called "laptop" has the device id 40cc.' in browsing.instructions
+
+
+async def test_an_idle_session_lets_go_of_its_engine_and_takes_it_back_on_a_prompt() -> None:
+    engine = FakeEngine()
+    session = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open)
+    await session.connect()
+    first = engine.session
+    first.queue.put_nowait(SessionStarted(session_id="engine-1", engine="fake", model="haiku"))
+    frames = session.frames()
+    assert (await anext(frames)).seq == 1
+
+    assert not await session.rest(after=3600)
+    assert await session.rest(after=0)
+    assert session.info.state == "idle"
+    assert not await session.rest(after=0)
+
+    await session.send(PROMPT)
+    assert engine.session is not first
+    assert engine.opened[-1][0].resume == "engine-1"
+    # The same reader goes on: the session never closed for it.
+    assert await anext(frames) == Frame(seq=2, event=PROMPT)
+
+
+async def test_a_session_in_a_turn_is_never_put_to_rest() -> None:
+    session, _ = await live()
+    await session.send(PROMPT)
+    assert not await session.rest(after=0)

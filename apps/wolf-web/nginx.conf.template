@@ -6,6 +6,10 @@ map $http_upgrade $connection_upgrade {
 }
 
 server {
+  # The person may be far away on a slow private network.
+  gzip on;
+  gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
+
   # The API behind it asks for the login, when one is set.
   listen ${WOLF_WEB_HOST}:${WOLF_WEB_PORT};
   root /usr/share/nginx/html;

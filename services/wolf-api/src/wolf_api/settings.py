@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import get_args
 
+from wolf_agent.engine import Permissions
 from wolf_agent.usage import LIMITS
 from wolf_contracts.engine import Effort
 
@@ -17,8 +18,11 @@ class Settings:
     usage_check_seconds: float = 300
     model: str | None = None
     effort: Effort = "medium"
+    permissions: Permissions = "auto"
     web_dist: Path | None = None
     data_dir: Path | None = None
+    # How long a session sits untouched before its engine process is let go.
+    idle_seconds: float = 900
     # Browsers a session may drive, by the name a person calls each: empty, none at all.
     browsers: Mapping[str, str] | None = None
     password_hash: str | None = None
@@ -41,6 +45,8 @@ class Settings:
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
+            permissions=_permissions(env.get("WOLF_PERMISSIONS") or "auto"),
+            idle_seconds=float(env.get("WOLF_IDLE_SECONDS") or 900),
             browsers=_named(env.get("WOLF_BROWSERS", "")),
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
@@ -71,6 +77,14 @@ def _named(text: str) -> dict[str, str] | None:
         return {}
     pairs = (pair.split("=") for pair in text.split(","))
     return {name.strip(): device.strip() for name, device in pairs}
+
+
+def _permissions(text: str) -> Permissions:
+    if text == "ask":
+        return "ask"
+    if text == "auto":
+        return "auto"
+    raise ValueError(f"WOLF_PERMISSIONS is {text!r}, not one of: ask, auto")
 
 
 def _effort(text: str) -> Effort:
