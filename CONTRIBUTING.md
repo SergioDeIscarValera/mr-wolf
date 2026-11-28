@@ -101,6 +101,14 @@ git switch develop && git pull
 git switch -c release/v0.1.0 && git push -u origin release/v0.1.0
 ```
 
+Run the live lanes on the release branch, on a machine with a Claude Code
+login. They are not part of the gate, and they are what tells a release that
+works from one that passes:
+
+```bash
+uv run --frozen pytest services -m live
+```
+
 Update `CHANGELOG.md`, open the pull request into `main` and merge it. The
 release workflow tags the merge, publishes the notes and opens the back-merge
 into `develop`. Never open a pull request from `main` itself.
