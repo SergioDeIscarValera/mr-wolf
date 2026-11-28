@@ -20,11 +20,12 @@ the API, WebSocket included:
 
 ```bash
 docker build -t wolf-web apps/wolf-web
-docker run --network host -e WOLF_WEB_PORT=8080 -e WOLF_API_PORT=8765 wolf-web
+docker run --network host \
+  -e WOLF_WEB_HOST=127.0.0.1 -e WOLF_WEB_PORT=8080 -e WOLF_API_PORT=8765 wolf-web
 ```
 
 It shares the network of the host, because the API listens on `127.0.0.1` and
-nothing else. It listens on `127.0.0.1` itself: neither has a login yet.
+nothing else. It listens where `WOLF_WEB_HOST` says.
 [`infra/`](../../infra/README.md) starts it beside the API.
 
 ## Layout
@@ -38,7 +39,7 @@ nothing else. It listens on `127.0.0.1` itself: neither has a login yet.
 | `src/lib/options.ts` | The names a reader sees for a model and an effort |
 | `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer and after a turn; the options, once |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
-| `src/components/` | The screen: `Sidebar`, `NewSession`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
+| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `NewSession`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look
@@ -51,6 +52,8 @@ nothing is fetched from another host.
 
 ## Where it breaks
 
+- The login is asked for when a call is refused, so a page left open notices
+  an ended session on its next refresh, up to 30 seconds later.
 - The image needs the network of the host, which Docker only gives on Linux.
 - The model and effort picked are kept in this browser only (`localStorage`,
   `wolf.choice`). They set the next session; an open one keeps its own.

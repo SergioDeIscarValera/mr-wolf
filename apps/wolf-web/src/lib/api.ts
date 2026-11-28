@@ -1,4 +1,5 @@
 import type {
+  Access,
   Command,
   Options,
   Problem,
@@ -7,6 +8,9 @@ import type {
   SessionRequest,
   UsageStatus,
 } from '@/contracts.gen'
+
+/** Fired on `window` when the API says the caller is not logged in, or no longer. */
+export const UNAUTHENTICATED = 'wolf:unauthenticated'
 
 export class ApiError extends Error {
   readonly status: number
@@ -27,11 +31,18 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   })
   const text = await response.text()
   const data = text ? JSON.parse(text) : undefined
-  if (!response.ok) throw new ApiError(response.status, data as Problem)
+  if (!response.ok) {
+    const problem = data as Problem
+    if (problem.code === 'unauthenticated') window.dispatchEvent(new Event(UNAUTHENTICATED))
+    throw new ApiError(response.status, problem)
+  }
   return data as T
 }
 
 export const api = {
+  access: () => call<Access>('GET', '/access'),
+  login: (password: string) => call<Access>('POST', '/login', { password }),
+  logout: () => call<void>('POST', '/logout'),
   projects: () => call<Project[]>('GET', '/projects'),
   options: () => call<Options>('GET', '/options'),
   usage: () => call<UsageStatus>('GET', '/usage'),

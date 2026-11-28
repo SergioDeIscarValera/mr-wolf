@@ -17,6 +17,17 @@ class Settings:
     usage_check_seconds: float = 300
     model: str | None = None
     effort: Effort = "medium"
+    web_dist: Path | None = None
+    password_hash: str | None = None
+    secret: str | None = None
+
+    def __post_init__(self) -> None:
+        if bool(self.password_hash) != bool(self.secret):
+            raise ValueError("WOLF_PASSWORD_HASH and WOLF_SECRET go together: set both or neither")
+
+    @property
+    def login(self) -> bool:
+        return bool(self.password_hash)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
@@ -27,6 +38,11 @@ class Settings:
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
+            password_hash=env.get("WOLF_PASSWORD_HASH") or None,
+            secret=env.get("WOLF_SECRET") or None,
+            web_dist=Path(dist).expanduser().resolve()
+            if (dist := env.get("WOLF_WEB_DIST"))
+            else None,
         )
 
 

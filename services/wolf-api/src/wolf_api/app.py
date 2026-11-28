@@ -29,6 +29,7 @@ def create_app(
     app = FastAPI(title="Mr. Wolf", lifespan=lifespan)
     app.state.context = context
     errors.install(app)
+    app.include_router(routes.door)
     app.include_router(routes.router)
     app.include_router(stream.router)
     return app

@@ -8,7 +8,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
 import { modelName } from '@/lib/options'
 
-export default function App() {
+export default function App({ onLogout }: { onLogout?: () => void }) {
   const { projects, sessions, usage, options, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   const [failure, setFailure] = useState<string>()
@@ -45,8 +45,18 @@ export default function App() {
             </span>
           </p>
         )}
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-4">
           <UsageBar status={usage} />
+          {onLogout && (
+            <button
+              aria-label="Log out"
+              title="Log out"
+              className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={onLogout}
+            >
+              <Icon name="logout" className="text-[1.125rem]!" />
+            </button>
+          )}
         </div>
       </header>
       <div className="flex min-h-0 flex-1">

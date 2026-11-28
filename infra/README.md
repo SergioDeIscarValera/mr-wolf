@@ -7,13 +7,17 @@ What a deployment runs, on one Linux machine:
 | [wolf-api](../services/wolf-api/README.md), with the agent | A systemd service of your user | The agent works with your login to Claude Code, your tools and your projects |
 | [wolf-web](../apps/wolf-web/README.md) | A container, on the network of the host | It is only files and a proxy, so it is rebuilt and replaced whole |
 
-Both listen on `127.0.0.1` only. Nothing has a login yet: do not put either
-behind a public address.
+A machine whose user may not run Docker sets `WOLF_WEB=built`: the web is built
+there with pnpm and the API serves it, on one port, with no container at all.
+
+Out of the box both listen on `127.0.0.1` only and nobody is asked who they
+are. To reach it from another machine, see below.
 
 ## Start it
 
-It needs [uv](https://docs.astral.sh/uv/), Docker with Compose, systemd, and a
-user logged in to Claude Code (`claude`, then `/login`).
+It needs [uv](https://docs.astral.sh/uv/), systemd, a user logged in to Claude
+Code (`claude`, then `/login`), and one of two: Docker with Compose, which that
+user can run, or Node 24 with pnpm for `WOLF_WEB=built`.
 
 ```bash
 ./wolf up        # the first run writes infra/.env and stops: set the projects root in it
@@ -25,10 +29,39 @@ user logged in to Claude Code (`claude`, then `/login`).
 | `./wolf up` | Starts it, or restarts it on the settings of `infra/.env`. Run it after a `git pull` too |
 | `./wolf down` | Stops it and keeps it stopped across a reboot |
 | `./wolf status` | Says which part is up, and whether it survives a logout |
+| `./wolf update` | Moves the checkout to the latest release and restarts on it. `--force` even while a session works |
+| `./wolf password` | Sets the password that opens it, and a new key for the session cookie |
 | `./wolf logs [api\|web]` | Follows the logs of one part |
 
 A service of a user stops when that user logs out. To keep it up, and to start
 it with the machine, run `loginctl enable-linger` once.
+
+## From another machine
+
+Put the server on a private network that encrypts, such as ZeroTier, Tailscale
+or WireGuard, and then:
+
+```bash
+./wolf password      # asks twice; keeps only a hash, in infra/.env
+# set WOLF_WEB_HOST in infra/.env to the address of the server on that network
+./wolf up
+```
+
+`./wolf up` refuses an address beyond this machine while no password is set.
+Never use an address the internet reaches: there is no TLS, so the password
+and the cookie would travel readable.
+
+## Updates
+
+`./wolf update` asks the repository for its releases, checks out the highest
+one and runs `./wolf up` from it. It never goes backwards: a checkout that
+already holds that release, a branch ahead of it for instance, is left alone.
+It also leaves alone a checkout with changes of its own, and a deployment where
+a session is in the middle of a turn.
+
+With `WOLF_AUTO_UPDATE=daily` a timer of the user runs it once a day. The
+server asks; nothing reaches into it. What it installs is whatever was
+released, unread: leave it empty on a machine where that is not acceptable.
 
 ## Settings
 
@@ -42,9 +75,13 @@ the file reaches the API and the agent as it is, for example
 
 - The agent can do whatever your user can do on the machine, not only inside
   the projects root. The permission prompts of the chat are the only brake.
-- A restart of the API forgets the open sessions: they live in memory.
+- A restart of the API forgets the open sessions: they live in memory. An
+  update is a restart: it waits for a turn to end, not for a session to close.
 - The service gets the `PATH` of the shell that ran `./wolf up`. A tool
   installed later in a new directory needs another `./wolf up`.
 - It runs the checkout it was started from. Moving the directory needs another
   `./wolf up`.
-- Linux only: it needs systemd and the host network of Docker.
+- Linux only: it needs systemd, and the container needs the host network of
+  Docker.
+- Changing `WOLF_WEB` from `container` to `built` leaves the container running:
+  run `./wolf down` before the change.

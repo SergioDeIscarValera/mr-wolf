@@ -1,4 +1,4 @@
-# The image fills in WOLF_WEB_PORT and WOLF_API_PORT when the container starts.
+# The image fills in WOLF_WEB_HOST, WOLF_WEB_PORT and WOLF_API_PORT when the container starts.
 
 map $http_upgrade $connection_upgrade {
   default upgrade;
@@ -6,8 +6,8 @@ map $http_upgrade $connection_upgrade {
 }
 
 server {
-  # No login yet: this machine only, like the API behind it.
-  listen 127.0.0.1:${WOLF_WEB_PORT};
+  # The API behind it asks for the login, when one is set.
+  listen ${WOLF_WEB_HOST}:${WOLF_WEB_PORT};
   root /usr/share/nginx/html;
 
   # The browser only ever talks to this origin; the API stays behind it.

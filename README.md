@@ -20,7 +20,7 @@ I am a control room for remote agent work, and I live on your server. You reach 
 
 I run on your own hardware. The agent is a service of the machine itself, so it works with your tools and your login; the web sits beside it in a container. Your code and your conversations stay there. Claude Code is the first engine. The engine sits behind a contract, so another one can be added later without touching the rest.
 
-Today you get one machine, one browser on that machine, and a chat with an agent working on a project of yours. That is the micro MVP. Reaching it from anywhere waits for a login.
+Today you get one machine, one browser on that machine, and a chat with an agent working on a project of yours. Set a password and it answers on a private network too.
 
 ## What you do
 
@@ -43,7 +43,7 @@ The rest is in [infra/README.md](infra/README.md): the settings, the other comma
 
 ## Status
 
-Let's not start sucking each other's dicks quite yet. The micro MVP runs: sessions, a chat, permission prompts, a limit on what the account may spend. It listens on localhost and has no login. I tick a box when the thing runs, and not before.
+Let's not start sucking each other's dicks quite yet. The micro MVP runs: sessions, a chat, permission prompts, a limit on what the account may spend. Out of the box it listens on localhost only. I tick a box when the thing runs, and not before.
 
 The plan, and how far along it is, lives in [ROADMAP.md](ROADMAP.md).
 
@@ -53,7 +53,7 @@ Pretty please, with sugar on top: read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 ## Security
 
-I have no login yet, and an agent of mine can do whatever your user can. Keep me on localhost. The rest, and how to report a problem in private, is in [SECURITY.md](SECURITY.md).
+An agent of mine can do whatever your user can. Out of the box I listen on localhost and ask nobody who they are; to reach me from another machine, set a password and keep me on a private network. The rest, and how to report a problem in private, is in [SECURITY.md](SECURITY.md).
 
 ## Licence
 

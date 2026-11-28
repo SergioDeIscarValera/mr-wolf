@@ -1,12 +1,14 @@
 """What every route depends on, handed over in one piece."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, cast
 
-from fastapi import Depends
+from fastapi import Depends, WebSocketException
 from starlette.requests import HTTPConnection
 
 from wolf_agent.guarded import GuardedEngine
+from wolf_api import auth
+from wolf_api.errors import ApiError
 from wolf_api.registry import SessionRegistry
 from wolf_api.settings import Settings
 
@@ -16,6 +18,7 @@ class Context:
     engine: GuardedEngine
     settings: Settings
     registry: SessionRegistry
+    attempts: auth.Attempts = field(default_factory=auth.Attempts)
 
 
 def _context(connection: HTTPConnection) -> Context:
@@ -23,3 +26,19 @@ def _context(connection: HTTPConnection) -> Context:
 
 
 Wolf = Annotated[Context, Depends(_context)]
+
+UNAUTHENTICATED = 4401
+
+
+def logged_in(connection: HTTPConnection, wolf: Wolf) -> bool:
+    """A deployment with no password is open: it listens on this machine only."""
+    secret = wolf.settings.secret
+    return secret is None or auth.valid(connection.cookies.get(auth.COOKIE), secret)
+
+
+def require_login(connection: HTTPConnection, wolf: Wolf) -> None:
+    if logged_in(connection, wolf):
+        return
+    if connection.scope["type"] == "websocket":
+        raise WebSocketException(UNAUTHENTICATED, "unauthenticated")
+    raise ApiError(401, "unauthenticated", "Log in first.")
