@@ -60,12 +60,15 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         })
         break
       case 'text':
+        // It also works with nobody asking, when a task it left running comes back.
+        busy = true
         items.push({ kind: 'text', seq, text: event.text })
         break
       case 'media':
         items.push({ kind: 'media', seq, media: event.media, note: event.note ?? '' })
         break
       case 'tool.call':
+        busy = true
         items.push({ kind: 'tool', seq, call: event })
         break
       case 'tool.result':

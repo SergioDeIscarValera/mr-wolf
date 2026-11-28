@@ -71,7 +71,10 @@ class ClaudeSession(Session):
         self._events: asyncio.Queue[wire.Event | None] = asyncio.Queue()
         # What the session waits to be told, by the id of the request that asked for it.
         self._pending: dict[str, asyncio.Future[wire.Command]] = {}
-        self._turn: asyncio.Task[None] | None = None
+        self._reading: asyncio.Task[None] | None = None
+        # Whether the CLI is in a turn, and how many ends of turns belong to no prompt.
+        self._working = False
+        self._skip = 0
         self._started = False
         self._cancel: wire.Cancel | None = None
         self._stderr = _Stderr()
@@ -105,6 +108,7 @@ class ClaudeSession(Session):
     async def connect(self) -> None:
         async with self._stderr.explained():
             await self._client.connect()
+        self._reading = asyncio.create_task(self._read())
 
     async def events(self) -> AsyncIterator[wire.Event]:
         while (event := await self._events.get()) is not None:
@@ -114,8 +118,9 @@ class ClaudeSession(Session):
         match command:
             case wire.Prompt():
                 self._cancel = None
+                # A turn the CLI began on its own ends first: its end is not the end of this one.
+                self._skip = 1 if self._working else 0
                 await self._client.query(message(command, self._inbox))
-                self._turn = asyncio.create_task(self._run_turn())
             case (
                 wire.PermissionAnswer(request_id=request_id)
                 | wire.QuestionAnswer(request_id=request_id)
@@ -128,20 +133,31 @@ class ClaudeSession(Session):
                 await self._client.interrupt()
 
     async def close(self) -> None:
-        if self._turn is not None:
-            self._turn.cancel()
+        if self._reading is not None:
+            self._reading.cancel()
         await self._client.disconnect()
         self._inbox.close()
         self._events.put_nowait(None)
 
-    async def _run_turn(self) -> None:
+    async def _read(self) -> None:
+        """Reads everything the CLI says for as long as the session lives.
+
+        Not only between a prompt and its answer: the CLI begins turns of its own, when a
+        task it left in the background ends or something it watches changes. Read only after
+        a prompt, those would wait unseen and be taken for the answer to the next one.
+        """
         try:
-            async for message in self._client.receive_response():
-                for event in translate(message):
+            async for said in self._client.receive_messages():
+                if isinstance(said, sdk.AssistantMessage):
+                    self._working = True
+                for event in translate(said):
                     self._emit(event)
         except Exception as error:
             # Whoever listens must always see the turn end.
+            self._working, self._skip = True, 0
             self._emit(wire.TurnFinished(outcome="failed", detail=self._stderr.reason(error)))
+        # The CLI is gone: nothing more will come from this session.
+        self._events.put_nowait(None)
 
     def _tools(self, cwd: Path) -> sdk.McpSdkServerConfig:
         """What Mr. Wolf adds to the tools of the CLI: files to hand over, sessions to ask."""
@@ -186,8 +202,14 @@ class ClaudeSession(Session):
             if self._started:
                 return
             self._started = True
-        if isinstance(event, wire.TurnFinished) and self._cancel is not None:
-            event = wire.TurnFinished(outcome="cancelled", detail=self._cancel.reason)
+        if isinstance(event, wire.TurnFinished):
+            self._working = False
+            if self._skip > 0:
+                # The end of a turn the CLI was in when the prompt arrived: this one goes on.
+                self._skip -= 1
+                return
+            if self._cancel is not None:
+                event = wire.TurnFinished(outcome="cancelled", detail=self._cancel.reason)
         self._events.put_nowait(event)
 
 

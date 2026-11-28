@@ -177,3 +177,38 @@ def test_sessions_are_listed_with_the_last_one_touched_first(client: TestClient)
     listed = client.get("/sessions").json()
     assert [session["id"] for session in listed] == [first["id"], second["id"]]
     assert listed[0]["title"] == "Clean it."
+
+
+async def test_an_agent_working_with_nobody_asking_is_busy_until_that_turn_ends() -> None:
+    session, inner = await live()
+    frames = session.frames()
+    # A task it left in the background came back to it: no prompt started this.
+    inner.queue.put_nowait(Text(text="The render finished."))
+    assert await anext(frames) == Frame(seq=1, event=Text(text="The render finished."))
+    working = session.info.state
+    with pytest.raises(ApiError, match="already running"):
+        await session.send(PROMPT)
+    inner.queue.put_nowait(DONE)
+    assert await anext(frames) == Frame(seq=2, event=DONE)
+    assert (working, session.info.state) == ("busy", "idle")
+
+
+async def test_a_session_whose_engine_goes_away_ends_its_turn_and_takes_another() -> None:
+    engine = FakeEngine()
+    session = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open)
+    await session.connect()
+    gone = engine.session
+    gone.queue.put_nowait(SessionStarted(session_id="engine-1", engine="fake", model="haiku"))
+    await session.send(PROMPT)
+    frames = session.frames()
+    assert [(await anext(frames)).seq for _ in range(2)] == [1, 2]
+
+    # The process dies in the middle of the turn, without being closed.
+    gone.queue.put_nowait(None)
+    ended = (await anext(frames)).event
+    assert isinstance(ended, TurnFinished) and ended.outcome == "failed"
+    assert session.info.state == "idle"
+
+    await session.send(PROMPT)
+    assert engine.session is not gone
+    assert engine.opened[-1][0].resume == "engine-1"

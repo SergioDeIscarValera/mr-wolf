@@ -82,3 +82,10 @@ test('a prompt from another session keeps the name of who asks', () => {
   expect(seen.items[0]).toMatchObject({ kind: 'prompt', text: 'Is it clean?', sender: 'Fix the tap' })
   expect(seen.busy).toBe(true)
 })
+
+test('an agent that works with nobody asking is busy until that turn ends', () => {
+  const alone = frames({ type: 'text', text: 'The render finished.' })
+  expect(transcript(alone).busy).toBe(true)
+  const ended = frames(alone[0].event, { type: 'turn.finished', outcome: 'completed' })
+  expect(transcript(ended).busy).toBe(false)
+})
