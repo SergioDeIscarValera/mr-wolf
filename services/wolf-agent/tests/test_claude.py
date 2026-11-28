@@ -172,6 +172,12 @@ async def test_a_question_of_the_agent_reaches_the_person_and_its_answer_the_age
     )
 
 
+async def test_the_session_brings_its_own_tools_and_drops_the_messaging_of_the_cli() -> None:
+    client: FakeClient = ClaudeSession(SPEC, client=FakeClient)._client  # type: ignore[arg-type, assignment]
+    assert "wolf" in client.options.mcp_servers  # type: ignore[operator]
+    assert client.options.disallowed_tools == ["SendMessage", "ListAgents"]
+
+
 async def test_cancel_interrupts_and_the_turn_ends_cancelled() -> None:
     async def cancel(session: ClaudeSession, event: wire.Event) -> None:
         if isinstance(event, wire.Text):

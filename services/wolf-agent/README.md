@@ -52,6 +52,15 @@ when the session closes. The other way, the session has a `send_file` tool:
 the agent names a file and it leaves as a `media` event, bytes and all.
 Either way a file is 25 MB at most.
 
+## Other sessions
+
+A Claude session has two more tools: `list_sessions`, which emits a
+`peers.request`, and `message_session`, which emits a `peer.message` and gets
+back a `peer.reply` saying only whether it was delivered or waits. The answer
+of the other session arrives later, as a `prompt` with a `sender`. Whoever holds the sessions answers both: the engine only
+asks. The messaging Claude Code has of its own between the sessions of a
+machine is turned off, because nothing here would see what it carries.
+
 ## Usage limits
 
 `GuardedEngine` wraps any engine and holds it to a share of the account:

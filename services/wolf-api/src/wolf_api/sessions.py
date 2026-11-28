@@ -3,14 +3,16 @@
 import asyncio
 import base64
 import binascii
+import contextlib
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import uuid4
 
-from wolf_agent.engine import Session, SessionSpec
+from wolf_agent.engine import EngineError, Session, SessionSpec
 from wolf_agent.persona import WOLFE, browser_note
 from wolf_api.errors import ApiError
 from wolf_api.journal import Journal
@@ -22,9 +24,15 @@ from wolf_contracts.engine import (
     Event,
     Media,
     MediaShared,
+    Peer,
+    PeerMessage,
+    PeerReply,
+    PeersAnswer,
+    PeersRequest,
     Prompt,
     QuestionAnswer,
     SessionStarted,
+    Text,
     ToolResult,
     TurnFinished,
 )
@@ -56,6 +64,15 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
 
 
 TITLE_LENGTH = 60
+# What a session is told at once about a message it sends to another.
+DELIVERED = (
+    "Delivered. Its answer will arrive in this conversation as a message from that session. "
+    "Do not wait for it or ask again: go on with the rest."
+)
+QUEUED = (
+    "That session is in the middle of a turn: your message waits and is read when the turn "
+    "ends. Its answer will arrive in this conversation as a message from that session."
+)
 # The largest media a transcript keeps. A larger one is named and dropped.
 MEDIA_BYTES = 25 * 1024 * 1024
 
@@ -66,6 +83,22 @@ def _title(prompt: str | None) -> str | None:
     if len(line) <= TITLE_LENGTH:
         return line or None
     return line[:TITLE_LENGTH].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
+
+
+@dataclass(frozen=True, eq=False)
+class Letter:
+    """A message from one session to another: a question, or the answer to one."""
+
+    text: str
+    sender: LiveSession
+    # The question this answers. None when it is itself a question, owed an answer.
+    answers: str | None = None
+
+
+class Board(Protocol):
+    """Where a session finds the others."""
+
+    def all(self) -> list[LiveSession]: ...
 
 
 class LiveSession:
@@ -90,6 +123,14 @@ class LiveSession:
         self._frames = list(frames)
         self._changed = asyncio.Condition()
         self._collecting: asyncio.Task[None] | None = None
+        # Where the other sessions are, once this one is among them, and what it asks of them.
+        self.board: Board | None = None
+        self._relays: set[asyncio.Task[None]] = set()
+        # Messages from other sessions that arrived during a turn, in the order they came.
+        self._inbox: deque[Letter] = deque()
+        # The question the turn in progress owes an answer to, and what it has said so far.
+        self._owes: Letter | None = None
+        self._said: list[str] = []
         self._active_at = time.monotonic()
         # The same moment on the clock a person reads, to tell sessions apart by age.
         self.active_at = active_at if active_at is not None else time.time()
@@ -188,12 +229,19 @@ class LiveSession:
             active_at=self.active_at,
         )
 
-    async def send(self, command: Command) -> None:
+    async def send(self, command: Command, told: str | None = None) -> None:
+        """Hands a command to the session. `told` is what the engine reads in place of the
+        text of a prompt, when the transcript and the agent need different words."""
         if self.state == "closed":
             raise ApiError(409, "session_closed", "This session is closed.")
         if isinstance(command, Prompt):
             # Before anything starts: a file that is not of this session stops the prompt.
             kept, command = self._attached(command)
+            if told is None:
+                # The person speaks: whatever this turn says is for them, not for a session.
+                self._owes = None
+            else:
+                command = command.model_copy(update={"text": told})
             if self.state == "busy":
                 raise ApiError(409, "turn_running", "A turn is already running in this session.")
             self.state = "busy"
@@ -241,6 +289,80 @@ class LiveSession:
         await self.rest(after=0, quiet=False)
         await self._record()
 
+    def _peers(self) -> list[LiveSession]:
+        return [other for other in (self.board.all() if self.board else []) if other is not self]
+
+    async def deliver(self, letter: Letter) -> bool:
+        """Takes a message from another session: read at once when idle, when its turn ends
+        when not. Says whether it had to wait."""
+        if self.state == "closed":
+            raise ApiError(409, "session_closed", "That session is closed.")
+        if self.state == "busy" or self._inbox:
+            self._inbox.append(letter)
+            return True
+        await self._read(letter)
+        return False
+
+    async def _read(self, letter: Letter) -> None:
+        """Starts the turn a message from another session asks for."""
+        name = letter.sender.title or letter.sender.project
+        if letter.answers is None:
+            note = (
+                f"Message from the session “{name}” of this control room. What you say in "
+                "this turn goes back to it as your answer."
+            )
+        else:
+            note = (
+                f"The session “{name}” answers your message “{_title(letter.answers)}”. "
+                "Nothing goes back to it unless you message it again."
+            )
+        # A question is owed an answer when its turn ends. An answer is owed nothing.
+        self._owes, self._said = (letter if letter.answers is None else None), []
+        await self.send(Prompt(text=letter.text, sender=name), told=f"[{note}]\n\n{letter.text}")
+
+    def _post(self, to: LiveSession, letter: Letter) -> None:
+        """Hands a message to another session without waiting on it. One that closed gets none."""
+
+        async def post() -> None:
+            with contextlib.suppress(ApiError):
+                await to.deliver(letter)
+
+        task = asyncio.create_task(post())
+        self._relays.add(task)
+        task.add_done_callback(self._relays.discard)
+
+    async def _after(self, end: TurnFinished) -> None:
+        """What a turn leaves to do: send back the answer it owed, and read what waited."""
+        owed, self._owes = self._owes, None
+        if owed is not None:
+            said = "\n\n".join(self._said) or "It finished and said nothing."
+            if end.outcome != "completed":
+                said = f"Its turn was {end.outcome}. {end.detail or ''}".strip()
+            self._post(owed.sender, Letter(text=said, sender=self, answers=owed.text))
+        if self._inbox and self.state == "idle":
+            letter = self._inbox.popleft()
+            try:
+                await self._read(letter)
+            except (ApiError, EngineError) as error:
+                if letter.answers is None:
+                    why = f"It could not read your message: {error}"
+                    self._post(letter.sender, Letter(text=why, sender=self, answers=letter.text))
+
+    async def _relay(self, session: Session, message: PeerMessage) -> None:
+        """Takes a message of this session to another, and says at once whether it arrived."""
+        matching = [other for other in self._peers() if other.id.startswith(message.to)]
+        try:
+            if len(matching) != 1:
+                known = ", ".join(other.id for other in self._peers()) or "none"
+                raise ApiError(
+                    404, "session_not_found", f"No session {message.to}. There are: {known}."
+                )
+            waited = await matching[0].deliver(Letter(text=message.text, sender=self))
+            text, failed = (QUEUED if waited else DELIVERED), False
+        except (ApiError, EngineError) as error:
+            text, failed = str(error), True
+        await session.send(PeerReply(request_id=message.request_id, text=text, failed=failed))
+
     async def rest(self, after: float, quiet: bool = True) -> bool:
         """Lets go of the engine of a session nobody has touched for `after` seconds.
 
@@ -257,6 +379,12 @@ class LiveSession:
         return True
 
     async def close(self) -> None:
+        for letter in (*self._inbox, *([self._owes] if self._owes else [])):
+            if letter.answers is None:
+                gone = "That session was closed before it answered your message."
+                self._post(letter.sender, Letter(text=gone, sender=self, answers=letter.text))
+        self._inbox.clear()
+        self._owes = None
         if self._session is None or self._collecting is None:
             self.state = "closed"
             await self._record()
@@ -266,9 +394,31 @@ class LiveSession:
 
     async def _collect(self, session: Session) -> None:
         async for event in session.events():
+            if isinstance(event, PeersRequest):
+                peers = [
+                    Peer(
+                        id=other.id,
+                        project=other.project,
+                        title=other.title or "",
+                        state=other.state,
+                    )
+                    for other in self._peers()
+                ]
+                await session.send(PeersAnswer(request_id=event.request_id, peers=peers))
+                continue
+            if isinstance(event, PeerMessage):
+                # Apart from the reading of events: delivering may start a session.
+                relay = asyncio.create_task(self._relay(session, event))
+                self._relays.add(relay)
+                relay.add_done_callback(self._relays.discard)
+                continue
+            if isinstance(event, Text) and self._owes is not None:
+                self._said.append(event.text)
             if isinstance(event, TurnFinished):
                 self.state = "idle"
             await self._record(event)
+            if isinstance(event, TurnFinished):
+                await self._after(event)
         if self._session is session:
             # It ended by itself or was closed. One put to rest stays open for its readers.
             self.state = "closed"

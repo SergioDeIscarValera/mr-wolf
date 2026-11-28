@@ -4,6 +4,15 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.4.1 (2026-11-28)
+
+- **Sessions that talk.** A session can list the others and send one a
+  message. Nobody waits: the message is read at once, or after the turn a busy
+  session is in, and the answer comes back later as a message of its own. Both
+  chats show the exchange, and it counts against the usage limits like any
+  turn. The messaging Claude Code has of its own, which nothing here could
+  see, is turned off.
+
 ## v0.4.0 (2026-11-28)
 
 Media, both ways.

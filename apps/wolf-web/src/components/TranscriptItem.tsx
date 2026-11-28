@@ -44,6 +44,17 @@ export const TranscriptItem = memo(function TranscriptItem({
 }: Props) {
   switch (item.kind) {
     case 'prompt':
+      if (item.sender)
+        return (
+          // Another session asks, not the person: it sits on the side of what is not theirs.
+          <div className="max-w-[85%] rounded-2xl rounded-bl-md border border-primary/30 px-3.5 py-2">
+            <p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Icon name="forum" className="text-[1rem]!" />
+              {t('peer.from', { sender: item.sender })}
+            </p>
+            <p className="text-sm leading-relaxed whitespace-pre-wrap">{item.text}</p>
+          </div>
+        )
       return (
         <div className="ml-auto flex max-w-[85%] flex-col items-end gap-2">
           <MediaList session={session} media={item.media} from={t('media.attached')} />

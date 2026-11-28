@@ -23,7 +23,7 @@ test('a result folds into its call and a completed turn leaves no trace', () => 
     model: 'haiku',
     last: 6,
     items: [
-      { kind: 'prompt', seq: 1, text: 'List the files.', media: [] },
+      { kind: 'prompt', seq: 1, text: 'List the files.', media: [], sender: '' },
       { kind: 'tool', seq: 3, call, result },
       { kind: 'text', seq: 5, text: 'One file.' },
     ],
@@ -72,7 +72,13 @@ test('files travel with a prompt, and the agent hands over its own', () => {
     ),
   )
   expect(seen.items).toEqual([
-    { kind: 'prompt', seq: 1, text: 'Can this be fixed?', media: [shot] },
+    { kind: 'prompt', seq: 1, text: 'Can this be fixed?', media: [shot], sender: '' },
     { kind: 'media', seq: 2, media: [pdf], note: 'The invoice.' },
   ])
+})
+
+test('a prompt from another session keeps the name of who asks', () => {
+  const seen = transcript(frames({ type: 'prompt', text: 'Is it clean?', sender: 'Fix the tap' }))
+  expect(seen.items[0]).toMatchObject({ kind: 'prompt', text: 'Is it clean?', sender: 'Fix the tap' })
+  expect(seen.busy).toBe(true)
 })
