@@ -295,13 +295,16 @@ export interface Job {
   last_session?: string | null;
 }
 /**
- * What a person changes of a job from the list: whether it is paused.
+ * What a person changes of a job from the list: whether it is paused, and the model and
+ * the effort its runs get. A field left out stays as it is.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "JobChange".
  */
 export interface JobChange {
-  paused: boolean;
+  paused?: boolean | null;
+  model?: string | null;
+  effort?: Effort | null;
 }
 /**
  * A model and an effort under one plain name, for whoever does not want to pick both.

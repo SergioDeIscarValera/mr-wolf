@@ -3,6 +3,7 @@ from pydantic import ValidationError
 
 from wolf_contracts.api import (
     Frame,
+    JobChange,
     ProjectRequest,
     SessionChange,
     SessionInfo,
@@ -80,3 +81,9 @@ def test_a_session_says_what_opened_it_and_what_it_holds_for_a_person() -> None:
     assert (plain.job, plain.unread, plain.waiting) == (None, False, False)
     run = SessionInfo(id="a2", project="car", state="busy", job="Morning", waiting=True)
     assert SessionInfo.model_validate_json(run.model_dump_json()) == run
+
+
+def test_a_job_change_names_only_what_changes() -> None:
+    assert JobChange(effort="high").model_dump(exclude_none=True) == {"effort": "high"}
+    with pytest.raises(ValidationError):
+        JobChange.model_validate({"effort": "enormous"})

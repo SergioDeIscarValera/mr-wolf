@@ -29,7 +29,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer`, a `question.answer` or a `cancel` |
 | `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
 | `GET /jobs` | Lists the scheduled jobs, by name |
-| `PATCH /jobs/{id}` | Pauses a job or resumes it |
+| `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /health` | Says the service is up |

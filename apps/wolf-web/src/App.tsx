@@ -132,7 +132,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             jobs={jobs}
             sessions={sessions}
             onSelect={select}
-            onPause={(job, paused) => void shelve(() => api.pauseJob(job.id, paused))}
+            options={options}
+            onChange={(job, change) => void shelve(() => api.changeJob(job.id, change))}
             onDelete={(job) => void shelve(() => api.deleteJob(job.id))}
           />
         ) : session ? (

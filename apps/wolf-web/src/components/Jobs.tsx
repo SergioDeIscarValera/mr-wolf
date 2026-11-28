@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { type Asking, Confirm } from '@/components/Confirm'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
-import type { Job, SessionInfo } from '@/contracts.gen'
+import { Thinking } from '@/components/Thinking'
+import type { Job, JobChange, Options, SessionInfo } from '@/contracts.gen'
 import { language, t } from '@/lib/i18n'
 
 interface Props {
@@ -10,7 +11,9 @@ interface Props {
   /** The open sessions: the last run of a job is a way into one only while it is still there. */
   sessions: SessionInfo[]
   onSelect: (session: string) => void
-  onPause: (job: Job, paused: boolean) => void
+  /** What a run can be given, and what it gets when the job names nothing. */
+  options?: Options
+  onChange: (job: Job, change: JobChange) => void
   onDelete: (job: Job) => void
 }
 
@@ -25,7 +28,7 @@ const moment = (at: number) =>
   }).format(at * 1000)
 
 /** The scheduled jobs: read here, paused and deleted here, made and changed by telling the agent. */
-export function Jobs({ jobs, sessions, onSelect, onPause, onDelete }: Props) {
+export function Jobs({ jobs, sessions, options, onSelect, onChange, onDelete }: Props) {
   const [asking, setAsking] = useState<Asking>()
   return (
     <main className="min-w-0 flex-1 overflow-y-auto">
@@ -51,6 +54,14 @@ export function Jobs({ jobs, sessions, onSelect, onPause, onDelete }: Props) {
                 <p className="line-clamp-3 text-sm whitespace-pre-wrap text-muted-foreground">
                   {job.prompt}
                 </p>
+                {/* The same choice a session has: its next runs think this hard. */}
+                <Thinking
+                  options={options}
+                  model={job.model ?? options?.model}
+                  effort={job.effort ?? options?.effort}
+                  disabled={false}
+                  onChange={(change) => onChange(job, change)}
+                />
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
                   <span className={job.paused ? 'text-warning' : undefined}>
                     {job.paused
@@ -73,7 +84,7 @@ export function Jobs({ jobs, sessions, onSelect, onPause, onDelete }: Props) {
                       </span>
                     ))}
                   <span className="ml-auto flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => onPause(job, !job.paused)}>
+                    <Button size="sm" variant="outline" onClick={() => onChange(job, { paused: !job.paused })}>
                       <Icon name={job.paused ? 'play_arrow' : 'pause'} className="text-[1rem]!" />
                       {t(job.paused ? 'jobs.resume' : 'jobs.pause')}
                     </Button>

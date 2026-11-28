@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Jobs } from '@/components/Jobs'
-import type { Job, SessionInfo } from '@/contracts.gen'
+import type { Job, Options, SessionInfo } from '@/contracts.gen'
 
 afterEach(cleanup)
 
@@ -21,9 +21,16 @@ const JOBS = [
 ]
 const SESSIONS: SessionInfo[] = [{ id: 's1', project: 'car', state: 'idle' }]
 
+const OPTIONS: Options = {
+  models: [{ id: 'haiku', name: 'Haiku', efforts: ['low', 'medium'] }, { id: 'opus', name: 'Opus', efforts: ['high'] }],
+  model: 'haiku',
+  effort: 'medium',
+  levels: [{ name: 'Low', model: 'haiku', effort: 'medium' }, { name: 'High', model: 'opus', effort: 'high' }],
+}
+
 function jobs(list = JOBS) {
-  const on = { onSelect: vi.fn(), onPause: vi.fn(), onDelete: vi.fn() }
-  render(<Jobs jobs={list} sessions={SESSIONS} {...on} />)
+  const on = { onSelect: vi.fn(), onChange: vi.fn(), onDelete: vi.fn() }
+  render(<Jobs jobs={list} sessions={SESSIONS} options={OPTIONS} {...on} />)
   const row = (name: string) => screen.getByRole('heading', { name }).closest('li') as HTMLElement
   return { ...on, row }
 }
@@ -46,10 +53,10 @@ test('the last run leads to its session while that session is still open', async
 
 test('a job is paused or resumed at once, and deleted only after asking', async () => {
   const user = userEvent.setup()
-  const { row, onPause, onDelete } = jobs()
+  const { row, onChange, onDelete } = jobs()
   await user.click(within(row('Morning')).getByRole('button', { name: 'Pause' }))
   await user.click(within(row('Evening')).getByRole('button', { name: 'Resume' }))
-  expect(onPause.mock.calls).toEqual([[JOBS[0], true], [JOBS[1], false]])
+  expect(onChange.mock.calls).toEqual([[JOBS[0], { paused: true }], [JOBS[1], { paused: false }]])
 
   await user.click(screen.getByRole('button', { name: 'Delete Morning' }))
   expect(onDelete).not.toHaveBeenCalled()
@@ -61,4 +68,12 @@ test('with nothing scheduled it says so, and how a job is made', () => {
   jobs([])
   expect(screen.getByText('Nothing is scheduled.')).toBeTruthy()
   expect(screen.getByText(/Tell the agent in any chat/)).toBeTruthy()
+})
+
+test('a job is given a level as a session is, and starts on what the deployment set', async () => {
+  const { row, onChange } = jobs()
+  const level = (name: string) => within(row('Morning')).getByRole('radio', { name })
+  expect(level('Low').getAttribute('aria-checked')).toBe('true')
+  await userEvent.click(level('High'))
+  expect(onChange).toHaveBeenCalledWith(JOBS[0], { model: 'opus', effort: 'high' })
 })

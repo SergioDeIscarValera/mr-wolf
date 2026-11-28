@@ -71,9 +71,12 @@ class SessionInfo(Message):
 
 
 class JobChange(Message):
-    """What a person changes of a job from the list: whether it is paused."""
+    """What a person changes of a job from the list: whether it is paused, and the model and
+    the effort its runs get. A field left out stays as it is."""
 
-    paused: bool
+    paused: bool | None = None
+    model: str | None = None
+    effort: Effort | None = None
 
 
 class Level(Message):

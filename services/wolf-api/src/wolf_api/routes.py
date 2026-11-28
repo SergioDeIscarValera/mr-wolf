@@ -170,7 +170,7 @@ async def jobs(wolf: Wolf) -> list[Job]:
 
 @router.patch("/jobs/{job_id}")
 async def change_job(job_id: str, change: JobChange, wolf: Wolf) -> Job:
-    return wolf.jobs.change(job_id, paused=change.paused)
+    return wolf.jobs.change(job_id, paused=change.paused, model=change.model, effort=change.effort)
 
 
 @router.delete("/jobs/{job_id}", status_code=204)

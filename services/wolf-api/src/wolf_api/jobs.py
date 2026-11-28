@@ -65,10 +65,13 @@ class Jobs:
         prompt: str | None = None,
         schedule: str | None = None,
         paused: bool | None = None,
+        model: str | None = None,
+        effort: Effort | None = None,
     ) -> Job:
         """Sets what is named. A job that is resumed or rescheduled is due from now on."""
         job = self.get(job_id)
         named = {"name": name, "prompt": prompt, "schedule": schedule, "paused": paused}
+        named |= {"model": model, "effort": effort}
         job = job.model_copy(
             update={key: value for key, value in named.items() if value is not None}
         )

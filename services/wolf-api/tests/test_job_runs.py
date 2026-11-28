@@ -176,7 +176,7 @@ def test_a_run_that_cannot_start_says_why_in_its_session(root: Path) -> None:
             }
 
 
-def test_a_person_pauses_resumes_and_deletes_a_job_from_the_list(
+def test_a_person_pauses_resumes_retunes_and_deletes_a_job_from_the_list(
     client: TestClient, wolf: Wolf
 ) -> None:
     job = wolf.jobs.create("car", "Morning", "Check.", "0 9 * * *")
@@ -186,6 +186,12 @@ def test_a_person_pauses_resumes_and_deletes_a_job_from_the_list(
     assert client.get("/sessions").json() == []
     resumed = client.patch(f"/jobs/{job.id}", json={"paused": False}).json()
     assert resumed["next_at"] == datetime(2026, 12, 2, 9, 0).timestamp()
+
+    harder = client.patch(f"/jobs/{job.id}", json={"model": "opus", "effort": "high"}).json()
+    assert (harder["model"], harder["effort"], harder["paused"]) == ("opus", "high", False)
+    wolf.due(client, timedelta(days=1, hours=1))
+    (run,) = client.get("/sessions").json()
+    assert (run["model"], run["effort"]) == ("opus", "high")
 
     assert client.delete(f"/jobs/{job.id}").status_code == 204
     missing = client.delete(f"/jobs/{job.id}")
