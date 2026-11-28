@@ -52,3 +52,14 @@ def test_browsers_are_off_until_named_or_turned_on(tmp_path: Path) -> None:
     assert named == {"server": "072d", "laptop": "40cc"}
     with pytest.raises(ValueError):
         Settings.from_env(env | {"WOLF_BROWSERS": "server"})
+
+
+def test_the_engine_judges_the_tools_unless_the_deployment_wants_every_one_asked(
+    tmp_path: Path,
+) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path)}
+    assert Settings.from_env(env).permissions == "auto"
+    assert Settings.from_env(env | {"WOLF_PERMISSIONS": ""}).permissions == "auto"
+    assert Settings.from_env(env | {"WOLF_PERMISSIONS": "ask"}).permissions == "ask"
+    with pytest.raises(ValueError, match="WOLF_PERMISSIONS"):
+        Settings.from_env(env | {"WOLF_PERMISSIONS": "never"})

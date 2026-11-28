@@ -37,6 +37,7 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
         model=request.model or settings.model,
         effort=request.effort or settings.effort,
         browser=browsers is not None,
+        permissions=settings.permissions,
     )
 
 

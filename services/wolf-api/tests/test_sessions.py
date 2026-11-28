@@ -76,6 +76,9 @@ def test_a_session_gets_a_browser_and_its_rules_only_when_the_deployment_names_o
     request = SessionRequest(project="car")
     plain = spec_for(Settings(projects_root=tmp_path), request)
     assert (plain.browser, plain.instructions) == (False, WOLFE)
+    assert plain.permissions == "auto"
+    asking = Settings(projects_root=tmp_path, permissions="ask")
+    assert spec_for(asking, request).permissions == "ask"
 
     browsing = spec_for(Settings(projects_root=tmp_path, browsers={"laptop": "40cc"}), request)
     assert browsing.browser

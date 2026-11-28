@@ -75,7 +75,9 @@ than `data/` in the checkout.
 ## Where it breaks
 
 - The agent can do whatever your user can do on the machine, not only inside
-  the projects root. The permission prompts of the chat are the only brake.
+  the projects root. With `WOLF_PERMISSIONS=auto`, the default, what stops an
+  action is the judgement of the engine, not a person: set `ask` to decide
+  each one yourself.
 - A restart of the API keeps the sessions and their transcripts, under `data/`
   in the checkout, but ends a turn that was running. An update is a restart,
   so it waits for turns to end.
