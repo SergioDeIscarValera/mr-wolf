@@ -97,3 +97,19 @@ test('the search finds a project by its name or by a session in it', async () =>
   await user.type(screen.getByLabelText('Find a project or a session'), 'zzz')
   expect(screen.getByText('Nothing matches “zzz”.')).toBeTruthy()
 })
+
+test('a session says before its name that it waits or holds something unread', () => {
+  const sessions: SessionInfo[] = [
+    { ...session('s4', 'car', 'Order the parts', 40), unread: true, waiting: true },
+    { ...session('s2', 'car', 'Clean the seats', 20), unread: true },
+    { ...session('s1', 'car', 'Check the oil', 10), unread: true, job: 'Morning' },
+  ]
+  const on = { onSelect: vi.fn(), onOpen: vi.fn(), onClose: vi.fn(), onCreate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() }
+  render(<Sidebar open projects={PROJECTS} sessions={sessions} selected="s2" {...on} />)
+  const row = (title: string) => screen.getByText(title).closest('li') as HTMLElement
+  expect(within(row('Order the parts')).getByText('Waiting for your answer')).toBeTruthy()
+  expect(within(row('Check the oil')).getByText('Not read yet')).toBeTruthy()
+  expect(within(row('Check the oil')).getByText('Started by the job “Morning”')).toBeTruthy()
+  // The one being looked at is being read.
+  expect(within(row('Clean the seats')).queryByText('Not read yet')).toBeNull()
+})

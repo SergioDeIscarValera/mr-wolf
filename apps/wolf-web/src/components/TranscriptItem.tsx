@@ -45,9 +45,13 @@ export const TranscriptItem = memo(function TranscriptItem({
   switch (item.kind) {
     case 'prompt':
       if (item.sender)
-        // Another session says it, not the person: it reads as the work of the agent does.
+        // Another session or a job says it, not the person: it reads as the work of the agent does.
         return (
-          <Fold icon="forum" title={t('peer.from', { sender: item.sender })} line={item.text}>
+          <Fold
+            icon={item.job ? 'schedule' : 'forum'}
+            title={t(item.job ? 'job.from' : 'peer.from', { sender: item.sender, name: item.sender })}
+            line={item.text}
+          >
             <pre className={block}>{item.text}</pre>
           </Fold>
         )
@@ -171,7 +175,7 @@ function Tool({ item }: { item: Extract<Item, { kind: 'tool' }> }) {
 }
 
 interface FoldProps {
-  icon?: 'forum'
+  icon?: 'forum' | 'schedule'
   title: string
   line: string
   mark?: ReactNode
