@@ -56,8 +56,8 @@ export function NewSession({ projects, options, onOpen, ...actions }: Props) {
       <label className="mx-2 flex h-7 items-center gap-1.5 rounded-lg border border-input px-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
         <Icon name="search" className="text-[1rem]! text-muted-foreground" />
         <input
-          aria-label="Find or name a project"
-          placeholder="Find a project, or name a new one"
+          aria-label="Find a project"
+          placeholder="Find a project"
           className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
@@ -68,10 +68,7 @@ export function NewSession({ projects, options, onOpen, ...actions }: Props) {
         projects={projects}
         filter={filter}
         onOpen={(name) => onOpen(name, model?.id, effort)}
-        onCreate={(name) => {
-          onCreate(name)
-          setFilter('')
-        }}
+        onCreate={onCreate}
         onRename={onRename}
         onDelete={onDelete}
       />

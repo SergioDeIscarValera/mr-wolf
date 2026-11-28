@@ -13,18 +13,27 @@ function list(filter = '') {
   return actions
 }
 
-test('a name that matches no project can be made into one', async () => {
+test('a new project is named in place, and Escape makes nothing', async () => {
   const user = userEvent.setup()
-  const { onCreate } = list(' garage ')
-  expect(screen.queryByText('car')).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Make garage' }))
+  const { onCreate } = list()
+  await user.click(screen.getByRole('button', { name: 'New project' }))
+  await user.keyboard('{Escape}')
+  expect(onCreate).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole('button', { name: 'New project' }))
+  await user.type(screen.getByLabelText('Name of the new project'), ' garage {Enter}')
   expect(onCreate).toHaveBeenCalledWith('garage')
+  expect(screen.getByRole('button', { name: 'New project' })).toBeTruthy()
 })
 
-test('the name of a project that exists offers nothing to make', () => {
-  list('CAR')
+test('finding a project only narrows the list: it makes nothing', () => {
+  list(' CAR ')
   expect(screen.getByText('car')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /Make/ })).toBeNull()
+  expect(screen.queryByText('house')).toBeNull()
+  cleanup()
+  list('garage')
+  expect(screen.getByText('Nothing matches “garage”.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /garage/ })).toBeNull()
 })
 
 test('a project is renamed in place, and Escape leaves it alone', async () => {
