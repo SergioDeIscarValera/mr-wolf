@@ -40,7 +40,7 @@ test('a session opens from a project, takes a prompt and asks before using a too
   await user.click(await screen.findByRole('button', { name: 'New session in car' }))
   expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium' })
   await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
-  expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.' })
+  expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.', media: [] })
 
   const request = { type: 'permission.request', request_id: 'r1', tool: 'Bash', input: { command: 'rm -rf seats' } }
   await waitFor(() => receive({ type: 'prompt', text: 'Clean the car.' }, request as Frame['event']))

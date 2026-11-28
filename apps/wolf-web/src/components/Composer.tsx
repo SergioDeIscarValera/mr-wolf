@@ -1,22 +1,65 @@
-import { type KeyboardEvent, type ReactNode, useState } from 'react'
+import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
+import type { Media } from '@/contracts.gen'
 import { t } from '@/lib/i18n'
 
 interface Props {
   busy: boolean
   /** What sits beside the send button: the settings of the session. */
   controls?: ReactNode
-  onPrompt: (text: string) => void
+  /** Hands a file over and answers with what the session now calls it. */
+  onAttach: (file: File) => Promise<Media>
+  onPrompt: (text: string, media: Media[]) => void
   onStop: () => void
 }
 
-export function Composer({ busy, controls, onPrompt, onStop }: Props) {
-  const [text, setText] = useState('')
+/** A file on its way to the session: waiting for its id, holding it, or refused. */
+interface Attached {
+  key: number
+  file: File
+  /** Something to look at while it is only here: a picture is shown as itself. */
+  preview?: string
+  media?: Media
+  failed?: string
+}
 
+export function Composer({ busy, controls, onAttach, onPrompt, onStop }: Props) {
+  const [text, setText] = useState('')
+  const [attached, setAttached] = useState<Attached[]>([])
+  const picker = useRef<HTMLInputElement>(null)
+  const next = useRef(0)
+
+  const attach = (files: Iterable<File>) => {
+    for (const file of files) {
+      const key = next.current++
+      const preview = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
+      setAttached((held) => [...held, { key, file, preview }])
+      const settle = (change: Partial<Attached>) =>
+        setAttached((held) => held.map((one) => (one.key === key ? { ...one, ...change } : one)))
+      onAttach(file).then(
+        (media) => settle({ media }),
+        (thrown: Error) => settle({ failed: thrown.message }),
+      )
+    }
+  }
+  const drop = (key: number) =>
+    setAttached((held) =>
+      held.filter((one) => {
+        if (one.key === key && one.preview) URL.revokeObjectURL(one.preview)
+        return one.key !== key
+      }),
+    )
+
+  const ready = attached.filter((one) => !one.failed)
+  const waiting = ready.some((one) => !one.media)
+  const sendable = !busy && !waiting && (text.trim() !== '' || ready.length > 0)
   const submit = () => {
-    if (busy || !text.trim()) return
-    onPrompt(text.trim())
+    if (!sendable) return
+    onPrompt(text.trim(), ready.map((one) => one.media as Media))
+    for (const { preview } of attached) if (preview) URL.revokeObjectURL(preview)
+    setAttached([])
     setText('')
   }
   const onKeyDown = (event: KeyboardEvent) => {
@@ -25,29 +68,90 @@ export function Composer({ busy, controls, onPrompt, onStop }: Props) {
       submit()
     }
   }
+  const onPaste = (event: ClipboardEvent) => {
+    // A screenshot is pasted as a file. Text pasted is left to the field.
+    if (event.clipboardData.files.length === 0) return
+    event.preventDefault()
+    attach(event.clipboardData.files)
+  }
+  const onDrop = (event: DragEvent) => {
+    event.preventDefault()
+    attach(event.dataTransfer.files)
+  }
 
   return (
-    <div className="rounded-xl border border-input bg-card transition-colors focus-within:border-ring/60">
+    <div
+      className="rounded-xl border border-input bg-card transition-colors focus-within:border-ring/60"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={onDrop}
+    >
+      {attached.length > 0 && (
+        <ul className="flex flex-wrap gap-2 px-3 pt-3">
+          {attached.map(({ key, file, preview, media, failed }) => (
+            <li
+              key={key}
+              title={failed}
+              className="relative flex h-14 max-w-48 items-center gap-2 overflow-hidden rounded-lg border bg-background pr-7 aria-invalid:border-destructive"
+              aria-invalid={failed !== undefined}
+            >
+              {preview ? (
+                <img src={preview} alt="" className="size-14 object-cover" />
+              ) : (
+                <Icon name="draft" className="ml-3 text-[1.25rem]! text-muted-foreground" />
+              )}
+              <span className={preview ? 'sr-only' : 'truncate text-xs'}>{file.name}</span>
+              {!media && !failed && <Spinner className="absolute top-1 left-1 size-3.5 text-primary" />}
+              <button
+                type="button"
+                aria-label={t('composer.remove', { name: file.name })}
+                className="absolute top-0.5 right-0.5 grid size-6 place-items-center rounded-md bg-background/80 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => drop(key)}
+              >
+                <Icon name="close" className="text-[0.875rem]!" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <textarea
         autoFocus
         aria-label={t('composer.message')}
         placeholder={t(busy ? 'composer.busy' : 'composer.idle')}
         rows={1}
-        className="field-sizing-content block max-h-48 min-h-10 w-full resize-none bg-transparent px-3.5 pt-3 text-base leading-relaxed md:text-sm outline-none placeholder:text-muted-foreground"
+        className="field-sizing-content block max-h-48 min-h-10 w-full resize-none bg-transparent px-3.5 pt-3 text-base leading-relaxed outline-none placeholder:text-muted-foreground md:text-sm"
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
+        onPaste={onPaste}
       />
-      <div className="flex items-center justify-between py-2 pr-2 pl-3.5">
-        {controls ?? (
-          <span className="text-xs text-muted-foreground">Enter to send, Shift + Enter for a new line</span>
-        )}
+      <div className="flex items-center gap-1 py-2 pr-2 pl-2">
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          aria-label={t('composer.attach')}
+          onChange={(event) => {
+            attach(event.target.files ?? [])
+            event.target.value = ''
+          }}
+        />
+        <button
+          type="button"
+          title={t('composer.attach')}
+          aria-label={t('composer.attach.pick')}
+          className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => picker.current?.click()}
+        >
+          <Icon name="attach_file" className="text-[1.125rem]!" />
+        </button>
+        <div className="min-w-0 flex-1">{controls}</div>
         {busy ? (
           <Button size="icon-sm" variant="destructive" aria-label={t('composer.stop')} onClick={onStop}>
             <Icon name="stop" className="text-[1.125rem]!" />
           </Button>
         ) : (
-          <Button size="icon-sm" aria-label={t('composer.send')} disabled={!text.trim()} onClick={submit}>
+          <Button size="icon-sm" aria-label={t('composer.send')} disabled={!sendable} onClick={submit}>
             <Icon name="arrow_upward" className="text-[1.125rem]!" />
           </Button>
         )}

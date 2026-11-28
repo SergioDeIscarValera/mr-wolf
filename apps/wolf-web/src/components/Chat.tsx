@@ -137,7 +137,8 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
               onChange={(change) => onChange(session.id, change)}
             />
           }
-          onPrompt={(text) => void send({ type: 'prompt', text })}
+          onAttach={(file) => api.attach(session.id, file)}
+          onPrompt={(text, media) => void send({ type: 'prompt', text, media })}
           onStop={() => void send({ type: 'cancel' })}
         />
       </div>

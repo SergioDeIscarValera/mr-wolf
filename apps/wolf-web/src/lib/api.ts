@@ -1,5 +1,6 @@
 import type {
   Access,
+  Media,
   Command,
   Options,
   Problem,
@@ -26,10 +27,13 @@ export class ApiError extends Error {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // A file goes as it is, under its own type; anything else as JSON.
+  const file = body instanceof Blob
+  const type = file ? body.type || 'application/octet-stream' : 'application/json'
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined ? undefined : { 'content-type': type },
+    body: body === undefined ? undefined : file ? body : JSON.stringify(body),
   })
   const text = await response.text()
   const data = text ? JSON.parse(text) : undefined
@@ -62,6 +66,8 @@ export const api = {
     call<SessionInfo>('PATCH', `/sessions/${id}`, change),
   close: (id: string) => call<void>('DELETE', `/sessions/${id}`),
   send: (id: string, command: Command) => call<void>('POST', `/sessions/${id}/commands`, command),
+  attach: (id: string, file: File) =>
+    call<Media>('POST', `/sessions/${id}/media?name=${encodeURIComponent(file.name)}`, file),
   /** Where the bytes of a media of a session are: an address an image or a link can point at. */
   media: (id: string, media: string) => `/api/sessions/${id}/media/${media}`,
   stream: (id: string, after: number) => {

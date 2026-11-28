@@ -73,6 +73,11 @@ parsed once however many frames follow it.
 
 ## Where it breaks
 
+- A file attached is sent to the session the moment it is picked, pasted or
+  dropped, before the prompt. One never sent stays with the session until it
+  is closed.
+- A file is 25 MB at most, either way. A larger one is refused on the way in
+  and the agent is told so on the way out.
 - The language is the one of the browser, read once per call: there is no
   switch in the page. What the server says in a refusal the screen does not know
   by its code stays in English, and so does the reason a turn was refused.

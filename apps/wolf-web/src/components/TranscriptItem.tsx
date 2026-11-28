@@ -45,9 +45,21 @@ export const TranscriptItem = memo(function TranscriptItem({
   switch (item.kind) {
     case 'prompt':
       return (
-        <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap">
-          {item.text}
-        </p>
+        <div className="ml-auto flex max-w-[85%] flex-col items-end gap-2">
+          <MediaList session={session} media={item.media} from={t('media.attached')} />
+          {item.text && (
+            <p className="rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap">
+              {item.text}
+            </p>
+          )}
+        </div>
+      )
+    case 'media':
+      return (
+        <div className="space-y-2">
+          {item.note && <p className="text-sm leading-relaxed">{item.note}</p>}
+          <MediaList session={session} media={item.media} from={t('media.shared')} />
+        </div>
       )
     case 'text':
       return (
