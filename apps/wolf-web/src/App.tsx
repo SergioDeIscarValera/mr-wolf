@@ -1,27 +1,29 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
 import { Sidebar } from '@/components/Sidebar'
 import { UsageBar } from '@/components/UsageBar'
-import type { Effort } from '@/contracts.gen'
+import type { SessionChange } from '@/contracts.gen'
+import { useChoice } from '@/hooks/useChoice'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
-import { modelName } from '@/lib/options'
 
 export default function App({ onLogout }: { onLogout?: () => void }) {
   const { projects, sessions, usage, options, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   const [failure, setFailure] = useState<string>()
   const session = sessions.find(({ id }) => id === selected)
+  // What the last session was set to is what the next one starts on.
+  const { model, effort, choose } = useChoice(options)
 
   const run = (action: () => Promise<void>) =>
     action().then(
       () => setFailure(undefined),
       (thrown: Error) => setFailure(thrown.message),
     )
-  const open = (project: string, model?: string, effort?: Effort) =>
+  const open = (project: string) =>
     run(async () => {
-      const opened = await api.open({ project, model, effort })
+      const opened = await api.open({ project, model: model?.id, effort })
       await refresh()
       setSelected(opened.id)
     })
@@ -30,6 +32,16 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       await api.close(id)
       await refresh()
     })
+  const change = useCallback(
+    (id: string, next: SessionChange) => {
+      choose({ model: next.model ?? undefined, effort: next.effort ?? undefined })
+      void api.change(id, next).then(
+        () => refresh(),
+        (thrown: Error) => setFailure(thrown.message),
+      )
+    },
+    [choose, refresh],
+  )
   /** Any change to the projects, then the list as the server now has it. */
   const shelve = (change: () => Promise<unknown>) =>
     run(async () => {
@@ -71,7 +83,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           options={options}
           selected={selected}
           onSelect={setSelected}
-          onOpen={(project, model, effort) => void open(project, model, effort)}
+          onOpen={(project) => void open(project)}
           onClose={(id) => void close(id)}
           onCreate={(name) => void shelve(() => api.createProject(name))}
           onRename={(name, next) => void shelve(() => api.renameProject(name, next))}
@@ -81,7 +93,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           <Chat
             key={session.id}
             session={session}
-            model={modelName(options, session.model)}
+            options={options}
+            onChange={change}
             onTurn={refresh}
           />
         ) : (
@@ -89,7 +102,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             <div className="max-w-xs text-center text-muted-foreground">
               <Icon name="forum" className="mb-3 text-[2rem]! text-muted-foreground/60" />
               <p className="text-sm text-foreground">No session open here.</p>
-              <p>Pick a model and an effort on the left, then the project to work in.</p>
+              <p>Pick the project to work in, on the left.</p>
             </div>
           </main>
         )}

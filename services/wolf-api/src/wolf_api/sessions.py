@@ -16,6 +16,7 @@ from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
 from wolf_contracts.engine import (
     Command,
+    Effort,
     Event,
     Prompt,
     QuestionAnswer,
@@ -137,15 +138,33 @@ class LiveSession:
                 yield frame
             after += len(ready)
 
-    async def rest(self, after: float) -> bool:
+    async def change(self, model: str | None, effort: Effort | None) -> None:
+        """Sets what the session runs on from its next turn. What is not named stays.
+
+        The engine is let go: the next prompt starts one on the new settings, which resumes
+        this conversation.
+        """
+        if self.state == "closed":
+            raise ApiError(409, "session_closed", "This session is closed.")
+        if self.state == "busy":
+            raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
+        self.spec = replace(
+            self.spec, model=model or self.spec.model, effort=effort or self.spec.effort
+        )
+        if self.journal is not None:
+            self.journal.describe(self.info)
+        await self.rest(after=0, quiet=False)
+        await self._record()
+
+    async def rest(self, after: float, quiet: bool = True) -> bool:
         """Lets go of the engine of a session nobody has touched for `after` seconds.
 
         An engine session is a process holding memory. The next prompt starts another, which
         resumes this one, so nothing is lost but a second of waiting.
         """
-        quiet = time.monotonic() - self._active_at >= after
+        waited = not quiet or time.monotonic() - self._active_at >= after
         session, collecting = self._session, self._collecting
-        if self.state != "idle" or not quiet or session is None or collecting is None:
+        if self.state != "idle" or not waited or session is None or collecting is None:
             return False
         self._session = self._collecting = None
         await session.close()

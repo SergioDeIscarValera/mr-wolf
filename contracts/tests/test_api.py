@@ -1,7 +1,14 @@
 import pytest
 from pydantic import ValidationError
 
-from wolf_contracts.api import Frame, ProjectRequest, SessionInfo, SessionRequest, schema
+from wolf_contracts.api import (
+    Frame,
+    ProjectRequest,
+    SessionChange,
+    SessionInfo,
+    SessionRequest,
+    schema,
+)
 from wolf_contracts.engine import Prompt, Text
 
 
@@ -58,3 +65,11 @@ def test_a_project_name_is_one_visible_path_segment() -> None:
     for name in ("", ".hidden", "..", "a/b", "../etc", "-rf", " car", "x" * 65):
         with pytest.raises(ValidationError):
             ProjectRequest(name=name)
+
+
+def test_a_session_change_names_only_what_changes() -> None:
+    assert SessionChange().model_dump() == {"model": None, "effort": None}
+    assert SessionChange(effort="high").effort == "high"
+    with pytest.raises(ValidationError):
+        SessionChange.model_validate({"effort": "heroic"})
+    assert {"SessionChange", "Level"} <= schema()["$defs"].keys()

@@ -39,7 +39,7 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/options.ts` | The names a reader sees for a model and an effort |
 | `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer and after a turn; the options, once |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
-| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `NewSession`, `ProjectList`, `QuestionCard`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
+| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `NewSession`, `ProjectList`, `QuestionCard`, `Thinking`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look
@@ -68,8 +68,10 @@ parsed once however many frames follow it.
 - The login is asked for when a call is refused, so a page left open notices
   an ended session on its next refresh, up to 30 seconds later.
 - The image needs the network of the host, which Docker only gives on Linux.
-- The model and effort picked are kept in this browser only (`localStorage`,
-  `wolf.choice`). They set the next session; an open one keeps its own.
+- A session is set, in its chat, to a level or to a model and an effort, and
+  changes from its next turn: never under a running one. The last setting made
+  is kept in this browser (`localStorage`, `wolf.choice`) and is what the next
+  session opens on.
 - The models are read until they arrive, then never again. A login that gains
   a model needs a reload to show it.
 - A permission answered in one tab still shows its buttons in another until

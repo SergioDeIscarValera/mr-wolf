@@ -2,7 +2,7 @@ import { Icon } from '@/components/Icon'
 import { NewSession } from '@/components/NewSession'
 import type { ProjectActions } from '@/components/ProjectList'
 import { Spinner } from '@/components/Spinner'
-import type { Effort, Options, Project, SessionInfo } from '@/contracts.gen'
+import type { Options, Project, SessionInfo } from '@/contracts.gen'
 import { modelName } from '@/lib/options'
 import { cn } from '@/lib/utils'
 
@@ -12,7 +12,7 @@ interface Props extends ProjectActions {
   options?: Options
   selected?: string
   onSelect: (id: string) => void
-  onOpen: (project: string, model?: string, effort?: Effort) => void
+  onOpen: (project: string) => void
   onClose: (id: string) => void
 }
 
@@ -71,8 +71,8 @@ export function Sidebar({
         ))}
       </ul>
 
-      <h2 className={heading}>New session</h2>
-      <NewSession projects={projects} options={options} onOpen={onOpen} {...actions} />
+      <h2 className={heading}>Projects</h2>
+      <NewSession projects={projects} onOpen={onOpen} {...actions} />
     </nav>
   )
 }

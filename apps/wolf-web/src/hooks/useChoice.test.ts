@@ -10,6 +10,7 @@ const OPTIONS: Options = {
   ],
   model: 'opus',
   effort: 'medium',
+  levels: [],
 }
 
 beforeEach(() => localStorage.clear())

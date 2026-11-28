@@ -33,8 +33,9 @@ commands and stream its events, so the two contracts share their messages.
 | --- | --- | --- |
 | `Project` | `GET /projects` | A directory sessions may work in |
 | `ProjectRequest` | `POST /projects`, `PATCH /projects/{name}` | The name of a new project, or the new name of one: a single visible path segment |
-| `Options` | `GET /options` | The models and efforts a session can open with, and the defaults |
+| `Options` | `GET /options` | The models and efforts a session can run on, the defaults, and the levels: a model and an effort under one name |
 | `SessionRequest` | `POST /sessions` | The project to open, the engine session to resume, and the model and effort if chosen |
+| `SessionChange` | `PATCH /sessions/{id}` | The model and the effort an open session runs on from its next turn |
 | `SessionInfo` | `/sessions` | A session and whether it is `idle`, `busy` or `closed` |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |

@@ -1,14 +1,16 @@
-import { type KeyboardEvent, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
 
 interface Props {
   busy: boolean
+  /** What sits beside the send button: the settings of the session. */
+  controls?: ReactNode
   onPrompt: (text: string) => void
   onStop: () => void
 }
 
-export function Composer({ busy, onPrompt, onStop }: Props) {
+export function Composer({ busy, controls, onPrompt, onStop }: Props) {
   const [text, setText] = useState('')
 
   const submit = () => {
@@ -36,7 +38,9 @@ export function Composer({ busy, onPrompt, onStop }: Props) {
         onKeyDown={onKeyDown}
       />
       <div className="flex items-center justify-between py-2 pr-2 pl-3.5">
-        <span className="text-xs text-muted-foreground">Enter to send, Shift + Enter for a new line</span>
+        {controls ?? (
+          <span className="text-xs text-muted-foreground">Enter to send, Shift + Enter for a new line</span>
+        )}
         {busy ? (
           <Button size="icon-sm" variant="destructive" aria-label="Stop" onClick={onStop}>
             <Icon name="stop" className="text-[1.125rem]!" />

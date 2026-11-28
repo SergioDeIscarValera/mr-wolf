@@ -13,10 +13,12 @@ from wolf_api.sessions import LiveSession, spec_for
 from wolf_api.sessions import projects as projects_of
 from wolf_contracts.api import (
     Access,
+    Level,
     Login,
     Options,
     Project,
     ProjectRequest,
+    SessionChange,
     SessionInfo,
     SessionRequest,
     UsageStatus,
@@ -28,6 +30,13 @@ door = APIRouter()
 router = APIRouter(dependencies=[Depends(require_login)])
 log = logging.getLogger(__name__)
 USAGE_FRESH_WORKING, USAGE_FRESH_IDLE = 60, 300
+# How much thinking a job gets, for whoever would rather not pick a model and an effort.
+LEVELS = (
+    Level(name="Low", model="haiku", effort="medium"),
+    Level(name="Medium", model="sonnet", effort="high"),
+    Level(name="High", model="opus", effort="high"),
+    Level(name="Ultra", model="fable", effort="medium"),
+)
 
 
 @door.get("/health")
@@ -107,6 +116,13 @@ async def session(session_id: str, wolf: Wolf) -> SessionInfo:
     return wolf.registry.get(session_id).info
 
 
+@router.patch("/sessions/{session_id}")
+async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> SessionInfo:
+    session = wolf.registry.get(session_id)
+    await session.change(change.model, change.effort)
+    return session.info
+
+
 @router.delete("/sessions/{session_id}", status_code=204)
 async def close_session(session_id: str, wolf: Wolf) -> None:
     await wolf.registry.remove(session_id).close()
@@ -129,8 +145,12 @@ async def usage(wolf: Wolf) -> UsageStatus:
 
 @router.get("/options")
 async def options(wolf: Wolf) -> Options:
+    models = await wolf.engine.models()
+    offered = {model.id: model.efforts for model in models}
     return Options(
-        models=await wolf.engine.models(),
+        models=models,
         model=wolf.settings.model,
         effort=wolf.settings.effort,
+        # A level only stands where the login has its model and that model takes its effort.
+        levels=[level for level in LEVELS if level.effort in offered.get(level.model, [])],
     )

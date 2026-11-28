@@ -18,6 +18,7 @@ beforeEach(() => {
     models: [{ id: 'haiku', name: 'Haiku 5.5', efforts: ['low', 'medium'] }],
     model: 'haiku',
     effort: 'medium',
+    levels: [],
   })
   vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: { five_hour: 0.8 } })
   vi.spyOn(api, 'send').mockResolvedValue()
@@ -34,7 +35,9 @@ beforeEach(() => {
 test('a session opens from a project, takes a prompt and asks before using a tool', async () => {
   const user = userEvent.setup()
   const { unmount } = render(<App />)
-  await screen.findByText('Haiku 5.5')
+  // The options say what a new session starts on: wait for them.
+  await waitFor(() => expect(vi.mocked(api.options).mock.results[0]?.type).toBe('return'))
+  await screen.findByRole('button', { name: 'car' })
   await user.click(await screen.findByRole('button', { name: 'car' }))
   expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium' })
   await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
@@ -57,8 +60,8 @@ test('a failure of the engine is said, and the models arrive once it works again
   const { unmount } = render(<App />)
   expect((await screen.findByRole('alert')).textContent).toContain('Not logged in.')
   await vi.advanceTimersByTimeAsync(30_000)
-  expect(await screen.findByText('Haiku 5.5')).toBeTruthy()
-  expect(screen.queryByRole('alert')).toBeNull()
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(api.options).toHaveBeenCalledTimes(2)
   unmount()
   vi.useRealTimers()
 })

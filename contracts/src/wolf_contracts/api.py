@@ -45,6 +45,13 @@ class SessionRequest(Message):
     effort: Effort | None = None
 
 
+class SessionChange(Message):
+    """What an open session runs on from its next turn. A field left out stays as it is."""
+
+    model: str | None = None
+    effort: Effort | None = None
+
+
 class SessionInfo(Message):
     id: str
     project: str
@@ -53,12 +60,21 @@ class SessionInfo(Message):
     effort: Effort | None = None
 
 
+class Level(Message):
+    """A model and an effort under one plain name, for whoever does not want to pick both."""
+
+    name: str
+    model: str
+    effort: Effort
+
+
 class Options(Message):
-    """What a session can be opened with, and what it gets when nothing is chosen."""
+    """What a session can run on, and what it gets when nothing is chosen."""
 
     models: list[ModelOption]
     model: str | None
     effort: Effort
+    levels: list[Level]
 
 
 class Frame(Message):
@@ -103,6 +119,7 @@ def schema() -> dict[str, Any]:
         Project,
         ProjectRequest,
         SessionRequest,
+        SessionChange,
         SessionInfo,
         Options,
         Frame,

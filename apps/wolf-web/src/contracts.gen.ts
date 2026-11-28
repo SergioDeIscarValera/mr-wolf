@@ -178,6 +178,17 @@ export interface QuestionAnswer {
   };
 }
 /**
+ * A model and an effort under one plain name, for whoever does not want to pick both.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Level".
+ */
+export interface Level {
+  name: string;
+  model: string;
+  effort: Effort;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Login".
  */
@@ -197,7 +208,7 @@ export interface ModelOption {
   efforts?: Effort[];
 }
 /**
- * What a session can be opened with, and what it gets when nothing is chosen.
+ * What a session can run on, and what it gets when nothing is chosen.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Options".
@@ -206,6 +217,7 @@ export interface Options {
   models: ModelOption[];
   model: string | null;
   effort: Effort;
+  levels: Level[];
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -230,6 +242,16 @@ export interface Project {
  */
 export interface ProjectRequest {
   name: string;
+}
+/**
+ * What an open session runs on from its next turn. A field left out stays as it is.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "SessionChange".
+ */
+export interface SessionChange {
+  model?: string | null;
+  effort?: Effort | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
