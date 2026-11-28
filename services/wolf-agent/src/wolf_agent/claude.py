@@ -4,13 +4,15 @@ import asyncio
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import claude_agent_sdk as sdk
 
 from wolf_agent.claude_events import QUESTION, models, translate, usage
-from wolf_agent.claude_files import LIMIT, Inbox, message, outbox
+from wolf_agent.claude_files import LIMIT, Inbox, message, sender
+from wolf_agent.claude_peers import NATIVE, peer_tools
 from wolf_agent.engine import Engine, EngineError, Session, SessionSpec
 from wolf_contracts import engine as wire
 
@@ -67,7 +69,8 @@ class ClaudeSession(Session):
         client: Callable[[sdk.ClaudeAgentOptions], sdk.ClaudeSDKClient] = sdk.ClaudeSDKClient,
     ) -> None:
         self._events: asyncio.Queue[wire.Event | None] = asyncio.Queue()
-        self._pending: dict[str, asyncio.Future[wire.PermissionAnswer | wire.QuestionAnswer]] = {}
+        # What the session waits to be told, by the id of the request that asked for it.
+        self._pending: dict[str, asyncio.Future[wire.Command]] = {}
         self._turn: asyncio.Task[None] | None = None
         self._started = False
         self._cancel: wire.Cancel | None = None
@@ -91,7 +94,8 @@ class ClaudeSession(Session):
                 stderr=self._stderr.append,
                 # The CLI has a flag for its browser extension and the SDK no option of its own.
                 extra_args={"chrome": None} if spec.browser else {},
-                mcp_servers={"wolf": outbox(spec.cwd, self._emit)},
+                mcp_servers={"wolf": self._tools(spec.cwd)},
+                disallowed_tools=NATIVE,
                 # One message of the CLI carries a whole file when a tool reads one: the megabyte
                 # the SDK allows by default is less than a PDF of a few pages.
                 max_buffer_size=MESSAGE_BYTES,
@@ -115,6 +119,8 @@ class ClaudeSession(Session):
             case (
                 wire.PermissionAnswer(request_id=request_id)
                 | wire.QuestionAnswer(request_id=request_id)
+                | wire.PeersAnswer(request_id=request_id)
+                | wire.PeerReply(request_id=request_id)
             ):
                 self._pending.pop(request_id).set_result(command)
             case wire.Cancel():
@@ -137,25 +143,43 @@ class ClaudeSession(Session):
             # Whoever listens must always see the turn end.
             self._emit(wire.TurnFinished(outcome="failed", detail=self._stderr.reason(error)))
 
+    def _tools(self, cwd: Path) -> sdk.McpSdkServerConfig:
+        """What Mr. Wolf adds to the tools of the CLI: files to hand over, sessions to ask."""
+        tools = [sender(cwd, self._emit), *peer_tools(self._request)]
+        return sdk.create_sdk_mcp_server("wolf", tools=tools)
+
+    async def _request(self, asking: Callable[[str], wire.Event]) -> wire.Command:
+        """Emits the event built for a new request id and waits for the command that answers it."""
+        request_id = uuid4().hex
+        answer: asyncio.Future[wire.Command] = asyncio.get_running_loop().create_future()
+        self._pending[request_id] = answer
+        self._emit(asking(request_id))
+        return await answer
+
     async def _ask(
         self, tool: str, tool_input: dict[str, Any], _context: sdk.ToolPermissionContext
     ) -> sdk.PermissionResultAllow | sdk.PermissionResultDeny:
-        request_id = uuid4().hex
-        answer = self._pending[request_id] = asyncio.get_running_loop().create_future()
         if tool == QUESTION:
-            self._emit(
-                wire.QuestionRequest(request_id=request_id, questions=_questions(tool_input))
+            questions = _questions(tool_input)
+            reply = await self._request(
+                lambda request_id: wire.QuestionRequest(request_id=request_id, questions=questions)
             )
         else:
-            self._emit(wire.PermissionRequest(request_id=request_id, tool=tool, input=tool_input))
-        match await answer:
+            reply = await self._request(
+                lambda request_id: wire.PermissionRequest(
+                    request_id=request_id, tool=tool, input=tool_input
+                )
+            )
+        match reply:
             case wire.QuestionAnswer(answers=answers):
                 # The CLI reads the answers from the input of the tool it is allowed to run.
                 return sdk.PermissionResultAllow(updated_input={**tool_input, "answers": answers})
             case wire.PermissionAnswer(allow=True):
                 return sdk.PermissionResultAllow()
-            case reply:
-                return sdk.PermissionResultDeny(message=reply.reason or "Denied by the user.")
+            case wire.PermissionAnswer(reason=reason):
+                return sdk.PermissionResultDeny(message=reason or "Denied by the user.")
+            case _:
+                return sdk.PermissionResultDeny(message="No answer came back.")
 
     def _emit(self, event: wire.Event) -> None:
         if isinstance(event, wire.SessionStarted):
