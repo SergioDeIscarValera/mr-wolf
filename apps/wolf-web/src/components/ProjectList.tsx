@@ -16,7 +16,7 @@ interface Props extends ProjectActions {
 }
 
 const small =
-  'grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
+  'grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-9'
 
 /** The projects: open a session in one, make a new one, rename or bin one. */
 export function ProjectList({ projects, filter, onOpen, onCreate, onRename, onDelete }: Props) {
@@ -88,14 +88,14 @@ export function ProjectList({ projects, filter, onOpen, onCreate, onRename, onDe
           ) : (
             <>
               <button
-                className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none"
+                className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none pointer-coarse:py-2.5"
                 title={`Open a session in ${name}`}
                 onClick={() => onOpen(name)}
               >
                 <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
                 <span className="truncate">{name}</span>
               </button>
-              <span className="mr-1 hidden gap-0.5 group-hover:flex group-focus-within:flex">
+              <span className="mr-1 hidden gap-0.5 group-hover:flex group-focus-within:flex pointer-coarse:flex">
                 <button
                   aria-label={`Rename ${name}`}
                   title="Rename"

@@ -84,7 +84,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
           following.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX
         }}
       >
-        <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-4 py-6">
+        <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
           {items.length === 0 && (
             <div className="m-auto text-center text-muted-foreground">
               <p className="text-sm text-foreground">Nothing said yet.</p>
@@ -117,7 +117,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+      <div className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-4">
         {error && (
           <p role="alert" className="mb-2 flex items-center gap-2 text-xs text-destructive">
             <Icon name="error" className="text-[1rem]!" />

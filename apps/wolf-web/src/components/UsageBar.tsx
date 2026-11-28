@@ -11,7 +11,7 @@ export function UsageBar({ status }: { status?: UsageStatus }) {
   if (!status) return null
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="flex items-center gap-5">
+      <div className="flex items-center gap-3 sm:gap-5">
         {Object.entries(status.limits).map(([name, limit]) => {
           const window = status.usage?.windows[name]
           const used = window?.used
@@ -22,19 +22,19 @@ export function UsageBar({ status }: { status?: UsageStatus }) {
             <Tooltip key={name}>
               <TooltipTrigger asChild>
                 <div className="flex items-center gap-2 text-xs" tabIndex={0}>
-                  <span className="text-muted-foreground">{label}</span>
+                  <span className="hidden text-muted-foreground sm:inline">{label}</span>
                   <div
                     role="meter"
                     aria-label={`${label} usage`}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round((used ?? 1) * 100)}
-                    className="relative h-1.5 w-20 rounded-full bg-muted"
+                    className="relative h-1.5 w-10 rounded-full bg-muted sm:w-20"
                   >
                     <div
                       className={cn(
                         'h-full rounded-full transition-[width] duration-500',
-                        over ? 'bg-destructive' : near ? 'bg-warning' : 'bg-primary',
+                        over ? 'bg-destructive' : near ? 'bg-warning' : 'bg-foreground/70',
                       )}
                       style={{ width: percent(Math.min(used ?? 1, 1)) }}
                     />

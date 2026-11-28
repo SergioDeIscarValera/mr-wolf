@@ -44,12 +44,21 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 
 ## Look
 
-One palette in `src/index.css`, under the role names shadcn/ui uses
-(`primary`, `muted`, `destructive`...). Components name a role, never a colour.
+The poster of the film: black, the yellow of its title, the red behind it and
+paper gone cream. One palette in `src/index.css`, under the role names
+shadcn/ui uses (`primary`, `muted`, `destructive`...), plus `blood`, the red of
+the poster for shapes. Components name a role, never a colour.
+
+The name is set like the title of the film, in Alfa Slab One over a hard red
+shadow (`.title-card`, through `Wordmark`), and only there: everything else is
+Inter, with JetBrains Mono for code. `Logo` is the mark, a wolf in a bow tie.
 Icons are [Material Symbols](https://fonts.google.com/icons) through `Icon`,
-which builds in the SVG of each one it names and nothing else;
-text is Inter and code is JetBrains Mono. Fonts and icons ship with the app:
-nothing is fetched from another host.
+which builds in the SVG of each one it names and nothing else. Fonts and icons
+ship with the app: nothing is fetched from another host.
+
+Below 768 px the sessions and projects are a drawer behind the menu button,
+the usage meters lose their labels, and anything that only showed on hover is
+always there, sized for a finger.
 
 ## Cost
 

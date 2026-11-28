@@ -32,7 +32,7 @@ export function Composer({ busy, controls, onPrompt, onStop }: Props) {
         aria-label="Message"
         placeholder={busy ? 'Working on it. Stop it to send something else.' : "What's the job?"}
         rows={1}
-        className="field-sizing-content block max-h-48 min-h-10 w-full resize-none bg-transparent px-3.5 pt-3 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
+        className="field-sizing-content block max-h-48 min-h-10 w-full resize-none bg-transparent px-3.5 pt-3 text-base leading-relaxed md:text-sm outline-none placeholder:text-muted-foreground"
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}

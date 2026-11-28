@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
+import { Logo, Wordmark } from '@/components/Logo'
 import { Sidebar } from '@/components/Sidebar'
 import { UsageBar } from '@/components/UsageBar'
 import type { SessionChange } from '@/contracts.gen'
@@ -12,6 +13,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const { projects, sessions, usage, options, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   const [failure, setFailure] = useState<string>()
+  // On a narrow screen the sessions and projects are a drawer: whether it is out.
+  const [menu, setMenu] = useState(false)
   const session = sessions.find(({ id }) => id === selected)
   // What the last session was set to is what the next one starts on.
   const { model, effort, choose } = useChoice(options)
@@ -51,24 +54,34 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const problem = failure ?? error
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2.5 border-b px-4">
-        <Icon name="pets" className="text-primary" />
-        <h1 className="font-semibold tracking-tight">Mr. Wolf</h1>
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4">
+        <button
+          aria-label="Sessions and projects"
+          aria-expanded={menu}
+          className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+          onClick={() => setMenu(!menu)}
+        >
+          <Icon name={menu ? 'close' : 'menu'} className="text-[1.375rem]!" />
+        </button>
+        <Logo className="size-7" />
+        <h1 className="text-[1.0625rem]">
+          <Wordmark />
+        </h1>
         {problem && (
-          <p role="alert" className="ml-4 flex min-w-0 items-center gap-1.5 text-xs text-destructive">
+          <p role="alert" className="ml-2 flex min-w-0 items-center gap-1.5 text-xs text-destructive sm:ml-4">
             <Icon name="error" className="text-[1rem]!" />
             <span className="truncate" title={problem}>
               {problem}
             </span>
           </p>
         )}
-        <div className="ml-auto flex items-center gap-4">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-4">
           <UsageBar status={usage} />
           {onLogout && (
             <button
               aria-label="Log out"
               title="Log out"
-              className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:size-7"
               onClick={onLogout}
             >
               <Icon name="logout" className="text-[1.125rem]!" />
@@ -76,14 +89,28 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           )}
         </div>
       </header>
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
+        {menu && (
+          <button
+            aria-label="Close the menu"
+            className="absolute inset-0 z-30 bg-black/60 md:hidden"
+            onClick={() => setMenu(false)}
+          />
+        )}
         <Sidebar
+          open={menu}
           projects={projects}
           sessions={sessions}
           options={options}
           selected={selected}
-          onSelect={setSelected}
-          onOpen={(project) => void open(project)}
+          onSelect={(id) => {
+            setSelected(id)
+            setMenu(false)
+          }}
+          onOpen={(project) => {
+            setMenu(false)
+            void open(project)
+          }}
           onClose={(id) => void close(id)}
           onCreate={(name) => void shelve(() => api.createProject(name))}
           onRename={(name, next) => void shelve(() => api.renameProject(name, next))}
@@ -98,11 +125,21 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             onTurn={refresh}
           />
         ) : (
-          <main className="grid flex-1 place-items-center p-6">
-            <div className="max-w-xs text-center text-muted-foreground">
-              <Icon name="forum" className="mb-3 text-[2rem]! text-muted-foreground/60" />
-              <p className="text-sm text-foreground">No session open here.</p>
-              <p>Pick the project to work in, on the left.</p>
+          <main className="grid min-w-0 flex-1 place-items-center p-6">
+            <div className="max-w-sm text-center">
+              <p className="text-[clamp(2rem,9vw,3.25rem)]">
+                <Wordmark />
+              </p>
+              <p className="mt-4 text-base text-foreground">I solve problems.</p>
+              <p className="mt-1 text-muted-foreground">
+                Pick the project with the problem, and tell me what it is.
+              </p>
+              <button
+                className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:hidden"
+                onClick={() => setMenu(true)}
+              >
+                Pick a project
+              </button>
             </div>
           </main>
         )}

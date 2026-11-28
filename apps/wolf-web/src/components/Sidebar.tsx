@@ -7,6 +7,8 @@ import { modelName } from '@/lib/options'
 import { cn } from '@/lib/utils'
 
 interface Props extends ProjectActions {
+  /** On a narrow screen it is a drawer: whether it is out. A wide one always shows it. */
+  open: boolean
   projects: Project[]
   sessions: SessionInfo[]
   options?: Options
@@ -19,6 +21,7 @@ interface Props extends ProjectActions {
 const heading = 'px-4 pt-4 pb-1.5 text-xs font-medium text-muted-foreground'
 
 export function Sidebar({
+  open,
   projects,
   sessions,
   options,
@@ -29,7 +32,13 @@ export function Sidebar({
   ...actions
 }: Props) {
   return (
-    <nav aria-label="Sessions and projects" className="flex w-64 shrink-0 flex-col border-r bg-card">
+    <nav
+      aria-label="Sessions and projects"
+      className={cn(
+        'absolute inset-y-0 left-0 z-40 flex w-[min(20rem,86vw)] shrink-0 flex-col border-r bg-card transition-transform duration-200 md:static md:w-68 md:translate-x-0',
+        !open && '-translate-x-full',
+      )}
+    >
       <h2 className={heading}>Sessions</h2>
       <ul className="max-h-[40%] shrink-0 overflow-y-auto px-2">
         {sessions.length === 0 && (
@@ -45,7 +54,7 @@ export function Sidebar({
           >
             <button
               aria-current={session.id === selected}
-              className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none"
+              className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none pointer-coarse:py-2.5"
               onClick={() => onSelect(session.id)}
             >
               <span className="grid size-4 shrink-0 place-items-center">
@@ -56,13 +65,13 @@ export function Sidebar({
                 )}
               </span>
               <span className="truncate">{session.project}</span>
-              <span className="ml-auto shrink-0 text-xs text-muted-foreground group-hover:hidden group-focus-within:hidden">
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground group-hover:hidden group-focus-within:hidden pointer-coarse:hidden">
                 {modelName(options, session.model)}
               </span>
             </button>
             <button
               aria-label={`Close ${session.project}`}
-              className="mr-1 hidden size-6 place-items-center rounded-md text-muted-foreground outline-none group-hover:grid group-focus-within:grid hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="mr-1 hidden size-6 place-items-center rounded-md text-muted-foreground outline-none group-hover:grid group-focus-within:grid pointer-coarse:grid pointer-coarse:size-9 hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => onClose(session.id)}
             >
               <Icon name="close" className="text-[1rem]!" />
