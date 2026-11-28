@@ -7,6 +7,8 @@ from wolf_contracts.engine import (
     COMMAND,
     EVENT,
     Media,
+    MediaShared,
+    Prompt,
     ToolResult,
 )
 
@@ -20,7 +22,7 @@ EVENTS = [
     {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": 1795365000}}},
 ]
 COMMANDS = [
-    {"type": "prompt", "text": "Clean the car."},
+    {"type": "prompt", "text": "Clean the car.", "media": []},
     {"type": "permission.answer", "request_id": "r1", "allow": True, "reason": None},
     {"type": "cancel", "reason": None},
 ]
@@ -57,3 +59,12 @@ def test_a_tool_result_carries_its_media_with_bytes_or_by_id() -> None:
         "id": "m1",
     }
     assert ToolResult(call_id="c1", output="").media == []
+
+
+def test_media_travel_both_ways_with_a_prompt_and_from_the_agent() -> None:
+    attached = Prompt(text="What is this?", media=[Media(mime="image/png", id="m1", size=3)])
+    assert COMMAND.validate_json(attached.model_dump_json()) == attached
+    assert Prompt(text="Hello.").media == []
+    shared = MediaShared(media=[Media(mime="application/pdf", name="invoice.pdf", data="AAAA")])
+    assert EVENT.validate_json(shared.model_dump_json()) == shared
+    assert shared.model_dump()["type"] == "media"
