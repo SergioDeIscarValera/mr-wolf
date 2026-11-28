@@ -2,10 +2,10 @@
 
 import re
 
+from wolf_agent.persona import BROWSER, RULES, WOLFE, browser_note
 from wolf_agent.persona import LINES as FILM
-from wolf_agent.persona import RULES, WOLFE
 
-LINES = [line for line in RULES.splitlines() if line and not line.startswith("#")]
+LINES = [line for line in (RULES + BROWSER).splitlines() if line and not line.startswith("#")]
 ENTRY = re.compile(r'- When: (.+)\n  EN: "(.+)"\n  ES: "(.+)"\n')
 
 
@@ -44,3 +44,10 @@ def test_every_line_of_the_film_has_its_moment_and_both_languages() -> None:
 
 def test_a_session_is_told_the_rules_and_then_the_lines() -> None:
     assert WOLFE.index("Use at most one line in a reply.") < WOLFE.index("- When:")
+
+
+def test_a_session_with_a_browser_is_told_which_browser_is_which() -> None:
+    note = browser_note({"server": "072d", "laptop": "40cc"})
+    assert 'The browser called "laptop" has the device id 40cc.\n' in note
+    assert "Never type a password" in note
+    assert browser_note({}).rstrip().endswith("without a clear yes.")
