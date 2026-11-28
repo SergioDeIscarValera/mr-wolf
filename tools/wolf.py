@@ -7,7 +7,9 @@ import argparse
 import contextlib
 import getpass
 import ipaddress
+import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -19,6 +21,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 ENV = REPO / "infra" / ".env"
 SERVICE = "wolf-api.service"
+UPDATE = "wolf-update"
+RELEASE = re.compile(r"refs/tags/v(\d+)\.(\d+)\.(\d+)$")
 COMPOSE = ("docker", "compose", "--env-file", str(ENV), "-f", str(REPO / "infra" / "compose.yaml"))
 PORTS = ("WOLF_WEB_PORT", "WOLF_API_PORT")
 WEB = REPO / "apps" / "wolf-web"
@@ -47,6 +51,8 @@ def problems(env: dict[str, str]) -> list[str]:
     for name in PORTS:
         if not env.get(name, "").isdigit():
             found.append(f"{name} is not a port: {env.get(name, '')!r}")
+    if env.get("WOLF_AUTO_UPDATE", "") not in ("", "daily"):
+        found.append(f"WOLF_AUTO_UPDATE is {env['WOLF_AUTO_UPDATE']!r}, not empty or 'daily'")
     host = env.get("WOLF_WEB_HOST") or LOCAL
     try:
         beyond = not ipaddress.ip_address(host).is_loopback
@@ -101,6 +107,45 @@ WantedBy=default.target
 """
 
 
+def update_units(repo: Path, path: str) -> dict[str, str]:
+    """The service that moves the checkout to the latest release, and the timer that runs it."""
+    here = str(repo).replace("%", "%%")
+    service = f"""\
+[Unit]
+Description=Mr. Wolf moves to the latest release
+
+[Service]
+Type=oneshot
+WorkingDirectory={here}
+Environment="PATH={path.replace("%", "%%")}"
+ExecStart="{here}/wolf" update
+"""
+    timer = """\
+[Unit]
+Description=Mr. Wolf looks for a release every day
+
+[Timer]
+OnCalendar=daily
+# Not every deployment at midnight, and not missed by a machine that was off.
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+"""
+    return {f"{UPDATE}.service": service, f"{UPDATE}.timer": timer}
+
+
+def latest(refs: str) -> str | None:
+    """The highest release among the tags `git ls-remote` lists."""
+    found = [
+        tuple(int(part) for part in match.groups())
+        for line in refs.splitlines()
+        if (match := RELEASE.search(line))
+    ]
+    return "v{}.{}.{}".format(*max(found)) if found else None
+
+
 def run(*command: str, cwd: Path = REPO) -> None:
     subprocess.run(command, check=True, cwd=cwd)
 
@@ -146,13 +191,20 @@ def up() -> None:
     if built(env):
         run("pnpm", "install", "--frozen-lockfile", cwd=WEB)
         run("pnpm", "build", cwd=WEB)
-    target = Path.home() / ".config" / "systemd" / "user" / SERVICE
-    target.parent.mkdir(parents=True, exist_ok=True)
+    units = Path.home() / ".config" / "systemd" / "user"
+    units.mkdir(parents=True, exist_ok=True)
     host = env.get("WOLF_WEB_HOST") or LOCAL
-    target.write_text(unit(REPO, os.environ["PATH"], built(env), host))
+    path = os.environ["PATH"]
+    for name, text in {
+        SERVICE: unit(REPO, path, built(env), host),
+        **update_units(REPO, path),
+    }.items():
+        (units / name).write_text(text)
     run("systemctl", "--user", "daemon-reload")
     run("systemctl", "--user", "enable", "--quiet", SERVICE)
     run("systemctl", "--user", "restart", SERVICE)
+    daily = "enable" if env.get("WOLF_AUTO_UPDATE") else "disable"
+    run("systemctl", "--user", daily, "--now", "--quiet", f"{UPDATE}.timer")
     if not built(env):
         run(*COMPOSE, "up", "--detach", "--build", "--quiet-pull")
     web = f"http://{reach(env)}:{env['WOLF_WEB_PORT']}"
@@ -161,6 +213,58 @@ def up() -> None:
     print(f"Mr. Wolf is at {web}")
     if not lingers():
         print("It stops when this user logs out. To keep it up: loginctl enable-linger")
+
+
+def git(*arguments: str) -> str:
+    done = subprocess.run(("git", *arguments), cwd=REPO, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def working(env: dict[str, str]) -> bool:
+    """Whether a session is in the middle of a turn. An API that does not answer has none."""
+    url = f"http://{LOCAL}:{env['WOLF_API_PORT']}/sessions"
+    if built(env):
+        url = f"http://{reach(env)}:{env['WOLF_WEB_PORT']}/api/sessions"
+    headers = {}
+    if secret := env.get("WOLF_SECRET"):
+        # The API signs its own way in: the same code that checks the cookie writes this one.
+        script = "import sys; from wolf_api.auth import COOKIE, issue; "
+        script += "print(f'{COOKIE}={issue(sys.stdin.read())}')"
+        python = str(REPO / ".venv" / "bin" / "python")
+        signed = subprocess.run(
+            (python, "-c", script), input=secret, capture_output=True, text=True
+        )
+        headers["Cookie"] = signed.stdout.strip()
+    try:
+        request = urllib.request.Request(url, headers=headers)  # noqa: S310 -- built here
+        with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
+            return any(session["state"] == "busy" for session in json.load(response))
+    except OSError:
+        return False
+
+
+def update(force: bool = False) -> None:
+    """Moves the checkout to the latest release and restarts on it. Never backwards."""
+    env = settings()
+    tag = latest(git("ls-remote", "--tags", "--refs", "origin", "v*"))
+    if tag is None:
+        sys.exit("There is no release to move to.")
+    git("fetch", "--quiet", "origin", "tag", tag)
+    held = subprocess.run(("git", "merge-base", "--is-ancestor", tag, "HEAD"), cwd=REPO)
+    if held.returncode == 0:
+        print(f"Nothing to do: this checkout already holds {tag}.")
+        return
+    if git("status", "--porcelain", "--untracked-files=no"):
+        sys.exit("The checkout has changes of its own. Nothing was touched.")
+    if not force and working(env):
+        print(
+            f"{tag} is out, and a session is working. Not now: `./wolf update --force` if it must."
+        )
+        return
+    git("switch", "--quiet", "--detach", tag)
+    # The command that starts the release is the one the release ships.
+    run(str(REPO / "wolf"), "up")
+    print(f"Now on {tag}.")
 
 
 def reach(env: dict[str, str]) -> str:
@@ -196,7 +300,8 @@ def password() -> None:
 
 def down() -> None:
     env = settings()
-    subprocess.run(("systemctl", "--user", "disable", "--now", "--quiet", SERVICE), cwd=REPO)
+    for name in (SERVICE, f"{UPDATE}.timer"):
+        subprocess.run(("systemctl", "--user", "disable", "--now", "--quiet", name), cwd=REPO)
     if not built(env):
         run(*COMPOSE, "down")
 
@@ -210,6 +315,8 @@ def status() -> None:
         url = f"http://{host}:{env[port]}"
         print(f"{name}  {'up  ' if healthy(url + path, 2) else 'down'}  {url}")
     print(f"survives a logout: {'yes' if lingers() else 'no (loginctl enable-linger)'}")
+    print(f"version: {git('describe', '--tags', '--always')}")
+    print(f"looks for a release: {env.get('WOLF_AUTO_UPDATE') or 'only when told (./wolf update)'}")
 
 
 def logs(part: str) -> None:
@@ -227,6 +334,9 @@ def main() -> None:
     commands.add_parser("down", help="stop it and keep it stopped")
     commands.add_parser("status", help="say what is up")
     commands.add_parser("password", help="set the password that opens it")
+    commands.add_parser("update", help="move to the latest release").add_argument(
+        "--force", action="store_true", help="even while a session is working"
+    )
     commands.add_parser("logs", help="follow the logs").add_argument(
         "part", nargs="?", default="api", choices=("api", "web")
     )
@@ -234,6 +344,8 @@ def main() -> None:
     try:
         if args.command == "logs":
             logs(args.part)
+        elif args.command == "update":
+            update(args.force)
         else:
             {"up": up, "down": down, "status": status, "password": password}[args.command]()
     except subprocess.CalledProcessError as failed:

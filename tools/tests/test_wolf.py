@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from wolf import problems, read_env, set_env, unit
+from wolf import latest, problems, read_env, set_env, unit, update_units
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "infra" / ".env.example"
 
@@ -42,6 +42,21 @@ class WolfTest(unittest.TestCase):
             set_env(text, {"WOLF_SECRET": "new", "WOLF_PASSWORD_HASH": "scrypt:a:b"}),
             "# kept\nWOLF_SECRET=new\nWOLF_MODEL=\nWOLF_PASSWORD_HASH=scrypt:a:b\n",
         )
+
+    def test_the_latest_release_is_the_highest_version_not_the_last_listed(self) -> None:
+        refs = (
+            "aaa\trefs/tags/v0.9.0\nbbb\trefs/tags/v0.10.0\nccc\trefs/tags/v0.2.1\n"
+            "ddd\trefs/tags/v1.0.0-rc1\neee\trefs/tags/nightly\n"
+        )
+        self.assertEqual(latest(refs), "v0.10.0")
+        self.assertIsNone(latest("eee\trefs/tags/nightly\n"))
+
+    def test_the_update_runs_daily_from_the_checkout(self) -> None:
+        units = update_units(Path("/srv/my wolf"), "/usr/bin")
+        self.assertIn('ExecStart="/srv/my wolf/wolf" update\n', units["wolf-update.service"])
+        self.assertIn("Type=oneshot\n", units["wolf-update.service"])
+        self.assertIn("OnCalendar=daily\n", units["wolf-update.timer"])
+        self.assertIn("Persistent=true\n", units["wolf-update.timer"])
 
     def test_the_unit_runs_the_checkout_on_its_settings(self) -> None:
         text = unit(Path("/srv/my wolf/100%"), "/usr/bin:/home/me/.local/bin")
