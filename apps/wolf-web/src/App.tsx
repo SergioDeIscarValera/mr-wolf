@@ -54,7 +54,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
 
   const problem = failure ?? error
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-(--screen) flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4">
         <button
           aria-label={t('app.menu')}
