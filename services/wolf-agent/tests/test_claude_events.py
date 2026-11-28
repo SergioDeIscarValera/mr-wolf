@@ -38,11 +38,15 @@ def test_a_turn_becomes_contract_events() -> None:
     ]
 
 
-def output_of(content: object) -> str:
+def result_of(content: object) -> wire.ToolResult:
     message = sdk.UserMessage(content=[sdk.ToolResultBlock(tool_use_id="c1", content=content)])  # type: ignore[arg-type]
     (event,) = translate(message)
     assert isinstance(event, wire.ToolResult)
-    return event.output
+    return event
+
+
+def output_of(content: object) -> str:
+    return result_of(content).output
 
 
 def test_a_question_is_not_one_more_tool_in_the_transcript() -> None:
@@ -53,10 +57,12 @@ def test_a_question_is_not_one_more_tool_in_the_transcript() -> None:
     assert list(translate(asking)) == []
 
 
-def test_a_screenshot_is_named_and_not_carried() -> None:
-    picture = {"type": "image", "source": {"type": "base64", "data": "A" * 400_000}}
-    assert output_of([{"type": "text", "text": "Took it."}, picture]) == "Took it.\n[image, 292 KB]"
-    assert output_of("plain") == "plain"
+def test_a_screenshot_travels_as_media_and_never_in_the_text() -> None:
+    source = {"type": "base64", "media_type": "image/jpeg", "data": "A" * 400_000}
+    taken = result_of([{"type": "text", "text": "Took it."}, {"type": "image", "source": source}])
+    assert taken.output == "Took it."
+    assert taken.media == [wire.Media(mime="image/jpeg", size=300_000, data="A" * 400_000)]
+    assert (output_of("plain"), result_of("plain").media) == ("plain", [])
     assert output_of(None) == ""
 
 
