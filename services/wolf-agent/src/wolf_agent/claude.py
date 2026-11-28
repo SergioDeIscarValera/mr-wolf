@@ -10,9 +10,12 @@ from uuid import uuid4
 import claude_agent_sdk as sdk
 
 from wolf_agent.claude_events import QUESTION, models, translate, usage
-from wolf_agent.claude_files import Inbox, message, outbox
+from wolf_agent.claude_files import LIMIT, Inbox, message, outbox
 from wolf_agent.engine import Engine, EngineError, Session, SessionSpec
 from wolf_contracts import engine as wire
+
+# The largest message read from the CLI: the largest file, as base64, with room to spare.
+MESSAGE_BYTES = LIMIT * 2
 
 
 class _Stderr(deque[str]):
@@ -89,6 +92,9 @@ class ClaudeSession(Session):
                 # The CLI has a flag for its browser extension and the SDK no option of its own.
                 extra_args={"chrome": None} if spec.browser else {},
                 mcp_servers={"wolf": outbox(spec.cwd, self._emit)},
+                # One message of the CLI carries a whole file when a tool reads one: the megabyte
+                # the SDK allows by default is less than a PDF of a few pages.
+                max_buffer_size=MESSAGE_BYTES,
             )
         )
 

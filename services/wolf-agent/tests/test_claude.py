@@ -85,6 +85,8 @@ async def test_a_prompt_runs_a_turn_in_the_directory_with_the_instructions() -> 
 def test_a_session_gets_the_browser_only_when_its_spec_says_so() -> None:
     plain: FakeClient = ClaudeSession(SPEC, client=FakeClient)._client  # type: ignore[arg-type, assignment]
     assert (plain.options.extra_args, plain.options.permission_mode) == ({}, None)
+    # Room for a message of the CLI that carries a whole file.
+    assert (plain.options.max_buffer_size or 0) >= 25 * 1024 * 1024 * 4 // 3
     spec = SessionSpec(cwd=Path("/srv/project"), browser=True, permissions="auto")
     browsing: FakeClient = ClaudeSession(spec, client=FakeClient)._client  # type: ignore[arg-type, assignment]
     assert browsing.options.extra_args == {"chrome": None}
