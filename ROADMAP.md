@@ -61,11 +61,18 @@ What the trial on a real server found, with Brave from a snap on Ubuntu:
   every browser signed in to that account, the owner's laptop included. Mr.
   Wolf must pin the browser of the server by its device id, or an agent could
   drive the wrong one.
-- It needs a desktop session that is logged in and a browser that is open and
-  signed in to the same account and organisation as Claude Code.
+- That same link is a feature: from the server, a session drove the browser on
+  the laptop of the person talking to it, with nothing installed there but the
+  extension. Watching the agent work is then looking at one's own browser.
+- It needs a desktop session that is logged in, and a browser signed in to the
+  same account and organisation as Claude Code. A locked screen is no
+  obstacle, and the browser can be opened by a command when it is closed.
 
 - [ ] A session drives the browser of the server through the Claude extension,
       each action behind the same permission prompt
+- [ ] A session picks its browser: the one of the server, or the one of the
+      person talking to it, on their own machine
+- [ ] The server opens its browser by itself when a session needs it
 - [ ] A live view of the agent's tab from the chat
 - [ ] Taking control of that tab
 
