@@ -16,10 +16,12 @@ streamed updates, permission requests and cancellation.
 | Event | `text` | The agent said something |
 | Event | `tool.call`, `tool.result` | The agent used a tool, paired by `call_id` |
 | Event | `permission.request` | The agent waits for a `permission.answer` |
+| Event | `question.request` | The agent asks, with choices, and waits for a `question.answer` |
 | Event | `turn.finished` | The turn ended: `completed`, `cancelled`, `failed` or `refused` |
 | Event | `usage` | How much of each allowance window is used, from 0 to 1, and when it resets if it has started |
 | Command | `prompt` | Start a turn |
 | Command | `permission.answer` | Allow or deny a request, by `request_id` |
+| Command | `question.answer` | Answer a question, by `request_id`: each question with the choice taken |
 | Command | `cancel` | Stop the turn in progress, with an optional reason |
 
 ## API
@@ -30,9 +32,11 @@ commands and stream its events, so the two contracts share their messages.
 | Model | Where | Meaning |
 | --- | --- | --- |
 | `Project` | `GET /projects` | A directory sessions may work in |
-| `Options` | `GET /options` | The models and efforts a session can open with, and the defaults |
+| `ProjectRequest` | `POST /projects`, `PATCH /projects/{name}` | The name of a new project, or the new name of one: a single visible path segment |
+| `Options` | `GET /options` | The models and efforts a session can run on, the defaults, and the levels: a model and an effort under one name |
 | `SessionRequest` | `POST /sessions` | The project to open, the engine session to resume, and the model and effort if chosen |
-| `SessionInfo` | `/sessions` | A session and whether it is `idle`, `busy` or `closed` |
+| `SessionChange` | `PATCH /sessions/{id}` | The model and the effort an open session runs on from its next turn |
+| `SessionInfo` | `/sessions` | A session: whether it is `idle`, `busy` or `closed`, its title, taken from its first prompt, and when it was last active |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
 | `Access` | `GET /access` | Whether the deployment asks for a login, and whether the caller is logged in |

@@ -4,6 +4,26 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.3.0 (2026-11-28)
+
+The look, and what a day of using it asked for.
+
+- **The film on the screen.** The colours of the poster, the name set like its
+  title, and a mark of its own: a wolf, in a bow tie when there is room.
+- **A phone.** The projects and sessions fold into a drawer, everything that
+  hid behind a hover is there for a finger, and the page shrinks with the
+  keyboard instead of sliding off the screen.
+- **English and Spanish.** The screen speaks the language of the browser.
+- **Projects and their sessions.** One tree: each project with its sessions
+  under it, named by their first prompt, the last one touched first. A project
+  is made, renamed and binned from there; a bin, so nothing is erased. Closing
+  a session asks first.
+- **How hard to think.** Four levels, or the model and the effort behind them,
+  set inside the chat and changed between turns without losing the
+  conversation.
+- **Questions.** When the agent asks with choices, they are rows to pick, one
+  or several, or the person's own words.
+
 ## v0.2.0 (2026-11-28)
 
 On the server: run it on a machine at home and reach it from another one.

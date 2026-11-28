@@ -19,11 +19,15 @@ class Journal:
     def start(self, info: SessionInfo, frames: list[Frame]) -> None:
         # What the agent read from a project ends up here: nobody else's to see.
         self._directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        meta = info.model_dump(include={"id", "project", "model", "effort"})
-        (self._directory / META).write_text(json.dumps(meta))
+        self.describe(info)
         (self._directory / FRAMES).touch()
         for frame in frames:
             self.append(frame)
+
+    def describe(self, info: SessionInfo) -> None:
+        """Writes who the session is, again when that changes."""
+        meta = info.model_dump(include={"id", "project", "model", "effort"})
+        (self._directory / META).write_text(json.dumps(meta))
 
     def append(self, frame: Frame) -> None:
         """Frames only ever get added, one a line, so a reader of the file is never wrong."""
@@ -45,6 +49,10 @@ class Journal:
             kept = "".join(frame.model_dump_json() + "\n" for frame in frames)
             (self._directory / FRAMES).write_text(kept)
         return SessionInfo(state="idle", **meta), frames
+
+    def written_at(self) -> float:
+        """When the last frame was written, as the clock of the machine had it."""
+        return (self._directory / FRAMES).stat().st_mtime
 
     def delete(self) -> None:
         shutil.rmtree(self._directory, ignore_errors=True)

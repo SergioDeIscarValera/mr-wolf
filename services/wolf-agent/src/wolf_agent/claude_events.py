@@ -12,6 +12,8 @@ from wolf_contracts import engine as wire
 # The most text one tool result carries. Past it the middle goes: the start says what ran
 # and the end how it finished.
 LIMIT = 50_000
+# The tool the CLI asks the person a question with.
+QUESTION = "AskUserQuestion"
 
 
 def _output(content: object) -> str:
@@ -51,6 +53,9 @@ def translate(message: object) -> Iterator[wire.Event]:
                 match block:
                     case sdk.TextBlock(text=text):
                         yield wire.Text(text=text)
+                    case sdk.ToolUseBlock(name=tool) if tool == QUESTION:
+                        # A question reaches the person as a `question.request`, not as a tool.
+                        pass
                     case sdk.ToolUseBlock(id=call_id, name=tool, input=tool_input):
                         yield wire.ToolCall(call_id=call_id, tool=tool, input=tool_input)
         case sdk.UserMessage(content=list() as blocks):

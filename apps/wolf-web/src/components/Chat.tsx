@@ -3,14 +3,16 @@ import { Composer } from '@/components/Composer'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { TranscriptItem } from '@/components/TranscriptItem'
-import type { Command, SessionInfo } from '@/contracts.gen'
+import { Thinking } from '@/components/Thinking'
+import type { Command, Options, SessionChange, SessionInfo } from '@/contracts.gen'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
-import { effortName } from '@/lib/options'
+import { t } from '@/lib/i18n'
 
 interface Props {
   session: SessionInfo
-  model?: string
+  options?: Options
+  onChange: (id: string, change: SessionChange) => void
   onTurn: () => void
 }
 
@@ -19,7 +21,7 @@ const NEAR_PX = 80
 const PAGE = 150
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
+export const Chat = memo(function Chat({ session, options, onChange, onTurn }: Props) {
   const { transcript, connected } = useSession(session.id)
   const { items, busy, last } = transcript
   const [shown, setShown] = useState(PAGE)
@@ -55,9 +57,14 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
     },
     [send],
   )
+  const reply = useCallback(
+    (requestId: string, answers: Record<string, string>) =>
+      void send({ type: 'question.answer', request_id: requestId, answers }),
+    [send],
+  )
 
   return (
-    <section aria-label={`Session in ${session.project}`} className="flex min-w-0 flex-1 flex-col">
+    <section aria-label={t('chat.label', { project: session.project })} className="flex min-w-0 flex-1 flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
         <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
         <h2 className="truncate font-medium">{session.project}</h2>
@@ -65,11 +72,9 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
           {!connected && (
             <span className="flex items-center gap-1.5 text-warning">
               <Spinner className="size-3 text-warning" />
-              Reconnecting
+              {t('chat.reconnecting')}
             </span>
           )}
-          {model && <span>{model}</span>}
-          {session.effort && <span>{effortName(session.effort)} effort</span>}
         </span>
       </header>
 
@@ -80,11 +85,11 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
           following.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX
         }}
       >
-        <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-4 py-6">
+        <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
           {items.length === 0 && (
             <div className="m-auto text-center text-muted-foreground">
-              <p className="text-sm text-foreground">Nothing said yet.</p>
-              <p>Describe the job. It works in {session.project} and asks before it acts.</p>
+              <p className="text-sm text-foreground">{t('chat.empty.title')}</p>
+              <p>{t('chat.empty.body', { project: session.project })}</p>
             </div>
           )}
           {items.length > shown && (
@@ -92,7 +97,7 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
               className="mx-auto rounded-md px-3 py-1 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => setShown((count) => count + PAGE)}
             >
-              Show earlier
+              {t('chat.earlier')}
             </button>
           )}
           {items.slice(-shown).map((item) => (
@@ -101,18 +106,19 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
               item={item}
               answered={item.kind === 'permission' && answered.includes(item.request.request_id)}
               onAnswer={answer}
+              onReply={reply}
             />
           ))}
           {busy && (
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
               <Spinner className="size-3.5" />
-              Working
+              {t('chat.working')}
             </p>
           )}
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+      <div className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-4">
         {error && (
           <p role="alert" className="mb-2 flex items-center gap-2 text-xs text-destructive">
             <Icon name="error" className="text-[1rem]!" />
@@ -121,6 +127,15 @@ export const Chat = memo(function Chat({ session, model, onTurn }: Props) {
         )}
         <Composer
           busy={busy}
+          controls={
+            <Thinking
+              options={options}
+              model={session.model}
+              effort={session.effort}
+              disabled={busy}
+              onChange={(change) => onChange(session.id, change)}
+            />
+          }
           onPrompt={(text) => void send({ type: 'prompt', text })}
           onStop={() => void send({ type: 'cancel' })}
         />

@@ -1,16 +1,18 @@
 import { memo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
+import { QuestionCard } from '@/components/QuestionCard'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import type { Item } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
 const ENDS = {
-  refused: { icon: 'block', tone: 'text-warning', label: 'Not started' },
-  failed: { icon: 'error', tone: 'text-destructive', label: 'Failed' },
-  cancelled: { icon: 'stop_circle', tone: 'text-muted-foreground', label: 'Stopped' },
-  completed: { icon: 'check_circle', tone: 'text-muted-foreground', label: 'Done' },
+  refused: { icon: 'block', tone: 'text-warning' },
+  failed: { icon: 'error', tone: 'text-destructive' },
+  cancelled: { icon: 'stop_circle', tone: 'text-muted-foreground' },
+  completed: { icon: 'check_circle', tone: 'text-muted-foreground' },
 } as const
 
 /** The one line that says what a tool was asked: a command, a path, or the first value. */
@@ -26,10 +28,16 @@ interface Props {
   item: Item
   answered: boolean
   onAnswer: (requestId: string, allow: boolean) => void
+  onReply: (requestId: string, answers: Record<string, string>) => void
 }
 
 /** Drawn again only when its own item changes: a transcript grows one item at a time. */
-export const TranscriptItem = memo(function TranscriptItem({ item, answered, onAnswer }: Props) {
+export const TranscriptItem = memo(function TranscriptItem({
+  item,
+  answered,
+  onAnswer,
+  onReply,
+}: Props) {
   switch (item.kind) {
     case 'prompt':
       return (
@@ -60,7 +68,7 @@ export const TranscriptItem = memo(function TranscriptItem({ item, answered, onA
               className={cn('text-[1.125rem]!', waiting ? 'text-warning' : 'text-muted-foreground')}
             />
             <span>
-              {waiting ? 'Wants to use' : 'Asked to use'}{' '}
+              {t(waiting ? 'permission.wants' : 'permission.asked')}{' '}
               <span className="font-medium">{item.request.tool}</span>
             </span>
           </p>
@@ -68,27 +76,29 @@ export const TranscriptItem = memo(function TranscriptItem({ item, answered, onA
           {waiting && (
             <div className="flex gap-2">
               <Button size="sm" onClick={() => onAnswer(item.request.request_id, true)}>
-                Allow
+                {t('permission.allow')}
               </Button>
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => onAnswer(item.request.request_id, false)}
               >
-                Deny
+                {t('permission.deny')}
               </Button>
             </div>
           )}
         </div>
       )
     }
+    case 'question':
+      return <QuestionCard item={item} onReply={onReply} />
     case 'end': {
       const end = ENDS[item.outcome]
       return (
         <p className={cn('flex items-start gap-2 text-xs', end.tone)}>
           <Icon name={end.icon} className="text-[1rem]!" />
           <span>
-            {end.label}
+            {t(`end.${item.outcome}`)}
             {item.detail && <span className="text-muted-foreground">. {item.detail}</span>}
           </span>
         </p>
@@ -127,7 +137,7 @@ function Tool({ item }: { item: Extract<Item, { kind: 'tool' }> }) {
             <pre className={block}>{JSON.stringify(item.call.input, null, 2)}</pre>
             {item.result && (
               <pre className={cn(block, item.result.is_error && 'text-destructive')}>
-                {item.result.output || 'No output.'}
+                {item.result.output || t('tool.none')}
               </pre>
             )}
           </div>

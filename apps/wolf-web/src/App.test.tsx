@@ -5,7 +5,7 @@ import App from '@/App'
 import type { Frame } from '@/contracts.gen'
 import { api } from '@/lib/api'
 
-const SESSION = { id: 'a1', project: 'car', state: 'idle' } as const
+const SESSION = { id: 'a1', project: 'car', state: 'idle', active_at: 1 } as const
 let socket: { onmessage?: (message: { data: string }) => void; close: () => void }
 const receive = (...events: Frame['event'][]) =>
   events.forEach((event, index) => socket.onmessage?.({ data: JSON.stringify({ seq: index + 1, event }) }))
@@ -18,6 +18,7 @@ beforeEach(() => {
     models: [{ id: 'haiku', name: 'Haiku 5.5', efforts: ['low', 'medium'] }],
     model: 'haiku',
     effort: 'medium',
+    levels: [],
   })
   vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: { five_hour: 0.8 } })
   vi.spyOn(api, 'send').mockResolvedValue()
@@ -34,8 +35,9 @@ beforeEach(() => {
 test('a session opens from a project, takes a prompt and asks before using a tool', async () => {
   const user = userEvent.setup()
   const { unmount } = render(<App />)
-  await screen.findByText('Haiku 5.5')
-  await user.click(await screen.findByRole('button', { name: /car/ }))
+  // The options say what a new session starts on: wait for them.
+  await waitFor(() => expect(vi.mocked(api.options).mock.results[0]?.type).toBe('return'))
+  await user.click(await screen.findByRole('button', { name: 'New session in car' }))
   expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium' })
   await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
   expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.' })
@@ -57,8 +59,8 @@ test('a failure of the engine is said, and the models arrive once it works again
   const { unmount } = render(<App />)
   expect((await screen.findByRole('alert')).textContent).toContain('Not logged in.')
   await vi.advanceTimersByTimeAsync(30_000)
-  expect(await screen.findByText('Haiku 5.5')).toBeTruthy()
-  expect(screen.queryByRole('alert')).toBeNull()
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(api.options).toHaveBeenCalledTimes(2)
   unmount()
   vi.useRealTimers()
 })

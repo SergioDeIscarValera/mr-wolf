@@ -45,6 +45,14 @@ def output_of(content: object) -> str:
     return event.output
 
 
+def test_a_question_is_not_one_more_tool_in_the_transcript() -> None:
+    asking = sdk.AssistantMessage(
+        content=[sdk.ToolUseBlock(id="c1", name="AskUserQuestion", input={"questions": []})],
+        model="opus",
+    )
+    assert list(translate(asking)) == []
+
+
 def test_a_screenshot_is_named_and_not_carried() -> None:
     picture = {"type": "image", "source": {"type": "base64", "data": "A" * 400_000}}
     assert output_of([{"type": "text", "text": "Took it."}, picture]) == "Took it.\n[image, 292 KB]"

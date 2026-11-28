@@ -1,7 +1,14 @@
 import pytest
 from pydantic import ValidationError
 
-from wolf_contracts.api import Frame, SessionInfo, SessionRequest, schema
+from wolf_contracts.api import (
+    Frame,
+    ProjectRequest,
+    SessionChange,
+    SessionInfo,
+    SessionRequest,
+    schema,
+)
 from wolf_contracts.engine import Prompt, Text
 
 
@@ -33,3 +40,36 @@ def test_a_session_request_only_takes_a_known_effort() -> None:
     assert SessionRequest.model_validate_json(request.model_dump_json()) == request
     with pytest.raises(ValidationError):
         SessionRequest.model_validate({"project": "car", "effort": "heroic"})
+
+
+def test_a_question_and_its_answer_are_both_part_of_the_transcript() -> None:
+    asked = {
+        "type": "question.request",
+        "request_id": "q1",
+        "questions": [{"question": "Cans or bottles?", "options": [{"label": "Cans"}]}],
+    }
+    answered = {
+        "type": "question.answer",
+        "request_id": "q1",
+        "answers": {"Cans or bottles?": "Cans"},
+    }
+    for seq, event in enumerate((asked, answered), start=1):
+        frame = Frame.model_validate({"seq": seq, "event": event})
+        assert Frame.model_validate_json(frame.model_dump_json()) == frame
+    assert {"QuestionRequest", "QuestionAnswer", "Question", "Choice"} <= schema()["$defs"].keys()
+
+
+def test_a_project_name_is_one_visible_path_segment() -> None:
+    for name in ("car", "The Bonnie situation", "wolf-web_2.0"):
+        assert ProjectRequest(name=name).name == name
+    for name in ("", ".hidden", "..", "a/b", "../etc", "-rf", " car", "x" * 65):
+        with pytest.raises(ValidationError):
+            ProjectRequest(name=name)
+
+
+def test_a_session_change_names_only_what_changes() -> None:
+    assert SessionChange().model_dump() == {"model": None, "effort": None}
+    assert SessionChange(effort="high").effort == "high"
+    with pytest.raises(ValidationError):
+        SessionChange.model_validate({"effort": "heroic"})
+    assert {"SessionChange", "Level"} <= schema()["$defs"].keys()

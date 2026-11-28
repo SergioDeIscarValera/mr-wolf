@@ -34,8 +34,8 @@ Run it on a home server and reach it from somewhere else.
 
 ## v0.3: the look
 
-- [ ] The web rebuilt in the style of the film
-- [ ] Usable from a phone
+- [x] The web rebuilt in the style of the film
+- [x] Usable from a phone
 
 ## v0.4: media
 

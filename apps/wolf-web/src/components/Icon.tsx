@@ -5,22 +5,26 @@ import check from '@material-symbols/svg-400/outlined/check.svg?raw'
 import check_circle from '@material-symbols/svg-400/outlined/check_circle.svg?raw'
 import chevron_right from '@material-symbols/svg-400/outlined/chevron_right.svg?raw'
 import close from '@material-symbols/svg-400/outlined/close.svg?raw'
+import delete_ from '@material-symbols/svg-400/outlined/delete.svg?raw'
+import edit from '@material-symbols/svg-400/outlined/edit.svg?raw'
 import error from '@material-symbols/svg-400/outlined/error.svg?raw'
 import folder from '@material-symbols/svg-400/outlined/folder.svg?raw'
-import forum from '@material-symbols/svg-400/outlined/forum.svg?raw'
+import help from '@material-symbols/svg-400/outlined/help.svg?raw'
 import keyboard_arrow_down from '@material-symbols/svg-400/outlined/keyboard_arrow_down.svg?raw'
 import keyboard_arrow_up from '@material-symbols/svg-400/outlined/keyboard_arrow_up.svg?raw'
 import logout from '@material-symbols/svg-400/outlined/logout.svg?raw'
-import pets from '@material-symbols/svg-400/outlined/pets.svg?raw'
+import menu from '@material-symbols/svg-400/outlined/menu.svg?raw'
+import more_horiz from '@material-symbols/svg-400/outlined/more_horiz.svg?raw'
 import search from '@material-symbols/svg-400/outlined/search.svg?raw'
 import shield from '@material-symbols/svg-400/outlined/shield.svg?raw'
 import shield_question from '@material-symbols/svg-400/outlined/shield_question.svg?raw'
+import tune from '@material-symbols/svg-400/outlined/tune.svg?raw'
 import stop from '@material-symbols/svg-400/outlined/stop.svg?raw'
 import stop_circle from '@material-symbols/svg-400/outlined/stop_circle.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, arrow_upward, block, check, check_circle, chevron_right, close, error, folder, forum, keyboard_arrow_down, keyboard_arrow_up, logout, pets, search, shield, shield_question, stop, stop_circle }
+const SYMBOLS = { add, arrow_upward, block, check, check_circle, chevron_right, close, delete: delete_, edit, error, folder, help, keyboard_arrow_down, keyboard_arrow_up, logout, menu, more_horiz, search, shield, shield_question, stop, stop_circle, tune }
 
 /**
  * A Material Symbol by its name: https://fonts.google.com/icons

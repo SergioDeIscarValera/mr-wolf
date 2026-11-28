@@ -1,8 +1,9 @@
 """What the API serves over HTTP, and the frames of a session stream."""
 
 import json
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
+from pydantic import StringConstraints
 from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 from pydantic_core import CoreSchema
 
@@ -14,6 +15,7 @@ from wolf_contracts.engine import (
     Message,
     ModelOption,
     Prompt,
+    QuestionAnswer,
     UsageReported,
 )
 
@@ -22,6 +24,16 @@ VERSION = 1
 
 class Project(Message):
     name: str
+
+
+# A project is a directory: its name is one path segment, never hidden, never a way out.
+PROJECT_NAME = r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$"
+
+
+class ProjectRequest(Message):
+    """The name a new project gets, or the new name of one that exists."""
+
+    name: Annotated[str, StringConstraints(pattern=PROJECT_NAME)]
 
 
 class SessionRequest(Message):
@@ -33,27 +45,48 @@ class SessionRequest(Message):
     effort: Effort | None = None
 
 
+class SessionChange(Message):
+    """What an open session runs on from its next turn. A field left out stays as it is."""
+
+    model: str | None = None
+    effort: Effort | None = None
+
+
 class SessionInfo(Message):
     id: str
     project: str
     state: Literal["idle", "busy", "closed"]
     model: str | None = None
     effort: Effort | None = None
+    # What it is about: the start of its first prompt, until it has one.
+    title: str | None = None
+    # When it last said or was told something, in seconds since 1970. Sessions list newest first.
+    active_at: float = 0
+
+
+class Level(Message):
+    """A model and an effort under one plain name, for whoever does not want to pick both."""
+
+    name: str
+    model: str
+    effort: Effort
 
 
 class Options(Message):
-    """What a session can be opened with, and what it gets when nothing is chosen."""
+    """What a session can run on, and what it gets when nothing is chosen."""
 
     models: list[ModelOption]
     model: str | None
     effort: Effort
+    levels: list[Level]
 
 
 class Frame(Message):
-    """One entry of a session transcript: what the agent emitted, or the prompt it was sent."""
+    """One entry of a session transcript: what the agent emitted, or what the person said back,
+    a prompt or the answer to a question."""
 
     seq: int
-    event: Event | Prompt
+    event: Event | Prompt | QuestionAnswer
 
 
 class UsageStatus(Message):
@@ -88,7 +121,9 @@ def schema() -> dict[str, Any]:
     """Every model a client needs, as the definitions of one JSON Schema."""
     models = (
         Project,
+        ProjectRequest,
         SessionRequest,
+        SessionChange,
         SessionInfo,
         Options,
         Frame,

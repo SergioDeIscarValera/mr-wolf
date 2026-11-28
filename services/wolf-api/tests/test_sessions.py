@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from wolf_agent.engine import SessionSpec
 from wolf_agent.fake import FakeEngine, FakeSession
@@ -10,7 +11,7 @@ from wolf_api.registry import MemoryRegistry
 from wolf_api.sessions import LiveSession, spec_for
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
-from wolf_contracts.engine import Prompt, SessionStarted, Text, TurnFinished
+from wolf_contracts.engine import Prompt, QuestionAnswer, SessionStarted, Text, TurnFinished
 
 PROMPT = Prompt(text="Clean the car.")
 DONE = TurnFinished(outcome="completed")
@@ -46,7 +47,13 @@ async def test_a_session_is_busy_from_its_prompt_to_the_end_of_the_turn() -> Non
     frames = session.frames()
     assert await anext(frames) == Frame(seq=1, event=PROMPT)
     assert await anext(frames) == Frame(seq=2, event=DONE)
-    assert session.info == SessionInfo(id=session.id, project="car", state="idle")
+    assert session.info == SessionInfo(
+        id=session.id,
+        project="car",
+        state="idle",
+        title="Clean the car.",
+        active_at=session.active_at,
+    )
     assert inner.received == [PROMPT]
 
 
@@ -111,3 +118,62 @@ async def test_a_session_in_a_turn_is_never_put_to_rest() -> None:
     session, _ = await live()
     await session.send(PROMPT)
     assert not await session.rest(after=0)
+
+
+async def test_the_answer_to_a_question_is_kept_in_the_transcript() -> None:
+    session, inner = await live()
+    await session.send(PROMPT)
+    answer = QuestionAnswer(request_id="q1", answers={"Cans or bottles?": "Cans"})
+    await session.send(answer)
+    frames = session.frames()
+    assert [await anext(frames), await anext(frames)] == [
+        Frame(seq=1, event=PROMPT),
+        Frame(seq=2, event=answer),
+    ]
+    assert inner.received == [PROMPT, answer]
+
+
+async def test_a_session_changes_what_it_runs_on_between_turns_and_keeps_its_conversation() -> None:
+    engine = FakeEngine()
+    spec = SessionSpec(cwd=Path("/srv/car"), model="haiku", effort="low")
+    session = LiveSession("car", spec, engine.open)
+    await session.connect()
+    engine.session.queue.put_nowait(
+        SessionStarted(session_id="engine-1", engine="fake", model="haiku")
+    )
+    frames = session.frames()
+    await anext(frames)
+
+    await session.change("opus", None)
+    assert (session.info.model, session.info.effort, session.info.state) == ("opus", "low", "idle")
+    await session.send(PROMPT)
+    started = engine.opened[-1][0]
+    assert (started.model, started.effort, started.resume) == ("opus", "low", "engine-1")
+
+    with pytest.raises(ApiError, match="Wait for the turn"):
+        await session.change(None, "high")
+    assert session.info.effort == "low"
+
+
+async def test_a_session_is_named_by_how_its_first_prompt_starts() -> None:
+    session, _ = await live()
+    unnamed = session.info
+    assert unnamed.title is None
+    long = "Go through every pull request of this month and tell me which ones touched the API"
+    await session.send(Prompt(text=f"\n  {long}\nand be quick about it."))
+    title = session.info.title or ""
+    assert title == "Go through every pull request of this month and tell me…"
+    assert len(title) <= 61
+
+
+def test_sessions_are_listed_with_the_last_one_touched_first(client: TestClient) -> None:
+    first = client.post("/sessions", json={"project": "car"}).json()
+    second = client.post("/sessions", json={"project": "house"}).json()
+    assert [session["id"] for session in client.get("/sessions").json()] == [
+        second["id"],
+        first["id"],
+    ]
+    client.post(f"/sessions/{first['id']}/commands", json={"type": "prompt", "text": "Clean it."})
+    listed = client.get("/sessions").json()
+    assert [session["id"] for session in listed] == [first["id"], second["id"]]
+    assert listed[0]["title"] == "Clean it."

@@ -33,7 +33,7 @@ async function receive(count: number) {
   })
   // Draw at once: one frame, one draw, the worst a live session can ask for.
   vi.stubGlobal('requestAnimationFrame', (draw: () => void) => (queueMicrotask(draw), 1))
-  render(<Chat session={SESSION} onTurn={() => undefined} />)
+  render(<Chat session={SESSION} onChange={() => undefined} onTurn={() => undefined} />)
   for (let index = 0; index < count; index++)
     await act(async () => socket.onmessage?.({ data: JSON.stringify({ seq: index + 1, event: event(index) }) }))
 }

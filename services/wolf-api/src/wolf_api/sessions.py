@@ -14,7 +14,15 @@ from wolf_api.errors import ApiError
 from wolf_api.journal import Journal
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
-from wolf_contracts.engine import Command, Event, Prompt, SessionStarted, TurnFinished
+from wolf_contracts.engine import (
+    Command,
+    Effort,
+    Event,
+    Prompt,
+    QuestionAnswer,
+    SessionStarted,
+    TurnFinished,
+)
 
 type Opener = Callable[[SessionSpec], Awaitable[Session]]
 INTERRUPTED = "The API restarted during this turn."
@@ -42,6 +50,17 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
     )
 
 
+TITLE_LENGTH = 60
+
+
+def _title(prompt: str | None) -> str | None:
+    """A session is named by how its first prompt starts: one line, cut at a word."""
+    line = next(iter((prompt or "").strip().splitlines()), "").strip()
+    if len(line) <= TITLE_LENGTH:
+        return line or None
+    return line[:TITLE_LENGTH].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
+
+
 class LiveSession:
     """A session and its transcript. Its engine session starts with `connect`, or on its next
     prompt when it was brought back from a journal."""
@@ -53,6 +72,7 @@ class LiveSession:
         opener: Opener,
         session_id: str | None = None,
         frames: Sequence[Frame] = (),
+        active_at: float | None = None,
     ) -> None:
         self.id = session_id or uuid4().hex
         self.project, self.spec = project, spec
@@ -64,6 +84,10 @@ class LiveSession:
         self._changed = asyncio.Condition()
         self._collecting: asyncio.Task[None] | None = None
         self._active_at = time.monotonic()
+        # The same moment on the clock a person reads, to tell sessions apart by age.
+        self.active_at = active_at if active_at is not None else time.time()
+        prompts = (frame.event.text for frame in self._frames if isinstance(frame.event, Prompt))
+        self.title = _title(next(prompts, None))
 
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
@@ -95,6 +119,8 @@ class LiveSession:
             state=self.state,
             model=self.spec.model,
             effort=self.spec.effort,
+            title=self.title,
+            active_at=self.active_at,
         )
 
     async def send(self, command: Command) -> None:
@@ -112,6 +138,9 @@ class LiveSession:
                 raise
             await self._record(command)
         if self._session is not None:
+            if isinstance(command, QuestionAnswer):
+                # Part of the transcript: every reader sees what was chosen.
+                await self._record(command)
             await self._session.send(command)
 
     async def frames(self, after: int = 0) -> AsyncIterator[Frame]:
@@ -127,15 +156,33 @@ class LiveSession:
                 yield frame
             after += len(ready)
 
-    async def rest(self, after: float) -> bool:
+    async def change(self, model: str | None, effort: Effort | None) -> None:
+        """Sets what the session runs on from its next turn. What is not named stays.
+
+        The engine is let go: the next prompt starts one on the new settings, which resumes
+        this conversation.
+        """
+        if self.state == "closed":
+            raise ApiError(409, "session_closed", "This session is closed.")
+        if self.state == "busy":
+            raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
+        self.spec = replace(
+            self.spec, model=model or self.spec.model, effort=effort or self.spec.effort
+        )
+        if self.journal is not None:
+            self.journal.describe(self.info)
+        await self.rest(after=0, quiet=False)
+        await self._record()
+
+    async def rest(self, after: float, quiet: bool = True) -> bool:
         """Lets go of the engine of a session nobody has touched for `after` seconds.
 
         An engine session is a process holding memory. The next prompt starts another, which
         resumes this one, so nothing is lost but a second of waiting.
         """
-        quiet = time.monotonic() - self._active_at >= after
+        waited = not quiet or time.monotonic() - self._active_at >= after
         session, collecting = self._session, self._collecting
-        if self.state != "idle" or not quiet or session is None or collecting is None:
+        if self.state != "idle" or not waited or session is None or collecting is None:
             return False
         self._session = self._collecting = None
         await session.close()
@@ -160,10 +207,13 @@ class LiveSession:
             self.state = "closed"
             await self._record()
 
-    async def _record(self, entry: Event | Prompt | None = None) -> None:
+    async def _record(self, entry: Event | Prompt | QuestionAnswer | None = None) -> None:
         self._active_at = time.monotonic()
         async with self._changed:
             if entry is not None:
+                self.active_at = time.time()
+                if self.title is None and isinstance(entry, Prompt):
+                    self.title = _title(entry.text)
                 frame = Frame(seq=len(self._frames) + 1, event=entry)
                 self._frames.append(frame)
                 if self.journal is not None:

@@ -1,6 +1,7 @@
 import type {
   Frame,
   PermissionRequest,
+  QuestionRequest,
   ToolCall,
   ToolResult,
   TurnFinished,
@@ -10,6 +11,13 @@ export type Item =
   | { kind: 'prompt' | 'text'; seq: number; text: string }
   | { kind: 'tool'; seq: number; call: ToolCall; result?: ToolResult }
   | { kind: 'permission'; seq: number; request: PermissionRequest; open: boolean }
+  | {
+      kind: 'question'
+      seq: number
+      request: QuestionRequest
+      answers?: Record<string, string>
+      open: boolean
+    }
   | { kind: 'end'; seq: number; outcome: TurnFinished['outcome']; detail: string | null }
 
 export interface Transcript {
@@ -59,11 +67,24 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
       case 'permission.request':
         items.push({ kind: 'permission', seq, request: event, open: true })
         break
+      case 'question.request':
+        items.push({ kind: 'question', seq, request: event, open: true })
+        break
+      case 'question.answer':
+        for (let index = items.length - 1; index >= 0; index--) {
+          const item = items[index]
+          if (item.kind === 'question' && item.request.request_id === event.request_id) {
+            items[index] = { ...item, answers: event.answers, open: false }
+            break
+          }
+        }
+        break
       case 'turn.finished':
         busy = false
         // Nothing waits for an answer once its turn is over.
         items.forEach((item, index) => {
-          if (item.kind === 'permission' && item.open) items[index] = { ...item, open: false }
+          if ((item.kind === 'permission' || item.kind === 'question') && item.open)
+            items[index] = { ...item, open: false }
         })
         if (event.outcome !== 'completed')
           items.push({ kind: 'end', seq, outcome: event.outcome, detail: event.detail ?? null })

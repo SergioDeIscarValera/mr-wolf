@@ -14,12 +14,13 @@ export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Event".
  */
-export type Event = SessionStarted | Text | ToolCall | ToolResult | PermissionRequest | TurnFinished | UsageReported;
+export type Event =
+  SessionStarted | Text | ToolCall | ToolResult | PermissionRequest | QuestionRequest | TurnFinished | UsageReported;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Command".
  */
-export type Command = Prompt | PermissionAnswer | Cancel;
+export type Command = Prompt | PermissionAnswer | QuestionAnswer | Cancel;
 
 export interface MrWolfApiV1 {
   [k: string]: unknown;
@@ -33,6 +34,14 @@ export interface MrWolfApiV1 {
 export interface Access {
   login: boolean;
   authenticated: boolean;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Choice".
+ */
+export interface Choice {
+  label: string;
+  description?: string;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -87,6 +96,29 @@ export interface PermissionRequest {
   };
 }
 /**
+ * The agent stops and asks. The turn waits for the `question.answer` with this id.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "QuestionRequest".
+ */
+export interface QuestionRequest {
+  type?: "question.request";
+  request_id: string;
+  questions: Question[];
+}
+/**
+ * Something the agent needs decided: a few choices, one or several of which may be taken.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Question".
+ */
+export interface Question {
+  question: string;
+  header?: string;
+  options?: Choice[];
+  multiple?: boolean;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TurnFinished".
  */
@@ -114,14 +146,15 @@ export interface Window {
   resets_at?: number | null;
 }
 /**
- * One entry of a session transcript: what the agent emitted, or the prompt it was sent.
+ * One entry of a session transcript: what the agent emitted, or what the person said back,
+ * a prompt or the answer to a question.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Frame".
  */
 export interface Frame {
   seq: number;
-  event: Event | Prompt;
+  event: Event | Prompt | QuestionAnswer;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -130,6 +163,30 @@ export interface Frame {
 export interface Prompt {
   type?: "prompt";
   text: string;
+}
+/**
+ * What the person chose: each question, by its text, with the label taken or own words.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "QuestionAnswer".
+ */
+export interface QuestionAnswer {
+  type?: "question.answer";
+  request_id: string;
+  answers: {
+    [k: string]: string;
+  };
+}
+/**
+ * A model and an effort under one plain name, for whoever does not want to pick both.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Level".
+ */
+export interface Level {
+  name: string;
+  model: string;
+  effort: Effort;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -151,7 +208,7 @@ export interface ModelOption {
   efforts?: Effort[];
 }
 /**
- * What a session can be opened with, and what it gets when nothing is chosen.
+ * What a session can run on, and what it gets when nothing is chosen.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Options".
@@ -160,6 +217,7 @@ export interface Options {
   models: ModelOption[];
   model: string | null;
   effort: Effort;
+  levels: Level[];
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -177,6 +235,25 @@ export interface Project {
   name: string;
 }
 /**
+ * The name a new project gets, or the new name of one that exists.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ProjectRequest".
+ */
+export interface ProjectRequest {
+  name: string;
+}
+/**
+ * What an open session runs on from its next turn. A field left out stays as it is.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "SessionChange".
+ */
+export interface SessionChange {
+  model?: string | null;
+  effort?: Effort | null;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "SessionInfo".
  */
@@ -186,6 +263,8 @@ export interface SessionInfo {
   state: "idle" | "busy" | "closed";
   model?: string | null;
   effort?: Effort | null;
+  title?: string | null;
+  active_at?: number;
 }
 /**
  * Unset, the model and the effort are the ones the deployment set.

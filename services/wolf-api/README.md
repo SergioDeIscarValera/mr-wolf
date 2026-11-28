@@ -16,11 +16,15 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | Route | Does |
 | --- | --- |
 | `GET /projects` | Lists the directories right under the root |
-| `GET /options` | Lists the models and efforts a session can open with, and the defaults |
+| `POST /projects` | Makes an empty project |
+| `PATCH /projects/{name}` | Renames one that no session is open in |
+| `DELETE /projects/{name}` | Moves one that no session is open in to `.trash` under the root, with the time in its name. Nothing is erased |
+| `GET /options` | Lists the models and efforts a session can run on, the defaults, and the levels: Low, Medium, High and Ultra, each a model and an effort the login offers |
 | `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
-| `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, reads one |
+| `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title taken from its first prompt; reads one |
+| `PATCH /sessions/{id}` | Sets the model, the effort or both of a session that is not in a turn, from its next prompt |
 | `DELETE /sessions/{id}` | Closes a session and forgets it |
-| `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer` or a `cancel` |
+| `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer`, a `question.answer` or a `cancel` |
 | `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /health` | Says the service is up |
@@ -32,7 +36,7 @@ a status and a `Problem`: `engine_failed` (502) carries what the engine said,
 `internal_error` (500) points at the log; the stream only ever carries `Frame`s.
 
 Every event of a session gets a `seq`, starting at 1, and so does every prompt
-it is sent: the stream is the whole transcript. A reader that drops
+it is sent and every answer to a question: the stream is the whole transcript. A reader that drops
 reconnects with `after` set to the last `seq` it saw and misses nothing.
 
 ## Settings

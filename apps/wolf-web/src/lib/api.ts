@@ -4,10 +4,12 @@ import type {
   Options,
   Problem,
   Project,
+  SessionChange,
   SessionInfo,
   SessionRequest,
   UsageStatus,
 } from '@/contracts.gen'
+import { said } from '@/lib/i18n'
 
 /** Fired on `window` when the API says the caller is not logged in, or no longer. */
 export const UNAUTHENTICATED = 'wolf:unauthenticated'
@@ -34,7 +36,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!response.ok) {
     const problem = data as Problem
     if (problem.code === 'unauthenticated') window.dispatchEvent(new Event(UNAUTHENTICATED))
-    throw new ApiError(response.status, problem)
+    // A problem this screen knows is said in its language; any other, in the server's words.
+    throw new ApiError(response.status, {
+      ...problem,
+      message: said(`problem.${problem.code}`) ?? problem.message,
+    })
   }
   return data as T
 }
@@ -44,10 +50,16 @@ export const api = {
   login: (password: string) => call<Access>('POST', '/login', { password }),
   logout: () => call<void>('POST', '/logout'),
   projects: () => call<Project[]>('GET', '/projects'),
+  createProject: (name: string) => call<Project>('POST', '/projects', { name }),
+  renameProject: (name: string, next: string) =>
+    call<Project>('PATCH', `/projects/${encodeURIComponent(name)}`, { name: next }),
+  deleteProject: (name: string) => call<void>('DELETE', `/projects/${encodeURIComponent(name)}`),
   options: () => call<Options>('GET', '/options'),
   usage: () => call<UsageStatus>('GET', '/usage'),
   sessions: () => call<SessionInfo[]>('GET', '/sessions'),
   open: (request: SessionRequest) => call<SessionInfo>('POST', '/sessions', request),
+  change: (id: string, change: SessionChange) =>
+    call<SessionInfo>('PATCH', `/sessions/${id}`, change),
   close: (id: string) => call<void>('DELETE', `/sessions/${id}`),
   send: (id: string, command: Command) => call<void>('POST', `/sessions/${id}/commands`, command),
   stream: (id: string, after: number) => {

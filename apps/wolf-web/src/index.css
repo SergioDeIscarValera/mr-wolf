@@ -3,48 +3,37 @@
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource/alfa-slab-one/latin-400.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* The palette, once, under the role names shadcn/ui components expect. */
+/*
+ * The palette, once, under the role names shadcn/ui components expect. It is the poster of
+ * the film: black, the yellow of its title, the red behind it, and paper gone cream.
+ */
 :root {
-  --radius: 0.5rem;
-  --background: oklch(0.99 0 0);
-  --foreground: oklch(0.2 0 0);
-  --card: oklch(0.975 0 0);
+  --radius: 0.625rem;
+  --background: oklch(0.15 0.004 85);
+  --foreground: oklch(0.93 0.025 88);
+  --card: oklch(0.19 0.006 85);
   --card-foreground: var(--foreground);
-  --popover: var(--background);
+  --popover: oklch(0.205 0.006 85);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.6 0.14 160);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.95 0 0);
+  --primary: oklch(0.835 0.16 90);
+  --primary-foreground: oklch(0.17 0.02 85);
+  --secondary: oklch(0.24 0.007 85);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.95 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.95 0 0);
+  --muted: oklch(0.24 0.007 85);
+  --muted-foreground: oklch(0.7 0.02 85);
+  --accent: oklch(0.24 0.007 85);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.58 0.2 25);
-  --warning: oklch(0.7 0.15 75);
-  --border: oklch(0.9 0 0);
-  --input: oklch(0.9 0 0);
-  --ring: oklch(0.6 0.14 160);
-}
-
-.dark {
-  --background: oklch(0.17 0 0);
-  --foreground: oklch(0.93 0 0);
-  --card: oklch(0.205 0 0);
-  --primary: oklch(0.75 0.15 160);
-  --primary-foreground: oklch(0.17 0.03 160);
-  --secondary: oklch(0.25 0 0);
-  --muted: oklch(0.25 0 0);
-  --muted-foreground: oklch(0.66 0 0);
-  --accent: oklch(0.25 0 0);
-  --destructive: oklch(0.68 0.19 25);
-  --warning: oklch(0.8 0.14 80);
-  --border: oklch(0.28 0 0);
-  --input: oklch(0.3 0 0);
-  --ring: oklch(0.75 0.15 160);
+  /* The red as it reads on black, for words; `blood` is the red of the poster, for shapes. */
+  --destructive: oklch(0.66 0.21 22);
+  --blood: oklch(0.52 0.2 22);
+  --warning: oklch(0.76 0.16 55);
+  --border: oklch(0.28 0.008 85);
+  --input: oklch(0.31 0.008 85);
+  --ring: var(--primary);
 }
 
 @theme inline {
@@ -64,6 +53,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
+  --color-blood: var(--blood);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -73,6 +63,7 @@
   --radius-xl: calc(var(--radius) * 1.4);
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --font-display: 'Alfa Slab One', 'Inter Variable', serif;
 }
 
 @layer base {
@@ -82,13 +73,20 @@
     scrollbar-color: var(--border) transparent;
   }
   html {
-    color-scheme: light;
-  }
-  html.dark {
     color-scheme: dark;
+    /* The height of what is visible: the whole screen until a keyboard takes part of it. */
+    --screen: 100dvh;
+  }
+  html,
+  body {
+    /* The app fills the screen and scrolls inside itself: the page never moves under it. */
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
   }
   body {
-    @apply bg-background font-sans text-[0.8125rem] text-foreground antialiased;
+    /* Larger where a finger does the pointing and a field under 16px makes a phone zoom in. */
+    @apply bg-background font-sans text-sm text-foreground antialiased md:text-[0.8125rem];
     font-feature-settings: 'cv11', 'ss03';
   }
   button:not(:disabled) {
@@ -96,6 +94,15 @@
   }
   ::selection {
     background: color-mix(in oklch, var(--primary) 35%, transparent);
+  }
+  /* The title of the film: heavy letters, a hard red shadow, nothing soft about it. */
+  .title-card {
+    font-family: var(--font-display);
+    color: var(--primary);
+    letter-spacing: 0.02em;
+    line-height: 1;
+    text-transform: uppercase;
+    text-shadow: 0.07em 0.07em 0 var(--blood);
   }
 }
 

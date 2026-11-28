@@ -37,19 +37,29 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/transcript.ts` | Frames into what a reader sees. Pure, so it is where the rules live |
 | `src/hooks/useSession.ts` | The stream of one session, resumed after the last frame when it drops |
 | `src/lib/options.ts` | The names a reader sees for a model and an effort |
+| `src/lib/i18n.ts` | Every word the screen says, in English and Spanish, and `t` to say them in the language of the browser |
 | `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer and after a turn; the options, once |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
-| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `NewSession`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
+| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look
 
-One palette in `src/index.css`, under the role names shadcn/ui uses
-(`primary`, `muted`, `destructive`...). Components name a role, never a colour.
+The poster of the film: black, the yellow of its title, the red behind it and
+paper gone cream. One palette in `src/index.css`, under the role names
+shadcn/ui uses (`primary`, `muted`, `destructive`...), plus `blood`, the red of
+the poster for shapes. Components name a role, never a colour.
+
+The name is set like the title of the film, in Alfa Slab One over a hard red
+shadow (`.title-card`, through `Wordmark`), and only there: everything else is
+Inter, with JetBrains Mono for code. `Logo` is the mark, a wolf in a bow tie.
 Icons are [Material Symbols](https://fonts.google.com/icons) through `Icon`,
-which builds in the SVG of each one it names and nothing else;
-text is Inter and code is JetBrains Mono. Fonts and icons ship with the app:
-nothing is fetched from another host.
+which builds in the SVG of each one it names and nothing else. Fonts and icons
+ship with the app: nothing is fetched from another host.
+
+Below 768 px the sessions and projects are a drawer behind the menu button,
+the usage meters lose their labels, and anything that only showed on hover is
+always there, sized for a finger.
 
 ## Cost
 
@@ -63,11 +73,18 @@ parsed once however many frames follow it.
 
 ## Where it breaks
 
+- The language is the one of the browser, read once per call: there is no
+  switch in the page. What the server says in a refusal the screen does not know
+  by its code stays in English, and so does the reason a turn was refused.
+- A project is binned, not erased: it moves to `.trash` under the projects
+  root, and nothing in the web brings it back or empties that folder.
 - The login is asked for when a call is refused, so a page left open notices
   an ended session on its next refresh, up to 30 seconds later.
 - The image needs the network of the host, which Docker only gives on Linux.
-- The model and effort picked are kept in this browser only (`localStorage`,
-  `wolf.choice`). They set the next session; an open one keeps its own.
+- A session is set, in its chat, to a level or to a model and an effort, and
+  changes from its next turn: never under a running one. The last setting made
+  is kept in this browser (`localStorage`, `wolf.choice`) and is what the next
+  session opens on.
 - The models are read until they arrive, then never again. A login that gains
   a model needs a reload to show it.
 - A permission answered in one tab still shows its buttons in another until
