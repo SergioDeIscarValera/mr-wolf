@@ -129,6 +129,22 @@ async def close_session(session_id: str, wolf: Wolf) -> None:
     await wolf.registry.remove(session_id).close()
 
 
+@router.get("/sessions/{session_id}/media/{media_id}")
+async def media(session_id: str, media_id: str, wolf: Wolf) -> Response:
+    mime, data = wolf.registry.get(session_id).media(media_id)
+    return Response(
+        data,
+        media_type=mime,
+        headers={
+            # It came from wherever the agent looked: shown, never run as a page of this site.
+            "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            "x-content-type-options": "nosniff",
+            # Its id names these bytes and no others.
+            "cache-control": "private, max-age=31536000, immutable",
+        },
+    )
+
+
 @router.post("/sessions/{session_id}/commands", status_code=202)
 async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wolf) -> None:
     await wolf.registry.get(session_id).send(command)
