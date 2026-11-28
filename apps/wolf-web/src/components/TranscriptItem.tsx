@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useState, type ReactNode } from 'react'
 import { Icon } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
 import { MediaList } from '@/components/MediaList'
@@ -45,15 +45,11 @@ export const TranscriptItem = memo(function TranscriptItem({
   switch (item.kind) {
     case 'prompt':
       if (item.sender)
+        // Another session says it, not the person: it reads as the work of the agent does.
         return (
-          // Another session asks, not the person: it sits on the side of what is not theirs.
-          <div className="max-w-[85%] rounded-2xl rounded-bl-md border border-primary/30 px-3.5 py-2">
-            <p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Icon name="forum" className="text-[1rem]!" />
-              {t('peer.from', { sender: item.sender })}
-            </p>
-            <p className="text-sm leading-relaxed whitespace-pre-wrap">{item.text}</p>
-          </div>
+          <Fold icon="forum" title={t('peer.from', { sender: item.sender })} line={item.text}>
+            <pre className={block}>{item.text}</pre>
+          </Fold>
         )
       return (
         <div className="ml-auto flex max-w-[85%] flex-col items-end gap-2">
@@ -140,41 +136,69 @@ export const TranscriptItem = memo(function TranscriptItem({
   }
 })
 
+/** The tool an agent messages another session with, as the engine names it. */
+const MESSAGE = 'mcp__wolf__message_session'
+
 /** A tool call. Its input and output can be long, so they are drawn only once it is opened. */
 function Tool({ item }: { item: Extract<Item, { kind: 'tool' }> }) {
+  const { call, result } = item
+  const message = call.tool === MESSAGE && typeof call.input.message === 'string'
+  return (
+    <Fold
+      icon={message ? 'forum' : undefined}
+      title={message ? t('peer.to') : call.tool}
+      line={message ? (call.input.message as string) : summary(call.input)}
+      mark={
+        !result ? (
+          <Spinner className="size-3.5" />
+        ) : result.is_error ? (
+          <Icon name="error" className="text-[1.125rem]! text-destructive" />
+        ) : (
+          <Icon name="check" className="text-[1.125rem]! text-muted-foreground" />
+        )
+      }
+    >
+      <pre className={block}>
+        {message ? (call.input.message as string) : JSON.stringify(call.input, null, 2)}
+      </pre>
+      {result && (
+        <pre className={cn(block, result.is_error && 'text-destructive')}>
+          {result.output || t('tool.none')}
+        </pre>
+      )}
+    </Fold>
+  )
+}
+
+interface FoldProps {
+  icon?: 'forum'
+  title: string
+  line: string
+  mark?: ReactNode
+  children: ReactNode
+}
+
+/** One line that opens. What it holds is drawn only once it is opened. */
+function Fold({ icon, title, line, mark, children }: FoldProps) {
   const [open, setOpen] = useState(false)
   return (
     <details
       className="group rounded-lg border bg-card open:pb-0"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-            <Icon
-              name="chevron_right"
-              className="text-[1.125rem]! text-muted-foreground transition-transform group-open:rotate-90"
-            />
-            <span className="font-medium">{item.call.tool}</span>
-            <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-              {summary(item.call.input)}
-            </code>
-            {!item.result && <Spinner className="size-3.5" />}
-            {item.result?.is_error && (
-              <Icon name="error" className="text-[1.125rem]! text-destructive" />
-            )}
-            {item.result && !item.result.is_error && (
-              <Icon name="check" className="text-[1.125rem]! text-muted-foreground" />
-            )}
-          </summary>
-          {open && (
-          <div className="space-y-2 border-t p-2">
-            <pre className={block}>{JSON.stringify(item.call.input, null, 2)}</pre>
-            {item.result && (
-              <pre className={cn(block, item.result.is_error && 'text-destructive')}>
-                {item.result.output || t('tool.none')}
-              </pre>
-            )}
-          </div>
-          )}
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <Icon
+          name="chevron_right"
+          className="text-[1.125rem]! text-muted-foreground transition-transform group-open:rotate-90"
+        />
+        {icon && <Icon name={icon} className="text-[1.125rem]! text-primary" />}
+        <span className="shrink-0 font-medium">{title}</span>
+        <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+          {line}
+        </code>
+        {mark}
+      </summary>
+      {open && <div className="space-y-2 border-t p-2">{children}</div>}
     </details>
   )
 }
