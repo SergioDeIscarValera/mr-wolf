@@ -35,7 +35,7 @@ test('a session opens from a project, takes a prompt and asks before using a too
   const user = userEvent.setup()
   const { unmount } = render(<App />)
   await screen.findByText('Haiku 5.5')
-  await user.click(await screen.findByRole('button', { name: /car/ }))
+  await user.click(await screen.findByRole('button', { name: 'car' }))
   expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium' })
   await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
   expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.' })

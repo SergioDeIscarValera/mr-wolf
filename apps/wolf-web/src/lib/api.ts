@@ -44,6 +44,10 @@ export const api = {
   login: (password: string) => call<Access>('POST', '/login', { password }),
   logout: () => call<void>('POST', '/logout'),
   projects: () => call<Project[]>('GET', '/projects'),
+  createProject: (name: string) => call<Project>('POST', '/projects', { name }),
+  renameProject: (name: string, next: string) =>
+    call<Project>('PATCH', `/projects/${encodeURIComponent(name)}`, { name: next }),
+  deleteProject: (name: string) => call<void>('DELETE', `/projects/${encodeURIComponent(name)}`),
   options: () => call<Options>('GET', '/options'),
   usage: () => call<UsageStatus>('GET', '/usage'),
   sessions: () => call<SessionInfo[]>('GET', '/sessions'),
