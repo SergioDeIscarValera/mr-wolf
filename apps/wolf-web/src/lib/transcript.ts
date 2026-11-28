@@ -9,7 +9,8 @@ import type {
 } from '@/contracts.gen'
 
 export type Item =
-  | { kind: 'prompt'; seq: number; text: string; media: Media[] }
+  /** `sender` names the session that says it, when it is not the person. */
+  | { kind: 'prompt'; seq: number; text: string; media: Media[]; sender: string }
   | { kind: 'text'; seq: number; text: string }
   /** Files the agent handed over on purpose. */
   | { kind: 'media'; seq: number; media: Media[]; note: string }
@@ -50,7 +51,13 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
       case 'prompt':
         busy = true
-        items.push({ kind: 'prompt', seq, text: event.text, media: event.media ?? [] })
+        items.push({
+          kind: 'prompt',
+          seq,
+          text: event.text,
+          media: event.media ?? [],
+          sender: event.sender ?? '',
+        })
         break
       case 'text':
         items.push({ kind: 'text', seq, text: event.text })

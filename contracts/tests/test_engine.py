@@ -8,6 +8,10 @@ from wolf_contracts.engine import (
     EVENT,
     Media,
     MediaShared,
+    Peer,
+    PeerMessage,
+    PeerReply,
+    PeersAnswer,
     Prompt,
     ToolResult,
 )
@@ -22,7 +26,7 @@ EVENTS = [
     {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": 1795365000}}},
 ]
 COMMANDS = [
-    {"type": "prompt", "text": "Clean the car.", "media": []},
+    {"type": "prompt", "text": "Clean the car.", "media": [], "sender": ""},
     {"type": "permission.answer", "request_id": "r1", "allow": True, "reason": None},
     {"type": "cancel", "reason": None},
 ]
@@ -68,3 +72,15 @@ def test_media_travel_both_ways_with_a_prompt_and_from_the_agent() -> None:
     shared = MediaShared(media=[Media(mime="application/pdf", name="invoice.pdf", data="AAAA")])
     assert EVENT.validate_json(shared.model_dump_json()) == shared
     assert shared.model_dump()["type"] == "media"
+
+
+def test_a_session_asks_another_and_gets_its_answer_or_why_not() -> None:
+    asked = PeerMessage(request_id="p1", to="a2", text="Is the car clean?")
+    assert EVENT.validate_json(asked.model_dump_json()) == asked
+    for reply in (
+        PeerReply(request_id="p1", text="Spotless."),
+        PeerReply(request_id="p1", text="That session is in a turn.", failed=True),
+        PeersAnswer(request_id="p2", peers=[Peer(id="a2", project="car", title="Clean the seats")]),
+    ):
+        assert COMMAND.validate_json(reply.model_dump_json()) == reply
+    assert Prompt(text="Is the car clean?", sender="Fix the tap").sender == "Fix the tap"

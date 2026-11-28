@@ -83,6 +83,17 @@ session is not started until the next prompt, and then it resumes the one the
 last `session.started` named, so the agent remembers. A turn the restart cut
 ends in the transcript as `failed`. Closing a session deletes its directory.
 
+## Sessions that talk
+
+A session may ask which others there are and send one of them a message. The
+API answers the first itself. The second it carries, and says at once whether
+it arrived: nobody waits. An idle session reads the message as a prompt that
+names its sender; a busy one keeps it, with any others, and reads them in
+order as its turns end. What it says in that turn goes back the same way, as
+a prompt in the session that asked, and starts a turn there. That answer is
+owed no answer, so two sessions do not talk for ever on their own. A turn that
+fails, and a session closed with a message unread, answer with why.
+
 ## Login
 
 One password, for one user. It is kept as an scrypt hash. A right password

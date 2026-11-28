@@ -120,7 +120,3 @@ def sender(cwd: Path, emit: Callable[[wire.Event], None]) -> sdk.SdkMcpTool[Any]
         return {"content": [{"type": "text", "text": f"{picked.name} is in their chat."}]}
 
     return send_file
-
-
-def outbox(cwd: Path, emit: Callable[[wire.Event], None]) -> sdk.McpSdkServerConfig:
-    return sdk.create_sdk_mcp_server("wolf", tools=[sender(cwd, emit)])
