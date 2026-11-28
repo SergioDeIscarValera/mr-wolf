@@ -103,6 +103,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
           {items.slice(-shown).map((item) => (
             <TranscriptItem
               key={item.seq}
+              session={session.id}
               item={item}
               answered={item.kind === 'permission' && answered.includes(item.request.request_id)}
               onAnswer={answer}

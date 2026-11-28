@@ -62,6 +62,8 @@ export const api = {
     call<SessionInfo>('PATCH', `/sessions/${id}`, change),
   close: (id: string) => call<void>('DELETE', `/sessions/${id}`),
   send: (id: string, command: Command) => call<void>('POST', `/sessions/${id}/commands`, command),
+  /** Where the bytes of a media of a session are: an address an image or a link can point at. */
+  media: (id: string, media: string) => `/api/sessions/${id}/media/${media}`,
   stream: (id: string, after: number) => {
     const origin = location.origin.replace(/^http/, 'ws')
     return new WebSocket(`${origin}/api/sessions/${id}/stream?after=${after}`)
