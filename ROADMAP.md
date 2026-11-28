@@ -44,10 +44,9 @@ Run it on a home server and reach it from somewhere else.
 
 ## v0.5: scheduled jobs
 
-- [ ] A job told to the agent: once at a date and time, or on a schedule
-- [ ] What a job may do without asking, and how much of the account it may spend
-- [ ] A notice when a job ends or a session waits for an answer, without the
-      page open
+- [x] A job told to the agent: once at a date and time, or on a schedule
+- [x] The jobs listed in the web, to pause or delete one
+- [x] A mark on the session that holds something unread or waits for an answer
 
 ## v0.6: the browser
 
@@ -80,6 +79,9 @@ What the trial on a real server found, with Brave from a snap on Ubuntu:
 
 Not ordered, not promised.
 
+- What a job may do without asking, and how much of the account it may spend
+- A notice when a job ends or a session waits for an answer, without the
+  page open
 - Many sessions and projects side by side
 - Web search wired into every session
 - A second engine behind the same contract
