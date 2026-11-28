@@ -5,7 +5,7 @@ import App from '@/App'
 import type { Frame } from '@/contracts.gen'
 import { api } from '@/lib/api'
 
-const SESSION = { id: 'a1', project: 'car', state: 'idle' } as const
+const SESSION = { id: 'a1', project: 'car', state: 'idle', active_at: 1 } as const
 let socket: { onmessage?: (message: { data: string }) => void; close: () => void }
 const receive = (...events: Frame['event'][]) =>
   events.forEach((event, index) => socket.onmessage?.({ data: JSON.stringify({ seq: index + 1, event }) }))
@@ -37,8 +37,7 @@ test('a session opens from a project, takes a prompt and asks before using a too
   const { unmount } = render(<App />)
   // The options say what a new session starts on: wait for them.
   await waitFor(() => expect(vi.mocked(api.options).mock.results[0]?.type).toBe('return'))
-  await screen.findByRole('button', { name: 'car' })
-  await user.click(await screen.findByRole('button', { name: 'car' }))
+  await user.click(await screen.findByRole('button', { name: 'New session in car' }))
   expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium' })
   await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
   expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.' })

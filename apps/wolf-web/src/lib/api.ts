@@ -9,6 +9,7 @@ import type {
   SessionRequest,
   UsageStatus,
 } from '@/contracts.gen'
+import { said } from '@/lib/i18n'
 
 /** Fired on `window` when the API says the caller is not logged in, or no longer. */
 export const UNAUTHENTICATED = 'wolf:unauthenticated'
@@ -35,7 +36,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!response.ok) {
     const problem = data as Problem
     if (problem.code === 'unauthenticated') window.dispatchEvent(new Event(UNAUTHENTICATED))
-    throw new ApiError(response.status, problem)
+    // A problem this screen knows is said in its language; any other, in the server's words.
+    throw new ApiError(response.status, {
+      ...problem,
+      message: said(`problem.${problem.code}`) ?? problem.message,
+    })
   }
   return data as T
 }

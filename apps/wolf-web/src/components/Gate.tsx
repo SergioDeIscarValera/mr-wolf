@@ -1,9 +1,11 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { Logo, Wordmark } from '@/components/Logo'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import type { Access } from '@/contracts.gen'
 import { UNAUTHENTICATED, api } from '@/lib/api'
+import { t } from '@/lib/i18n'
 
 interface Props {
   /** The app, handed the way out when this deployment has a login. */
@@ -52,12 +54,12 @@ function Login({ onDone }: { onDone: (access: Access) => void }) {
   return (
     <main className="grid h-dvh place-items-center p-6">
       <form onSubmit={submit} className="flex w-full max-w-xs flex-col gap-3">
-        <h1 className="mb-2 flex items-center gap-2.5 text-base font-semibold tracking-tight">
-          <Icon name="pets" className="text-primary" />
-          Mr. Wolf
+        <h1 className="mb-4 flex flex-col items-center gap-4 text-4xl">
+          <Logo tie className="size-20" />
+          <Wordmark />
         </h1>
         <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-          Password
+          {t('login.password')}
           <input
             autoFocus
             type="password"
@@ -75,7 +77,7 @@ function Login({ onDone }: { onDone: (access: Access) => void }) {
           </p>
         )}
         <Button type="submit" disabled={!password || sending}>
-          {sending ? <Spinner className="size-4" /> : 'Log in'}
+          {sending ? <Spinner className="size-4" /> : t('login.submit')}
         </Button>
       </form>
     </main>

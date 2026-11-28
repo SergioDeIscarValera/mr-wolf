@@ -1,8 +1,8 @@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { UsageStatus } from '@/contracts.gen'
 import { cn } from '@/lib/utils'
+import { said, t } from '@/lib/i18n'
 
-const LABELS: Record<string, string> = { five_hour: '5 hours', seven_day: 'Week' }
 const percent = (share: number) => `${Math.round(share * 100)}%`
 const when = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -11,30 +11,30 @@ export function UsageBar({ status }: { status?: UsageStatus }) {
   if (!status) return null
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="flex items-center gap-5">
+      <div className="flex items-center gap-3 sm:gap-5">
         {Object.entries(status.limits).map(([name, limit]) => {
           const window = status.usage?.windows[name]
           const used = window?.used
           const over = used === undefined || used >= limit
           const near = !over && used >= limit * 0.85
-          const label = LABELS[name] ?? name
+          const label = said(`usage.${name}`) ?? name
           return (
             <Tooltip key={name}>
               <TooltipTrigger asChild>
                 <div className="flex items-center gap-2 text-xs" tabIndex={0}>
-                  <span className="text-muted-foreground">{label}</span>
+                  <span className="hidden text-muted-foreground sm:inline">{label}</span>
                   <div
                     role="meter"
-                    aria-label={`${label} usage`}
+                    aria-label={t('usage.of', { window: label })}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round((used ?? 1) * 100)}
-                    className="relative h-1.5 w-20 rounded-full bg-muted"
+                    className="relative h-1.5 w-10 rounded-full bg-muted sm:w-20"
                   >
                     <div
                       className={cn(
                         'h-full rounded-full transition-[width] duration-500',
-                        over ? 'bg-destructive' : near ? 'bg-warning' : 'bg-primary',
+                        over ? 'bg-destructive' : near ? 'bg-warning' : 'bg-foreground/70',
                       )}
                       style={{ width: percent(Math.min(used ?? 1, 1)) }}
                     />
@@ -50,9 +50,10 @@ export function UsageBar({ status }: { status?: UsageStatus }) {
               </TooltipTrigger>
               <TooltipContent>
                 {used === undefined
-                  ? 'The usage could not be read, so no turn will run.'
-                  : `Sessions stop at ${percent(limit)}.`}
-                {window?.resets_at && ` Resets ${when.format(window.resets_at * 1000)}.`}
+                  ? t('usage.unknown')
+                  : t('usage.limit', { limit: percent(limit) })}
+                {window?.resets_at &&
+                  ` ${t('usage.resets', { when: when.format(window.resets_at * 1000) })}`}
               </TooltipContent>
             </Tooltip>
           )

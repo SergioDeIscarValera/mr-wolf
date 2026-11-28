@@ -36,7 +36,7 @@ commands and stream its events, so the two contracts share their messages.
 | `Options` | `GET /options` | The models and efforts a session can run on, the defaults, and the levels: a model and an effort under one name |
 | `SessionRequest` | `POST /sessions` | The project to open, the engine session to resume, and the model and effort if chosen |
 | `SessionChange` | `PATCH /sessions/{id}` | The model and the effort an open session runs on from its next turn |
-| `SessionInfo` | `/sessions` | A session and whether it is `idle`, `busy` or `closed` |
+| `SessionInfo` | `/sessions` | A session: whether it is `idle`, `busy` or `closed`, its title, taken from its first prompt, and when it was last active |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
 | `Access` | `GET /access` | Whether the deployment asks for a login, and whether the caller is logged in |

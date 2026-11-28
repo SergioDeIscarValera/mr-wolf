@@ -108,7 +108,8 @@ async def open_session(request: SessionRequest, wolf: Wolf) -> SessionInfo:
 
 @router.get("/sessions")
 async def sessions(wolf: Wolf) -> list[SessionInfo]:
-    return [session.info for session in wolf.registry.all()]
+    newest = sorted(wolf.registry.all(), key=lambda session: session.active_at, reverse=True)
+    return [session.info for session in newest]
 
 
 @router.get("/sessions/{session_id}")

@@ -3,13 +3,12 @@ import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
 import type { Item } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
 interface Props {
   item: Extract<Item, { kind: 'question' }>
   onReply: (requestId: string, answers: Record<string, string>) => void
 }
-
-const OTHER = 'Something else'
 
 /** What the agent asks before going on: choices to take, or the person's own words. */
 export function QuestionCard({ item, onReply }: Props) {
@@ -32,7 +31,7 @@ export function QuestionCard({ item, onReply }: Props) {
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">{question}</dt>
                 <dd className={cn('font-medium', !answer && 'font-normal text-muted-foreground')}>
-                  {answer ?? (sent ? 'Sent.' : 'Not answered.')}
+                  {answer ?? t(sent ? 'question.sent' : 'question.unanswered')}
                 </dd>
               </div>
             </div>
@@ -59,7 +58,7 @@ export function QuestionCard({ item, onReply }: Props) {
   }
 
   return (
-    <section aria-label="Questions" className="rounded-lg border border-primary/40 bg-card">
+    <section aria-label={t('question.title')} className="rounded-lg border border-primary/40 bg-card">
       <div className="divide-y">
         {questions.map(({ question, header, options = [], multiple = false }) => {
           const own = written[question] !== undefined
@@ -73,7 +72,7 @@ export function QuestionCard({ item, onReply }: Props) {
               <div>
                 <p className="text-xs text-muted-foreground">
                   {header ? `${header}. ` : ''}
-                  {multiple ? 'Pick any.' : 'Pick one.'}
+                  {t(multiple ? 'question.any' : 'question.one')}
                 </p>
                 <p className="text-sm font-medium">{question}</p>
               </div>
@@ -89,7 +88,7 @@ export function QuestionCard({ item, onReply }: Props) {
                   />
                 ))}
                 <Option
-                  label={OTHER}
+                  label={t('question.other')}
                   multiple={multiple}
                   taken={own}
                   onPick={() => setWritten((held) => ({ ...held, [question]: own ? undefined : '' }))}
@@ -97,8 +96,8 @@ export function QuestionCard({ item, onReply }: Props) {
                 {own && (
                   <input
                     autoFocus
-                    aria-label={`Your own answer to: ${question}`}
-                    placeholder="In your own words"
+                    aria-label={t('question.own', { question })}
+                    placeholder={t('question.words')}
                     className="ml-8 h-8 w-[calc(100%-2rem)] rounded-md border border-input bg-background px-2.5 text-sm outline-none placeholder:text-muted-foreground focus:border-ring/60"
                     value={written[question]}
                     onChange={(event) =>
@@ -113,10 +112,10 @@ export function QuestionCard({ item, onReply }: Props) {
       </div>
       <div className="flex items-center justify-between gap-3 border-t px-3 py-2">
         <span className="text-xs text-muted-foreground">
-          {answered} of {questions.length} answered
+          {t('question.count', { answered, total: questions.length })}
         </span>
         <Button size="sm" disabled={answered < questions.length} onClick={submit}>
-          Send answer
+          {t('question.send')}
         </Button>
       </div>
     </section>

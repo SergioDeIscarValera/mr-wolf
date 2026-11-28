@@ -263,6 +263,8 @@ export interface SessionInfo {
   state: "idle" | "busy" | "closed";
   model?: string | null;
   effort?: Effort | null;
+  title?: string | null;
+  active_at?: number;
 }
 /**
  * Unset, the model and the effort are the ones the deployment set.
