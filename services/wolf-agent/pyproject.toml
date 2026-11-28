@@ -3,7 +3,7 @@ name = "wolf-agent"
 version = "0.1.0"
 description = "Agent sessions behind one engine contract"
 requires-python = ">=3.14,<3.15"
-dependencies = ["claude-agent-sdk==0.2.187", "wolf-contracts"]
+dependencies = ["claude-agent-sdk==0.2.189", "wolf-contracts"]
 
 [tool.uv.sources]
 wolf-contracts = { workspace = true }
