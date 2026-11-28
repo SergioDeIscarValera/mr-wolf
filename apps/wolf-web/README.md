@@ -46,9 +46,20 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 
 One palette in `src/index.css`, under the role names shadcn/ui uses
 (`primary`, `muted`, `destructive`...). Components name a role, never a colour.
-Icons are [Material Symbols](https://fonts.google.com/icons) through `Icon`;
+Icons are [Material Symbols](https://fonts.google.com/icons) through `Icon`,
+which builds in the SVG of each one it names and nothing else;
 text is Inter and code is JetBrains Mono. Fonts and icons ship with the app:
 nothing is fetched from another host.
+
+## Cost
+
+A transcript grows one frame at a time, so the screen is built to pay for one
+frame at a time. `lib/transcript.ts` adds frames to what it already holds and
+keeps every unchanged item as the same object; `TranscriptItem` and `Markdown`
+are drawn again only when their own item changes; frames that arrive together
+are drawn together, once a screen refresh; the input and output of a tool are
+drawn only when it is opened. `Chat.cost.test.tsx` holds this: a text is
+parsed once however many frames follow it.
 
 ## Where it breaks
 
@@ -61,8 +72,8 @@ nothing is fetched from another host.
   a model needs a reload to show it.
 - A permission answered in one tab still shows its buttons in another until
   the turn ends: the stream carries no event for the answer.
-- The whole transcript is drawn. A session with thousands of events gets slow.
-- The Material Symbols font is the full set, about 4 MB.
+- A long transcript is drawn from its end, 150 items at a time; the rest waits
+  for "Show earlier". Every frame is still held in memory.
 - The session list refreshes every 30 seconds and when a turn starts or ends
   in the open chat; a session busy in the background can look idle for a while.
 

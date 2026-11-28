@@ -11,7 +11,7 @@ const ENDS = {
   failed: { icon: 'error', tone: 'text-destructive', label: 'Failed' },
   cancelled: { icon: 'stop_circle', tone: 'text-muted-foreground', label: 'Stopped' },
   completed: { icon: 'check_circle', tone: 'text-muted-foreground', label: 'Done' },
-}
+} as const
 
 /** The one line that says what a tool was asked: a command, a path, or the first value. */
 function summary(input: Record<string, unknown>) {
