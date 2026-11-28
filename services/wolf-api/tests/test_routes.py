@@ -110,3 +110,13 @@ def test_an_unexpected_failure_is_a_problem_too(
     failed = TestClient(client.app, raise_server_exceptions=False).get("/options")
     assert (failed.status_code, failed.json()["code"]) == (500, "internal_error")
     assert "secret" not in failed.text
+
+
+def test_asking_for_the_usage_again_does_not_measure_again(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    left = len(engine.readings)
+    first = client.get("/usage").json()
+    assert first["usage"]["windows"]["five_hour"]["used"] == 0.3
+    assert [client.get("/usage").json() for _ in range(5)] == [first] * 5
+    assert len(engine.readings) == left - 1

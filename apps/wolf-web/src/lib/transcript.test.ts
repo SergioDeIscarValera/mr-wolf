@@ -21,6 +21,7 @@ test('a result folds into its call and a completed turn leaves no trace', () => 
   expect(seen).toEqual({
     busy: false,
     model: 'haiku',
+    last: 6,
     items: [
       { kind: 'prompt', seq: 1, text: 'List the files.' },
       { kind: 'tool', seq: 3, call, result },

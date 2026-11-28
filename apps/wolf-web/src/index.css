@@ -3,7 +3,6 @@
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
-@import 'material-symbols/outlined.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -97,9 +96,6 @@
   }
   ::selection {
     background: color-mix(in oklch, var(--primary) 35%, transparent);
-  }
-  .material-symbols-outlined {
-    font-variation-settings: 'opsz' 20, 'wght' 400;
   }
 }
 

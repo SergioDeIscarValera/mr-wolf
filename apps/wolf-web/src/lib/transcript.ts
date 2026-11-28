@@ -16,14 +16,20 @@ export interface Transcript {
   items: Item[]
   busy: boolean
   model?: string
+  /** The `seq` of the last frame taken in. */
+  last: number
 }
 
-/** What a reader sees: results folded into their calls, and only the turns that went wrong. */
-export function transcript(frames: Frame[]): Transcript {
-  const items: Item[] = []
-  const tools = new Map<string, Extract<Item, { kind: 'tool' }>>()
-  let busy = false
-  let model: string | undefined
+export const EMPTY: Transcript = { items: [], busy: false, last: 0 }
+
+/**
+ * What a reader sees after more frames: results folded into their calls, and only the turns
+ * that went wrong. An item that did not change stays the same object, so nothing redraws it.
+ */
+export function add(seen: Transcript, frames: Frame[]): Transcript {
+  if (frames.length === 0) return seen
+  const items = [...seen.items]
+  let { busy, model } = seen
 
   for (const { seq, event } of frames) {
     switch (event.type) {
@@ -37,28 +43,34 @@ export function transcript(frames: Frame[]): Transcript {
       case 'text':
         items.push({ kind: 'text', seq, text: event.text })
         break
-      case 'tool.call': {
-        const item = { kind: 'tool' as const, seq, call: event }
-        tools.set(event.call_id, item)
-        items.push(item)
+      case 'tool.call':
+        items.push({ kind: 'tool', seq, call: event })
         break
-      }
-      case 'tool.result': {
-        const item = tools.get(event.call_id)
-        if (item) item.result = event
+      case 'tool.result':
+        // A result follows its call closely: look from the end.
+        for (let index = items.length - 1; index >= 0; index--) {
+          const item = items[index]
+          if (item.kind === 'tool' && item.call.call_id === event.call_id) {
+            items[index] = { ...item, result: event }
+            break
+          }
+        }
         break
-      }
       case 'permission.request':
         items.push({ kind: 'permission', seq, request: event, open: true })
         break
       case 'turn.finished':
         busy = false
         // Nothing waits for an answer once its turn is over.
-        for (const item of items) if (item.kind === 'permission') item.open = false
+        items.forEach((item, index) => {
+          if (item.kind === 'permission' && item.open) items[index] = { ...item, open: false }
+        })
         if (event.outcome !== 'completed')
           items.push({ kind: 'end', seq, outcome: event.outcome, detail: event.detail ?? null })
         break
     }
   }
-  return { items, busy, model }
+  return { items, busy, model, last: frames[frames.length - 1].seq }
 }
+
+export const transcript = (frames: Frame[]): Transcript => add(EMPTY, frames)

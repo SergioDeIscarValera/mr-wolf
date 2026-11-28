@@ -4,6 +4,12 @@ import { api } from '@/lib/api'
 
 const REFRESH_MS = 30_000
 
+/** The value already held when the new one says the same: nothing is drawn again for it. */
+const unchanged =
+  <T,>(next: T) =>
+  (held: T) =>
+    JSON.stringify(held) === JSON.stringify(next) ? held : next
+
 /** The projects, the sessions and the usage, refreshed on a timer and on demand; the options, until read. */
 export function useWorkspace() {
   const [projects, setProjects] = useState<Project[]>([])
@@ -16,9 +22,9 @@ export function useWorkspace() {
   const refresh = useCallback(async () => {
     try {
       const [nextProjects, nextSessions] = await Promise.all([api.projects(), api.sessions()])
-      setProjects(nextProjects)
-      setSessions(nextSessions)
-      setUsage(await api.usage())
+      setProjects(unchanged(nextProjects))
+      setSessions(unchanged(nextSessions))
+      setUsage(unchanged<UsageStatus | undefined>(await api.usage()))
       // The models of a login do not change while the page is open.
       if (!optioned.current) {
         setOptions(await api.options())

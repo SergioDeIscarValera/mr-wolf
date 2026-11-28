@@ -1,6 +1,7 @@
 """The sessions the API holds: each one numbers its events so a reader can resume."""
 
 import asyncio
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -37,6 +38,7 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
         model=request.model or settings.model,
         effort=request.effort or settings.effort,
         browser=browsers is not None,
+        permissions=settings.permissions,
     )
 
 
@@ -61,6 +63,7 @@ class LiveSession:
         self._frames = list(frames)
         self._changed = asyncio.Condition()
         self._collecting: asyncio.Task[None] | None = None
+        self._active_at = time.monotonic()
 
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
@@ -124,6 +127,21 @@ class LiveSession:
                 yield frame
             after += len(ready)
 
+    async def rest(self, after: float) -> bool:
+        """Lets go of the engine of a session nobody has touched for `after` seconds.
+
+        An engine session is a process holding memory. The next prompt starts another, which
+        resumes this one, so nothing is lost but a second of waiting.
+        """
+        quiet = time.monotonic() - self._active_at >= after
+        session, collecting = self._session, self._collecting
+        if self.state != "idle" or not quiet or session is None or collecting is None:
+            return False
+        self._session = self._collecting = None
+        await session.close()
+        await collecting
+        return True
+
     async def close(self) -> None:
         if self._session is None or self._collecting is None:
             self.state = "closed"
@@ -137,10 +155,13 @@ class LiveSession:
             if isinstance(event, TurnFinished):
                 self.state = "idle"
             await self._record(event)
-        self.state = "closed"
-        await self._record()
+        if self._session is session:
+            # It ended by itself or was closed. One put to rest stays open for its readers.
+            self.state = "closed"
+            await self._record()
 
     async def _record(self, entry: Event | Prompt | None = None) -> None:
+        self._active_at = time.monotonic()
         async with self._changed:
             if entry is not None:
                 frame = Frame(seq=len(self._frames) + 1, event=entry)

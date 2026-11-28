@@ -4,6 +4,8 @@
 
 Mr. Wolf runs an agent on your machine with the rights of your user. That is
 its job, not a flaw: an agent session can run any command you could run.
+By default the engine itself judges which actions are safe to run without
+asking; `WOLF_PERMISSIONS=ask` puts every one in front of the person.
 
 Out of the box it has **no login** and listens on `127.0.0.1` only. It can be
 told to listen on another address, and refuses to unless a password is set.

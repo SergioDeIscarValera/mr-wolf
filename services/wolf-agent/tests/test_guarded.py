@@ -82,12 +82,22 @@ async def test_a_reading_that_fails_does_not_end_the_watch() -> None:
     assert seen == [wire.TurnFinished(outcome="cancelled", detail=OVER)]
 
 
-async def test_every_prompt_is_checked_against_a_new_reading() -> None:
-    session, inner = await opened(usage(0.5), usage(0.9))
-    await session.send(PROMPT)
-    inner.session.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+async def test_a_prompt_gets_a_new_reading_only_once_the_last_one_is_old() -> None:
+    now = [0.0]
+    inner = FakeEngine(usage(0.5), usage(0.9))
+    guard = UsageGuard(limits={"five_hour": 0.8}, clock=lambda: now[0])
+    session = await GuardedEngine(inner, guard).open(SPEC)
     events = session.events()
-    assert await anext(events) == wire.TurnFinished(outcome="completed")
+
+    for moment in (0.0, 20.0):
+        # The second prompt comes too soon to be worth a new measurement: it starts a process.
+        now[0] = moment
+        await session.send(PROMPT)
+        inner.session.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+        assert await anext(events) == wire.TurnFinished(outcome="completed")
+    assert len(inner.readings) == 1
+
+    now[0] = 60.0
     await session.send(PROMPT)
     assert await anext(events) == wire.TurnFinished(outcome="refused", detail=OVER)
-    assert inner.session.received == [PROMPT]
+    assert inner.session.received == [PROMPT, PROMPT]
