@@ -18,6 +18,7 @@ class Settings:
     model: str | None = None
     effort: Effort = "medium"
     web_dist: Path | None = None
+    data_dir: Path | None = None
     password_hash: str | None = None
     secret: str | None = None
 
@@ -40,6 +41,9 @@ class Settings:
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
+            data_dir=Path(data).expanduser().resolve()
+            if (data := env.get("WOLF_DATA_DIR"))
+            else None,
             web_dist=Path(dist).expanduser().resolve()
             if (dist := env.get("WOLF_WEB_DIST"))
             else None,
