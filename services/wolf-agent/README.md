@@ -70,6 +70,11 @@ report what is open) and how it speaks. The voice is for conversation only;
 code, commits and files keep the project's conventions, and the truth outranks
 the style.
 
+[`lines.md`](src/wolf_agent/lines.md) follows it: lines of the character in the
+film, each in English and in Spanish, each with the moment it belongs to. A
+reply carries one at most, in the language of the conversation, fitted to the
+job. The Spanish ones are renderings, not checked against the dubbed film.
+
 `wolfe.md` holds one short imperative sentence per line, with no line
 contradicting another. `tests/test_prompt.py` holds it to that: one sentence a
 line, none over 80 characters, none repeated, and the facts of its place named.
