@@ -14,6 +14,7 @@ from wolf_api.sessions import LiveSession, spec_for
 from wolf_api.sessions import projects as projects_of
 from wolf_contracts.api import (
     Access,
+    JobChange,
     Level,
     Login,
     Options,
@@ -24,7 +25,7 @@ from wolf_contracts.api import (
     SessionRequest,
     UsageStatus,
 )
-from wolf_contracts.engine import Command, Media
+from wolf_contracts.engine import Command, Job, Media
 
 # What anybody may call: is it up, does it ask for a login, and the login itself.
 door = APIRouter()
@@ -160,6 +161,21 @@ async def media(session_id: str, media_id: str, wolf: Wolf) -> Response:
 @router.post("/sessions/{session_id}/commands", status_code=202)
 async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wolf) -> None:
     await wolf.registry.get(session_id).send(command)
+
+
+@router.get("/jobs")
+async def jobs(wolf: Wolf) -> list[Job]:
+    return wolf.jobs.all()
+
+
+@router.patch("/jobs/{job_id}")
+async def change_job(job_id: str, change: JobChange, wolf: Wolf) -> Job:
+    return wolf.jobs.change(job_id, paused=change.paused)
+
+
+@router.delete("/jobs/{job_id}", status_code=204)
+async def delete_job(job_id: str, wolf: Wolf) -> None:
+    wolf.jobs.delete(job_id)
 
 
 @router.get("/usage")

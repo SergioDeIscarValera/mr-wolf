@@ -28,6 +28,9 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /sessions/{id}/media/{media}` | Serves a media of the session by the `id` in its frame: attached by the person, brought back by a tool or handed over by the agent |
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer`, a `question.answer` or a `cancel` |
 | `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
+| `GET /jobs` | Lists the scheduled jobs, by name |
+| `PATCH /jobs/{id}` | Pauses a job or resumes it |
+| `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /health` | Says the service is up |
 | `GET /access` | Says whether a login is asked for, and whether the caller is logged in |
@@ -62,11 +65,13 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 
 | Module | Holds |
 | --- | --- |
-| `app` | `create_app(engine, settings, registry)`: everything is passed in |
+| `app` | `create_app(engine, settings, registry, jobs)`: everything is passed in |
 | `routes`, `stream` | The HTTP routes and the WebSocket |
 | `sessions` | `LiveSession`: one engine session, its state and its numbered events |
 | `journal` | `Journal`: one session on disk, its `meta.json` and its `frames.jsonl` |
 | `registry` | `SessionRegistry`: the one in memory and the one that also keeps journals |
+| `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
+| `runs` | What makes a job happen: a new session for each run that is due |
 | `auth` | The password hash, the signed token and the limit on wrong attempts |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
 | `site` | `Site`: the built web and the API on one port |
@@ -93,6 +98,25 @@ order as its turns end. What it says in that turn goes back the same way, as
 a prompt in the session that asked, and starts a turn there. That answer is
 owed no answer, so two sessions do not talk for ever on their own. A turn that
 fails, and a session closed with a message unread, answer with why.
+
+## Jobs
+
+A job is a prompt with a schedule: five cron fields in the time of the
+machine, or one moment for a job that runs once. Nobody fills in a form: the
+agent is told, and schedules it with the tools the engine gives it, in the
+project of its session and on its model and effort. The list is for reading,
+pausing and deleting.
+
+Every twenty seconds the jobs are looked at. One that is due opens a new
+session of its project, marked with the name of the job, and tells it the
+prompt with a note that nobody is watching. The turn is held to the usage
+limits like any other. A run that cannot start says why in its session; a
+job whose project is gone opens nothing. Either way the run is noted and the
+job waits for its next moment. A job missed while the service was down runs
+once when it is back.
+
+With `WOLF_DATA_DIR` set the jobs are kept in `jobs.json` beside the
+sessions. Without it they go with the process.
 
 ## Login
 
