@@ -21,6 +21,8 @@ export type Event =
   | ToolResult
   | PermissionRequest
   | MediaShared
+  | PeersRequest
+  | PeerMessage
   | QuestionRequest
   | TurnFinished
   | UsageReported;
@@ -28,7 +30,7 @@ export type Event =
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Command".
  */
-export type Command = Prompt | PermissionAnswer | QuestionAnswer | Cancel;
+export type Command = Prompt | PermissionAnswer | QuestionAnswer | PeersAnswer | PeerReply | Cancel;
 
 export interface MrWolfApiV1 {
   [k: string]: unknown;
@@ -132,6 +134,28 @@ export interface MediaShared {
   note?: string;
 }
 /**
+ * The agent asks which other sessions there are. A `peers.answer` with this id follows.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PeersRequest".
+ */
+export interface PeersRequest {
+  type?: "peers.request";
+  request_id: string;
+}
+/**
+ * The agent asks another session something, and waits for its `peer.reply`.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PeerMessage".
+ */
+export interface PeerMessage {
+  type?: "peer.message";
+  request_id: string;
+  to: string;
+  text: string;
+}
+/**
  * The agent stops and asks. The turn waits for the `question.answer` with this id.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -202,6 +226,7 @@ export interface Prompt {
   type?: "prompt";
   text: string;
   media?: Media[];
+  sender?: string;
 }
 /**
  * What the person chose: each question, by its text, with the label taken or own words.
@@ -342,6 +367,39 @@ export interface UsageStatus {
 export interface Cancel {
   type?: "cancel";
   reason?: string | null;
+}
+/**
+ * Another session an agent can talk to.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Peer".
+ */
+export interface Peer {
+  id: string;
+  project: string;
+  title?: string;
+  state?: string;
+}
+/**
+ * What the other session answered, or why it did not: `failed` tells which.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PeerReply".
+ */
+export interface PeerReply {
+  type?: "peer.reply";
+  request_id: string;
+  text: string;
+  failed?: boolean;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PeersAnswer".
+ */
+export interface PeersAnswer {
+  type?: "peers.answer";
+  request_id: string;
+  peers: Peer[];
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema

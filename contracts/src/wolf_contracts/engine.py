@@ -68,6 +68,31 @@ class MediaShared(Message):
     note: str = ""
 
 
+class Peer(Message):
+    """Another session an agent can talk to."""
+
+    id: str
+    project: str
+    title: str = ""
+    state: str = "idle"
+
+
+class PeersRequest(Message):
+    """The agent asks which other sessions there are. A `peers.answer` with this id follows."""
+
+    type: Literal["peers.request"] = "peers.request"
+    request_id: str
+
+
+class PeerMessage(Message):
+    """The agent asks another session something, and waits for its `peer.reply`."""
+
+    type: Literal["peer.message"] = "peer.message"
+    request_id: str
+    to: str
+    text: str
+
+
 class Choice(Message):
     label: str
     description: str = ""
@@ -124,6 +149,8 @@ class Prompt(Message):
     type: Literal["prompt"] = "prompt"
     text: str
     media: list[Media] = []
+    # Who says it, when it is not the person: another session, by the name it goes by.
+    sender: str = ""
 
 
 class PermissionAnswer(Message):
@@ -141,6 +168,21 @@ class QuestionAnswer(Message):
     answers: dict[str, str]
 
 
+class PeersAnswer(Message):
+    type: Literal["peers.answer"] = "peers.answer"
+    request_id: str
+    peers: list[Peer]
+
+
+class PeerReply(Message):
+    """What the other session answered, or why it did not: `failed` tells which."""
+
+    type: Literal["peer.reply"] = "peer.reply"
+    request_id: str
+    text: str
+    failed: bool = False
+
+
 class Cancel(Message):
     type: Literal["cancel"] = "cancel"
     reason: str | None = None
@@ -153,13 +195,16 @@ type Event = Annotated[
     | ToolResult
     | PermissionRequest
     | MediaShared
+    | PeersRequest
+    | PeerMessage
     | QuestionRequest
     | TurnFinished
     | UsageReported,
     Field(discriminator="type"),
 ]
 type Command = Annotated[
-    Prompt | PermissionAnswer | QuestionAnswer | Cancel, Field(discriminator="type")
+    Prompt | PermissionAnswer | QuestionAnswer | PeersAnswer | PeerReply | Cancel,
+    Field(discriminator="type"),
 ]
 
 EVENT: TypeAdapter[Event] = TypeAdapter(Event)
