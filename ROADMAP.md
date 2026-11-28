@@ -1,6 +1,6 @@
 # Roadmap
 
-## Micro MVP
+## v0.1: the micro MVP
 
 The smallest thing worth using: talk from a browser to one agent session
 working on a project on the same machine.
@@ -15,24 +15,51 @@ working on a project on the same machine.
       prompts
 - [x] One command to start it on the machine the agent works on
 
-The micro MVP listens on localhost only and has no login.
+Released as v0.1.0. It listens on localhost only and has no login.
+
+## v0.2: on the server
+
+Run it on a home server and reach it from somewhere else.
+
+- [ ] A login for one user, so the web can listen beyond localhost
+- [ ] The address the web listens on is a setting: a private network such as
+      ZeroTier, never the open internet
+- [ ] Sessions that survive a restart, with their history
+- [ ] `./wolf update`: move a deployment to the latest release
+- [ ] The persona, sharper: closer to Wolfe in manner, and better at closing a
+      job without being led
+- [ ] A trial of the browser extension on the server, to learn what v0.6 can
+      count on before it is planned
+
+## v0.3: the look
+
+- [ ] The web rebuilt in the style of the film
+- [ ] Usable from a phone
+
+## v0.4: media
+
+- [ ] Images, audio, video and files in a reply or a tool result
+- [ ] The same attached to a prompt
+
+## v0.5: scheduled jobs
+
+- [ ] A job told to the agent: once at a date and time, or on a schedule
+- [ ] What a job may do without asking, and how much of the account it may spend
+- [ ] A notice when a job ends or a session waits for an answer, without the
+      page open
+
+## v0.6: the browser
+
+- [ ] A session drives the browser of the server through the Claude extension,
+      each action behind the same permission prompt
+- [ ] A live view of the agent's tab from the chat
+- [ ] Taking control of that tab
 
 ## After
 
 Not ordered, not promised.
 
-- Login and users
 - Many sessions and projects side by side
-- Sessions that survive a restart, with their history
-- A browser for the agent: a session drives the Chrome of the machine through
-  the Claude extension, each action behind the same permission prompt. To
-  settle first: whether an organisation account lets a host add this, or any
-  MCP server, for that machine alone
-- Media in the chat, both ways: images, audio, video and files in a tool
-  result or a reply, and attached to a prompt
-- A live view of the agent's browser tab from the chat, then taking control of
-  it. Not before login: a browser with open sessions steered from outside is
-  the most sensitive thing here
 - Web search wired into every session
-- Deployment on a home server, updated on each release
 - A second engine behind the same contract
+- Reaching it over the open internet, with TLS
