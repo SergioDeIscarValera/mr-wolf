@@ -12,6 +12,7 @@ import claude_agent_sdk as sdk
 
 from wolf_agent.claude_events import QUESTION, models, translate, usage
 from wolf_agent.claude_files import LIMIT, Inbox, message, sender
+from wolf_agent.claude_jobs import job_tools
 from wolf_agent.claude_peers import NATIVE, peer_tools
 from wolf_agent.engine import Engine, EngineError, Session, SessionSpec
 from wolf_contracts import engine as wire
@@ -126,6 +127,8 @@ class ClaudeSession(Session):
                 | wire.QuestionAnswer(request_id=request_id)
                 | wire.PeersAnswer(request_id=request_id)
                 | wire.PeerReply(request_id=request_id)
+                | wire.JobsAnswer(request_id=request_id)
+                | wire.JobReply(request_id=request_id)
             ):
                 self._pending.pop(request_id).set_result(command)
             case wire.Cancel():
@@ -160,8 +163,9 @@ class ClaudeSession(Session):
         self._events.put_nowait(None)
 
     def _tools(self, cwd: Path) -> sdk.McpSdkServerConfig:
-        """What Mr. Wolf adds to the tools of the CLI: files to hand over, sessions to ask."""
-        tools = [sender(cwd, self._emit), *peer_tools(self._request)]
+        """What Mr. Wolf adds to the tools of the CLI: files to hand over, sessions to ask,
+        jobs to schedule."""
+        tools = [sender(cwd, self._emit), *peer_tools(self._request), *job_tools(self._request)]
         return sdk.create_sdk_mcp_server("wolf", tools=tools)
 
     async def _request(self, asking: Callable[[str], wire.Event]) -> wire.Command:
