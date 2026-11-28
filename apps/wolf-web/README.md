@@ -37,6 +37,7 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/transcript.ts` | Frames into what a reader sees. Pure, so it is where the rules live |
 | `src/hooks/useSession.ts` | The stream of one session, resumed after the last frame when it drops |
 | `src/lib/options.ts` | The names a reader sees for a model and an effort |
+| `src/lib/i18n.ts` | Every word the screen says, in English and Spanish, and `t` to say them in the language of the browser |
 | `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer and after a turn; the options, once |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
 | `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar` |
@@ -72,6 +73,9 @@ parsed once however many frames follow it.
 
 ## Where it breaks
 
+- The language is the one of the browser, read once per call: there is no
+  switch in the page. What the server says in a refusal the screen does not know
+  by its code stays in English, and so does the reason a turn was refused.
 - A project is binned, not erased: it moves to `.trash` under the projects
   root, and nothing in the web brings it back or empties that folder.
 - The login is asked for when a call is refused, so a page left open notices

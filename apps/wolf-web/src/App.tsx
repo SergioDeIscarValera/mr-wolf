@@ -8,6 +8,7 @@ import type { SessionChange } from '@/contracts.gen'
 import { useChoice } from '@/hooks/useChoice'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
+import { t } from '@/lib/i18n'
 
 export default function App({ onLogout }: { onLogout?: () => void }) {
   const { projects, sessions, usage, options, error, refresh } = useWorkspace()
@@ -56,7 +57,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     <div className="flex h-dvh flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4">
         <button
-          aria-label="Projects and sessions"
+          aria-label={t('app.menu')}
           aria-expanded={menu}
           className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:hidden"
           onClick={() => setMenu(!menu)}
@@ -79,8 +80,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           <UsageBar status={usage} />
           {onLogout && (
             <button
-              aria-label="Log out"
-              title="Log out"
+              aria-label={t('app.logout')}
+              title={t('app.logout')}
               className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:size-7"
               onClick={onLogout}
             >
@@ -92,7 +93,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       <div className="relative flex min-h-0 flex-1">
         {menu && (
           <button
-            aria-label="Close the menu"
+            aria-label={t('app.menu.close')}
             className="absolute inset-0 z-30 bg-black/60 md:hidden"
             onClick={() => setMenu(false)}
           />
@@ -129,15 +130,15 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               <p className="text-[clamp(2rem,9vw,3.25rem)]">
                 <Wordmark />
               </p>
-              <p className="mt-4 text-base text-foreground">I solve problems.</p>
+              <p className="mt-4 text-base text-foreground">{t('app.tagline')}</p>
               <p className="mt-1 text-muted-foreground">
-                Pick the project with the problem, and tell me what it is.
+                {t('app.empty')}
               </p>
               <button
                 className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:hidden"
                 onClick={() => setMenu(true)}
               >
-                Pick a project
+                {t('app.pick')}
               </button>
             </div>
           </main>

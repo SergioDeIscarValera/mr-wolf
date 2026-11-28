@@ -5,6 +5,7 @@ import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import type { Access } from '@/contracts.gen'
 import { UNAUTHENTICATED, api } from '@/lib/api'
+import { t } from '@/lib/i18n'
 
 interface Props {
   /** The app, handed the way out when this deployment has a login. */
@@ -58,7 +59,7 @@ function Login({ onDone }: { onDone: (access: Access) => void }) {
           <Wordmark />
         </h1>
         <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-          Password
+          {t('login.password')}
           <input
             autoFocus
             type="password"
@@ -76,7 +77,7 @@ function Login({ onDone }: { onDone: (access: Access) => void }) {
           </p>
         )}
         <Button type="submit" disabled={!password || sending}>
-          {sending ? <Spinner className="size-4" /> : 'Log in'}
+          {sending ? <Spinner className="size-4" /> : t('login.submit')}
         </Button>
       </form>
     </main>

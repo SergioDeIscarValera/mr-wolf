@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { t } from '@/lib/i18n'
 
 export interface Asking {
   title: string
@@ -27,7 +28,7 @@ export function Confirm({ asking, onDone }: { asking?: Asking; onDone: () => voi
           <AlertDialogDescription>{asking?.body}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogCancel>{t('confirm.keep')}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={asking?.onConfirm}>
             {asking?.action}
           </AlertDialogAction>

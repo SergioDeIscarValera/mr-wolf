@@ -3,6 +3,7 @@ import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import type { SessionInfo } from '@/contracts.gen'
 import { cn } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
 interface Props {
   name: string
@@ -33,7 +34,7 @@ export function ProjectGroup(props: Props) {
       <div className={row}>
         {renaming ? (
           <Name
-            label={`New name for ${name}`}
+            label={t('side.project.rename.field', { name })}
             held={name}
             onDone={() => setRenaming(false)}
             onName={(next) => {
@@ -59,13 +60,13 @@ export function ProjectGroup(props: Props) {
               )}
             </button>
             <span className={actions}>
-              <button aria-label={`New session in ${name}`} title="New session" className={small} onClick={onOpen}>
+              <button aria-label={t('side.session.new.in', { name })} title={t('side.session.new')} className={small} onClick={onOpen}>
                 <Icon name="add" className="text-[1.125rem]!" />
               </button>
-              <button aria-label={`Rename ${name}`} title="Rename" className={small} onClick={() => setRenaming(true)}>
+              <button aria-label={t('side.project.rename.of', { name })} title={t('side.project.rename')} className={small} onClick={() => setRenaming(true)}>
                 <Icon name="edit" className="text-[1rem]!" />
               </button>
-              <button aria-label={`Bin ${name}`} title="Move to the bin" className={small} onClick={props.onDelete}>
+              <button aria-label={t('side.project.bin.of', { name })} title={t('side.project.bin')} className={small} onClick={props.onDelete}>
                 <Icon name="delete" className="text-[1rem]!" />
               </button>
             </span>
@@ -89,13 +90,13 @@ export function ProjectGroup(props: Props) {
                   )}
                 </span>
                 <span className={cn('truncate', !session.title && 'text-muted-foreground')}>
-                  {session.title ?? 'New session'}
+                  {session.title ?? t('side.session.new')}
                 </span>
               </button>
               <span className={actions}>
                 <button
-                  aria-label={`Close ${session.title ?? 'the new session'}`}
-                  title="Close"
+                  aria-label={t('side.session.close.of', { title: session.title ?? t('side.session.new') })}
+                  title={t('side.session.close')}
                   className={small}
                   onClick={() => onClose(session)}
                 >
@@ -110,7 +111,7 @@ export function ProjectGroup(props: Props) {
               onClick={onOpen}
             >
               <Icon name="add" className="text-[1rem]!" />
-              New session
+              {t('side.session.new')}
             </button>
           </li>
         </ul>
@@ -138,7 +139,7 @@ export function Name({ label, held = '', onName, onDone }: NameProps) {
     <input
       autoFocus
       aria-label={label}
-      placeholder="Name, then Enter"
+      placeholder={t('side.name.hint')}
       className="mx-1 my-0.5 h-7 min-w-0 flex-1 rounded-md border border-ring/60 bg-background px-2 text-base outline-none placeholder:text-muted-foreground md:text-sm"
       value={name}
       onChange={(event) => setName(event.target.value)}

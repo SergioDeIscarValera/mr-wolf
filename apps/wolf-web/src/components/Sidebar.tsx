@@ -4,6 +4,7 @@ import { Icon } from '@/components/Icon'
 import { Name, ProjectGroup } from '@/components/ProjectGroup'
 import type { Project, SessionInfo } from '@/contracts.gen'
 import { cn } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
 interface Props {
   /** On a narrow screen it is a drawer: whether it is out. A wide one always shows it. */
@@ -41,7 +42,7 @@ export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, 
 
   return (
     <nav
-      aria-label="Projects and sessions"
+      aria-label={t('app.menu')}
       className={cn(
         'absolute inset-y-0 left-0 z-40 flex w-[min(20rem,86vw)] shrink-0 flex-col gap-2 border-r bg-card pt-3 transition-transform duration-200 md:static md:w-72 md:translate-x-0',
         !open && '-translate-x-full',
@@ -50,8 +51,8 @@ export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, 
       <label className="mx-2 flex h-8 items-center gap-1.5 rounded-lg border border-input px-2 focus-within:border-ring/60 dark:bg-input/30">
         <Icon name="search" className="text-[1rem]! text-muted-foreground" />
         <input
-          aria-label="Find a project or a session"
-          placeholder="Find a project or a session"
+          aria-label={t('side.find')}
+          placeholder={t('side.find')}
           className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-xs"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
@@ -62,7 +63,7 @@ export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, 
         <li className="flex items-center rounded-md hover:bg-accent focus-within:bg-accent">
           {making ? (
             <Name
-              label="Name of the new project"
+              label={t('side.project.name')}
               onDone={() => setMaking(false)}
               onName={(name) => {
                 on.onCreate(name)
@@ -75,7 +76,7 @@ export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, 
               onClick={() => setMaking(true)}
             >
               <Icon name="add" className="text-[1.125rem]!" />
-              New project
+              {t('side.project.new')}
             </button>
           )}
         </li>
@@ -94,18 +95,21 @@ export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, 
             }}
             onClose={(session) =>
               setAsking({
-                title: 'Close this session?',
-                body: `“${session.title ?? 'New session'}” in ${name} is closed and its conversation is erased. What it changed in the project stays.`,
-                action: 'Close it',
+                title: t('confirm.close.title'),
+                body: t('confirm.close.body', {
+                  title: session.title ?? t('side.session.new'),
+                  name,
+                }),
+                action: t('confirm.close.action'),
                 onConfirm: () => onClose(session.id),
               })
             }
             onRename={(next) => on.onRename(name, next)}
             onDelete={() =>
               setAsking({
-                title: `Move ${name} to the bin?`,
-                body: 'It leaves the list. Its files are kept in .trash under the projects folder, where a shell can bring them back.',
-                action: 'Bin it',
+                title: t('confirm.bin.title', { name }),
+                body: t('confirm.bin.body'),
+                action: t('confirm.bin.action'),
                 onConfirm: () => on.onDelete(name),
               })
             }
@@ -113,7 +117,7 @@ export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, 
         ))}
         {groups.length === 0 && (
           <li className="px-2 py-1.5 text-xs text-muted-foreground">
-            {projects.length === 0 ? 'No projects yet.' : `Nothing matches “${filter.trim()}”.`}
+            {projects.length === 0 ? t('side.none') : t('side.nothing', { filter: filter.trim() })}
           </li>
         )}
       </ul>

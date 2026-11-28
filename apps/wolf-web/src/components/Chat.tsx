@@ -7,6 +7,7 @@ import { Thinking } from '@/components/Thinking'
 import type { Command, Options, SessionChange, SessionInfo } from '@/contracts.gen'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
+import { t } from '@/lib/i18n'
 
 interface Props {
   session: SessionInfo
@@ -71,7 +72,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
           {!connected && (
             <span className="flex items-center gap-1.5 text-warning">
               <Spinner className="size-3 text-warning" />
-              Reconnecting
+              {t('chat.reconnecting')}
             </span>
           )}
         </span>
@@ -96,7 +97,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
               className="mx-auto rounded-md px-3 py-1 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => setShown((count) => count + PAGE)}
             >
-              Show earlier
+              {t('chat.earlier')}
             </button>
           )}
           {items.slice(-shown).map((item) => (
@@ -111,7 +112,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
           {busy && (
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
               <Spinner className="size-3.5" />
-              Working
+              {t('chat.working')}
             </p>
           )}
         </div>

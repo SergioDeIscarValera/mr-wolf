@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { Effort, Options, SessionChange } from '@/contracts.gen'
 import { effortName, modelName } from '@/lib/options'
 import { cn } from '@/lib/utils'
+import { said, t } from '@/lib/i18n'
 
 interface Props {
   options?: Options
@@ -40,14 +41,14 @@ export function Thinking({ options, model, effort, disabled, onChange }: Props) 
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-1" title={disabled ? 'It changes after this turn.' : undefined}>
+    <div className="flex min-w-0 items-center gap-1" title={disabled ? t('thinking.later') : undefined}>
       {/* First, so it stays put when what follows it changes width. */}
       {levels.length > 0 && (
         <button
           type="button"
           aria-pressed={detail}
-          aria-label="Choose the model and the effort"
-          title={detail ? 'Back to levels' : 'Choose the model and the effort'}
+          aria-label={t('thinking.detail')}
+          title={t(detail ? 'thinking.simple' : 'thinking.detail')}
           className={cn(
             'grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
             detail && 'text-foreground',
@@ -60,8 +61,8 @@ export function Thinking({ options, model, effort, disabled, onChange }: Props) 
       {detail || levels.length === 0 ? (
         <>
           <Select value={model ?? ''} disabled={disabled} onValueChange={(id) => onChange({ model: id })}>
-            <SelectTrigger aria-label="Model" className={trigger}>
-              <SelectValue placeholder="Model" />
+            <SelectTrigger aria-label={t('thinking.model')} className={trigger}>
+              <SelectValue placeholder={t('thinking.model')} />
             </SelectTrigger>
             <SelectContent position="popper" align="start" side="top">
               {models.map(({ id, name }) => (
@@ -76,8 +77,8 @@ export function Thinking({ options, model, effort, disabled, onChange }: Props) 
             disabled={disabled || efforts.length === 0}
             onValueChange={(level) => onChange({ effort: level as Effort })}
           >
-            <SelectTrigger aria-label="Effort" className={trigger}>
-              <SelectValue placeholder="Effort" />
+            <SelectTrigger aria-label={t('thinking.effort')} className={trigger}>
+              <SelectValue placeholder={t('thinking.effort')} />
             </SelectTrigger>
             <SelectContent position="popper" align="start" side="top">
               {efforts.map((level) => (
@@ -89,7 +90,7 @@ export function Thinking({ options, model, effort, disabled, onChange }: Props) 
           </Select>
         </>
       ) : (
-        <div role="radiogroup" aria-label="Thinking" className="flex rounded-lg bg-muted/60 p-0.5">
+        <div role="radiogroup" aria-label={t('thinking.label')} className="flex rounded-lg bg-muted/60 p-0.5">
           {levels.map((level) => {
             const taken = level.model === model && level.effort === effort
             return (
@@ -99,14 +100,17 @@ export function Thinking({ options, model, effort, disabled, onChange }: Props) 
                 role="radio"
                 aria-checked={taken}
                 disabled={disabled}
-                title={`${modelName(options, level.model)}, ${effortName(level.effort).toLowerCase()} effort`}
+                title={t('thinking.level', {
+                  model: modelName(options, level.model) ?? level.model,
+                  effort: effortName(level.effort).toLowerCase(),
+                })}
                 className={cn(
                   'rounded-md px-2.5 py-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60',
                   taken && 'bg-background text-foreground shadow-sm',
                 )}
                 onClick={() => onChange({ model: level.model, effort: level.effort })}
               >
-                {level.name}
+                {said(`level.${level.name}`) ?? level.name}
               </button>
             )
           })}
