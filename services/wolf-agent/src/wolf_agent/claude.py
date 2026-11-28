@@ -41,6 +41,25 @@ async def _ask_cli[T](request: Callable[[sdk.ClaudeSDKClient], Awaitable[T]]) ->
     return reply  # noqa: RET504
 
 
+# The tool the CLI asks the person a question with. It comes through the permission check.
+QUESTION = "AskUserQuestion"
+
+
+def _questions(tool_input: dict[str, Any]) -> list[wire.Question]:
+    return [
+        wire.Question(
+            question=asked["question"],
+            header=asked.get("header", ""),
+            options=[
+                wire.Choice(label=option["label"], description=option.get("description", ""))
+                for option in asked.get("options", [])
+            ],
+            multiple=bool(asked.get("multiSelect")),
+        )
+        for asked in tool_input.get("questions", [])
+    ]
+
+
 class ClaudeSession(Session):
     def __init__(
         self,
@@ -48,7 +67,7 @@ class ClaudeSession(Session):
         client: Callable[[sdk.ClaudeAgentOptions], sdk.ClaudeSDKClient] = sdk.ClaudeSDKClient,
     ) -> None:
         self._events: asyncio.Queue[wire.Event | None] = asyncio.Queue()
-        self._pending: dict[str, asyncio.Future[wire.PermissionAnswer]] = {}
+        self._pending: dict[str, asyncio.Future[wire.PermissionAnswer | wire.QuestionAnswer]] = {}
         self._turn: asyncio.Task[None] | None = None
         self._started = False
         self._cancel: wire.Cancel | None = None
@@ -88,7 +107,10 @@ class ClaudeSession(Session):
                 self._cancel = None
                 await self._client.query(text)
                 self._turn = asyncio.create_task(self._run_turn())
-            case wire.PermissionAnswer(request_id=request_id):
+            case (
+                wire.PermissionAnswer(request_id=request_id)
+                | wire.QuestionAnswer(request_id=request_id)
+            ):
                 self._pending.pop(request_id).set_result(command)
             case wire.Cancel():
                 self._cancel = command
@@ -114,11 +136,20 @@ class ClaudeSession(Session):
     ) -> sdk.PermissionResultAllow | sdk.PermissionResultDeny:
         request_id = uuid4().hex
         answer = self._pending[request_id] = asyncio.get_running_loop().create_future()
-        self._emit(wire.PermissionRequest(request_id=request_id, tool=tool, input=tool_input))
-        reply = await answer
-        if reply.allow:
-            return sdk.PermissionResultAllow()
-        return sdk.PermissionResultDeny(message=reply.reason or "Denied by the user.")
+        if tool == QUESTION:
+            self._emit(
+                wire.QuestionRequest(request_id=request_id, questions=_questions(tool_input))
+            )
+        else:
+            self._emit(wire.PermissionRequest(request_id=request_id, tool=tool, input=tool_input))
+        match await answer:
+            case wire.QuestionAnswer(answers=answers):
+                # The CLI reads the answers from the input of the tool it is allowed to run.
+                return sdk.PermissionResultAllow(updated_input={**tool_input, "answers": answers})
+            case wire.PermissionAnswer(allow=True):
+                return sdk.PermissionResultAllow()
+            case reply:
+                return sdk.PermissionResultDeny(message=reply.reason or "Denied by the user.")
 
     def _emit(self, event: wire.Event) -> None:
         if isinstance(event, wire.SessionStarted):
