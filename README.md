@@ -51,6 +51,10 @@ The plan, and how far along it is, lives in [ROADMAP.md](ROADMAP.md).
 
 Pretty please, with sugar on top: read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. The rules are short. The tooling checks each one, so there is nothing to argue about. A change that fails the checks goes back.
 
+## Security
+
+I have no login yet, and an agent of mine can do whatever your user can. Keep me on localhost. The rest, and how to report a problem in private, is in [SECURITY.md](SECURITY.md).
+
 ## Licence
 
 Released under the [MIT licence](LICENSE).
