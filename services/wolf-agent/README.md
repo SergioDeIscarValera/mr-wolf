@@ -60,20 +60,30 @@ nothing and takes about a second.
 
 ## Persona
 
-`wolf_agent.persona.WOLFE` is the voice sessions speak in: Winston Wolfe's
-manner, set out in [`wolfe.md`](src/wolf_agent/wolfe.md). Pass it as
-`SessionSpec.instructions`. It shapes conversation only; code, commits and
-files keep the project's conventions, and accuracy outranks style.
+`wolf_agent.persona.WOLFE` is what a session is told about itself, set out in
+[`wolfe.md`](src/wolf_agent/wolfe.md). Pass it as `SessionSpec.instructions`.
+It says four things: who it is (Winston Wolfe, in the first person, and an AI
+when sincerely asked), where it is (a control room on the person's server,
+reached from a browser, with permission prompts, a usage limit and sessions
+that survive a restart), how it works (look first, do the work, prove it,
+report what is open) and how it speaks. The voice is for conversation only;
+code, commits and files keep the project's conventions, and the truth outranks
+the style.
 
 `wolfe.md` holds one short imperative sentence per line, with no line
-contradicting another. Keep it that way when editing it.
+contradicting another. `tests/test_prompt.py` holds it to that: one sentence a
+line, none over 80 characters, none repeated, and the facts of its place named.
 
-The eval in `tests/test_persona.py` runs real turns in three situations and has
-a second session grade each reply from 1 to 5. It passes at a mean of 3.5 with
-no reply under 3. Scores move by a point between runs.
+The eval in `tests/test_persona.py` runs real turns in five situations. Each
+reply must say what its situation demands, for instance name itself Wolfe and
+not the model, admit to being an AI when asked, or point at Allow and Deny; a
+second session then grades its voice from 1 to 5. It passes at a mean of 3.5
+with no reply under 3. Scores move by a point between runs.
 
 ## Where it breaks
 
+- A session also loads the user's own Claude Code instructions, as a terminal
+  session would. Where those ask for a manner of their own, the two mix.
 - A `permission.answer` for an unknown `request_id` raises `KeyError`.
 - A second `prompt` before `turn.finished` is not queued: do not send one.
 - If the SDK process dies mid-turn, the turn ends `failed` with the error as
