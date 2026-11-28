@@ -22,7 +22,7 @@ class Settings:
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
         limits = env.get("WOLF_LIMITS")
         return cls(
-            projects_root=Path(env["WOLF_PROJECTS_ROOT"]).resolve(),
+            projects_root=Path(env["WOLF_PROJECTS_ROOT"]).expanduser().resolve(),
             limits=_shares(limits) if limits else LIMITS,
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
             model=env.get("WOLF_MODEL") or None,

@@ -27,3 +27,10 @@ def test_the_effort_is_medium_unless_a_deployment_names_a_level(tmp_path: Path) 
         Settings.from_env(env | {"WOLF_EFFORT": "heroic"})
     with pytest.raises(ValueError, match="outside 0 to 1"):
         Settings.from_env(env | {"WOLF_LIMITS": "five_hour=80"})
+
+
+def test_a_root_under_the_home_is_written_with_a_tilde() -> None:
+    # A systemd environment file is not a shell: nothing else expands it.
+    assert Settings.from_env({"WOLF_PROJECTS_ROOT": "~/projects"}).projects_root == (
+        Path.home() / "projects"
+    )

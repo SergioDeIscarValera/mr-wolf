@@ -36,7 +36,7 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `WOLF_PROJECTS_ROOT` | required | The directory whose children are the projects |
+| `WOLF_PROJECTS_ROOT` | required | The directory whose children are the projects; `~` is the home |
 | `WOLF_LIMITS` | `five_hour=0.8,seven_day=0.5` | The share of each usage window sessions may spend |
 | `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
 | `WOLF_MODEL` | the login's default | The model every session runs on |
