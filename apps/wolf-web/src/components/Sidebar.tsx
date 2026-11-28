@@ -13,6 +13,10 @@ interface Props {
   /** Every open session, the last one touched first. */
   sessions: SessionInfo[]
   selected?: string
+  /** How many jobs are scheduled, and whether their list is what is being looked at. */
+  jobs: number
+  listing: boolean
+  onJobs: () => void
   onSelect: (id: string) => void
   onOpen: (project: string) => void
   onClose: (id: string) => void
@@ -23,6 +27,7 @@ interface Props {
 
 /** The projects, each with the sessions working in it: where a job is found or started. */
 export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, onClose, ...on }: Props) {
+  const { jobs, listing, onJobs } = on
   const [filter, setFilter] = useState('')
   const [making, setMaking] = useState(false)
   // A project shows its sessions unless it was folded, and hides an empty list unless unfolded.
@@ -60,6 +65,18 @@ export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, 
       </label>
 
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <li className={cn('flex items-center rounded-md hover:bg-accent focus-within:bg-accent', listing && 'bg-accent')}>
+          <button
+            aria-current={listing}
+            aria-label={t('jobs.count', { count: jobs })}
+            className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none pointer-coarse:py-2.5"
+            onClick={onJobs}
+          >
+            <Icon name="schedule" className="text-[1.125rem]! text-muted-foreground" />
+            {t('jobs.title')}
+            {jobs > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{jobs}</span>}
+          </button>
+        </li>
         <li className="flex items-center rounded-md hover:bg-accent focus-within:bg-accent">
           {making ? (
             <Name

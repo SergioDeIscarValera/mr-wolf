@@ -1,0 +1,106 @@
+import { useState } from 'react'
+import { type Asking, Confirm } from '@/components/Confirm'
+import { Icon } from '@/components/Icon'
+import { Button } from '@/components/ui/button'
+import type { Job, SessionInfo } from '@/contracts.gen'
+import { language, t } from '@/lib/i18n'
+
+interface Props {
+  jobs: Job[]
+  /** The open sessions: the last run of a job is a way into one only while it is still there. */
+  sessions: SessionInfo[]
+  onSelect: (session: string) => void
+  onPause: (job: Job, paused: boolean) => void
+  onDelete: (job: Job) => void
+}
+
+/** A moment the API gives in seconds, as the person's own clock and language say it. */
+const moment = (at: number) =>
+  new Intl.DateTimeFormat(language(), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(at * 1000)
+
+/** The scheduled jobs: read here, paused and deleted here, made and changed by telling the agent. */
+export function Jobs({ jobs, sessions, onSelect, onPause, onDelete }: Props) {
+  const [asking, setAsking] = useState<Asking>()
+  return (
+    <main className="min-w-0 flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
+        <header>
+          <h2 className="text-lg font-medium">{t('jobs.title')}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t('jobs.how')}</p>
+        </header>
+        {jobs.length === 0 && <p className="text-sm text-muted-foreground">{t('jobs.none')}</p>}
+        <ul className="space-y-3">
+          {jobs.map((job) => {
+            const last = sessions.find(({ id }) => id === job.last_session)
+            return (
+              <li key={job.id} className="space-y-2 rounded-lg border bg-card p-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h3 className="font-medium">{job.name}</h3>
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Icon name="folder" className="text-[0.875rem]!" />
+                    {job.project}
+                  </span>
+                  <code className="font-mono text-xs text-muted-foreground">{job.schedule}</code>
+                </div>
+                <p className="line-clamp-3 text-sm whitespace-pre-wrap text-muted-foreground">
+                  {job.prompt}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                  <span className={job.paused ? 'text-warning' : undefined}>
+                    {job.paused
+                      ? t('jobs.paused')
+                      : job.next_at
+                        ? t('jobs.next', { when: moment(job.next_at) })
+                        : t('jobs.over')}
+                  </span>
+                  {job.last_at &&
+                    (last ? (
+                      <button
+                        className="text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
+                        onClick={() => onSelect(last.id)}
+                      >
+                        {t('jobs.last', { when: moment(job.last_at) })}
+                      </button>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {t('jobs.last', { when: moment(job.last_at) })}
+                      </span>
+                    ))}
+                  <span className="ml-auto flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => onPause(job, !job.paused)}>
+                      <Icon name={job.paused ? 'play_arrow' : 'pause'} className="text-[1rem]!" />
+                      {t(job.paused ? 'jobs.resume' : 'jobs.pause')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={t('jobs.delete.of', { name: job.name })}
+                      onClick={() =>
+                        setAsking({
+                          title: t('jobs.delete.title', { name: job.name }),
+                          body: t('jobs.delete.body'),
+                          action: t('jobs.delete.action'),
+                          onConfirm: () => onDelete(job),
+                        })
+                      }
+                    >
+                      <Icon name="delete" className="text-[1rem]!" />
+                      {t('jobs.delete')}
+                    </Button>
+                  </span>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+      <Confirm asking={asking} onDone={() => setAsking(undefined)} />
+    </main>
+  )
+}

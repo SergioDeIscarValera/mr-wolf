@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Options, Project, SessionInfo, UsageStatus } from '@/contracts.gen'
+import type { Job, Options, Project, SessionInfo, UsageStatus } from '@/contracts.gen'
 import { api } from '@/lib/api'
 
 const REFRESH_MS = 30_000
@@ -10,10 +10,11 @@ const unchanged =
   (held: T) =>
     JSON.stringify(held) === JSON.stringify(next) ? held : next
 
-/** The projects, the sessions and the usage, refreshed on a timer and on demand; the options, until read. */
+/** The projects, the sessions, the jobs and the usage, refreshed on a timer and on demand; the options, until read. */
 export function useWorkspace() {
   const [projects, setProjects] = useState<Project[]>([])
   const [sessions, setSessions] = useState<SessionInfo[]>([])
+  const [jobs, setJobs] = useState<Job[]>([])
   const [usage, setUsage] = useState<UsageStatus>()
   const [options, setOptions] = useState<Options>()
   const [error, setError] = useState<string>()
@@ -21,9 +22,14 @@ export function useWorkspace() {
 
   const refresh = useCallback(async () => {
     try {
-      const [nextProjects, nextSessions] = await Promise.all([api.projects(), api.sessions()])
+      const [nextProjects, nextSessions, nextJobs] = await Promise.all([
+        api.projects(),
+        api.sessions(),
+        api.jobs(),
+      ])
       setProjects(unchanged(nextProjects))
       setSessions(unchanged(nextSessions))
+      setJobs(unchanged(nextJobs))
       setUsage(unchanged<UsageStatus | undefined>(await api.usage()))
       // The models of a login do not change while the page is open.
       if (!optioned.current) {
@@ -43,5 +49,5 @@ export function useWorkspace() {
     return () => clearInterval(timer)
   }, [refresh])
 
-  return { projects, sessions, usage, options, error, refresh }
+  return { projects, sessions, jobs, usage, options, error, refresh }
 }

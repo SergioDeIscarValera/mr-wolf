@@ -1,5 +1,6 @@
 import type {
   Access,
+  Job,
   Media,
   Command,
   Options,
@@ -60,6 +61,9 @@ export const api = {
   deleteProject: (name: string) => call<void>('DELETE', `/projects/${encodeURIComponent(name)}`),
   options: () => call<Options>('GET', '/options'),
   usage: () => call<UsageStatus>('GET', '/usage'),
+  jobs: () => call<Job[]>('GET', '/jobs'),
+  pauseJob: (id: string, paused: boolean) => call<Job>('PATCH', `/jobs/${id}`, { paused }),
+  deleteJob: (id: string) => call<void>('DELETE', `/jobs/${id}`),
   sessions: () => call<SessionInfo[]>('GET', '/sessions'),
   open: (request: SessionRequest) => call<SessionInfo>('POST', '/sessions', request),
   change: (id: string, change: SessionChange) =>

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
+import { Jobs } from '@/components/Jobs'
 import { Logo, Wordmark } from '@/components/Logo'
 import { Sidebar } from '@/components/Sidebar'
 import { UsageBar } from '@/components/UsageBar'
@@ -11,12 +12,19 @@ import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 
 export default function App({ onLogout }: { onLogout?: () => void }) {
-  const { projects, sessions, usage, options, error, refresh } = useWorkspace()
+  const { projects, sessions, jobs, usage, options, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
+  // The list of jobs takes the place of the chat while it is asked for.
+  const [listing, setListing] = useState(false)
   const [failure, setFailure] = useState<string>()
   // On a narrow screen the sessions and projects are a drawer: whether it is out.
   const [menu, setMenu] = useState(false)
   const session = sessions.find(({ id }) => id === selected)
+  const select = (id: string) => {
+    setSelected(id)
+    setListing(false)
+    setMenu(false)
+  }
   // What the last session was set to is what the next one starts on.
   const { model, effort, choose } = useChoice(options)
 
@@ -29,7 +37,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     run(async () => {
       const opened = await api.open({ project, model: model?.id, effort })
       await refresh()
-      setSelected(opened.id)
+      select(opened.id)
     })
   const close = (id: string) =>
     run(async () => {
@@ -102,11 +110,14 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           open={menu}
           projects={projects}
           sessions={sessions}
-          selected={selected}
-          onSelect={(id) => {
-            setSelected(id)
+          selected={listing ? undefined : selected}
+          jobs={jobs.length}
+          listing={listing}
+          onJobs={() => {
+            setListing(true)
             setMenu(false)
           }}
+          onSelect={select}
           onOpen={(project) => {
             setMenu(false)
             void open(project)
@@ -116,7 +127,15 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           onRename={(name, next) => void shelve(() => api.renameProject(name, next))}
           onDelete={(name) => void shelve(() => api.deleteProject(name))}
         />
-        {session ? (
+        {listing ? (
+          <Jobs
+            jobs={jobs}
+            sessions={sessions}
+            onSelect={select}
+            onPause={(job, paused) => void shelve(() => api.pauseJob(job.id, paused))}
+            onDelete={(job) => void shelve(() => api.deleteJob(job.id))}
+          />
+        ) : session ? (
           <Chat
             key={session.id}
             session={session}
