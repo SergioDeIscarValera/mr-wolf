@@ -35,6 +35,8 @@ commands and stream its events, so the two contracts share their messages.
 | `SessionInfo` | `/sessions` | A session and whether it is `idle`, `busy` or `closed` |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
+| `Access` | `GET /access` | Whether the deployment asks for a login, and whether the caller is logged in |
+| `Login` | `POST /login` | The password |
 | `Problem` | Every error | A stable `code` and a `message` for a person |
 
 A change that breaks a reader bumps the `VERSION` of its module and updates both
