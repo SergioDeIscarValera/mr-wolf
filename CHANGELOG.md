@@ -4,6 +4,24 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.4.0 (2026-11-28)
+
+Media, both ways.
+
+- **What the agent sees, the person sees.** An image a tool brings back, a
+  screenshot above all, shows in the chat under the tool that took it. Sound
+  and film play there; any other file is a link.
+- **Files for the agent.** A prompt takes attachments: picked, pasted as a
+  screenshot is, or dropped. The agent gets them as files of the session and
+  is shown the images directly.
+- **Files from the agent.** With `send_file` the agent hands over what it made
+  or found: a document, an image, a sound, an archive.
+- **Kept apart.** The bytes of a file never travel in the transcript: a frame
+  names them by id, and they are served sandboxed to whoever is logged in.
+  A file is 25 MB at most and goes when its session is closed.
+- **A week that lasts.** The weekly limit is earned day by day instead of
+  standing whole from the reset, and the meter shows where the line is today.
+
 ## v0.3.0 (2026-11-28)
 
 The look, and what a day of using it asked for.
