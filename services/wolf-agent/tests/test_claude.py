@@ -84,10 +84,11 @@ async def test_a_prompt_runs_a_turn_in_the_directory_with_the_instructions() -> 
 
 def test_a_session_gets_the_browser_only_when_its_spec_says_so() -> None:
     plain: FakeClient = ClaudeSession(SPEC, client=FakeClient)._client  # type: ignore[arg-type, assignment]
-    assert plain.options.extra_args == {}
-    spec = SessionSpec(cwd=Path("/srv/project"), browser=True)
+    assert (plain.options.extra_args, plain.options.permission_mode) == ({}, None)
+    spec = SessionSpec(cwd=Path("/srv/project"), browser=True, permissions="auto")
     browsing: FakeClient = ClaudeSession(spec, client=FakeClient)._client  # type: ignore[arg-type, assignment]
     assert browsing.options.extra_args == {"chrome": None}
+    assert browsing.options.permission_mode == "auto"
 
 
 async def test_a_turn_that_breaks_still_ends() -> None:
