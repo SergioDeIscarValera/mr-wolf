@@ -36,8 +36,11 @@ from wolf_contracts.engine import (
     PeerReply,
     PeersAnswer,
     PeersRequest,
+    PermissionAnswer,
+    PermissionRequest,
     Prompt,
     QuestionAnswer,
+    QuestionRequest,
     SessionStarted,
     Text,
     ToolCall,
@@ -130,11 +133,15 @@ class LiveSession:
         frames: Sequence[Frame] = (),
         active_at: float | None = None,
         job: str | None = None,
+        read: int = 0,
     ) -> None:
         self.id = session_id or uuid4().hex
         self.project, self.spec = project, spec
         # The job that opened it, by name, and where the jobs are once it is among the sessions.
         self.job = job
+        # How far into the transcript a person has read, and the requests that wait for one.
+        self._seen = read
+        self._waits: set[str] = set()
         self.jobs: Jobs | None = None
         self.state: Literal["idle", "busy", "closed"] = "idle"
         self.journal: Journal | None = None
@@ -250,7 +257,16 @@ class LiveSession:
             title=self.title,
             active_at=self.active_at,
             job=self.job,
+            unread=len(self._frames) > self._seen,
+            waiting=bool(self._waits),
         )
+
+    def read(self, seq: int) -> None:
+        """Notes that a person was shown the transcript up to that frame."""
+        if seq > self._seen:
+            self._seen = seq
+            if self.journal is not None:
+                self.journal.mark(seq)
 
     async def write(self, *entries: Prompt | TurnFinished) -> None:
         """Puts in the transcript what never reached an engine: a prompt and why it did not."""
@@ -280,6 +296,8 @@ class LiveSession:
                 self.state = "idle"
                 raise
             await self._record(kept)
+        if isinstance(command, PermissionAnswer | QuestionAnswer):
+            self._waits.discard(command.request_id)
         if self._session is not None:
             if isinstance(command, QuestionAnswer):
                 # Part of the transcript: every reader sees what was chosen.
@@ -507,6 +525,11 @@ class LiveSession:
             # A transcript holds what a media is and where its bytes are, never the bytes.
             kept = [put for media in entry.media if (put := self._put(media)) is not None]
             entry = entry.model_copy(update={"media": kept})
+        if isinstance(entry, PermissionRequest | QuestionRequest):
+            self._waits.add(entry.request_id)
+        if isinstance(entry, TurnFinished):
+            # Nothing waits for an answer once its turn is over.
+            self._waits.clear()
         async with self._changed:
             if entry is not None:
                 self.active_at = time.time()

@@ -78,7 +78,14 @@ class DiskRegistry(MemoryRegistry):
                 )
                 continue
             session = LiveSession(
-                info.project, spec, self._opener, info.id, frames, journal.written_at(), info.job
+                info.project,
+                spec,
+                self._opener,
+                info.id,
+                frames,
+                journal.written_at(),
+                info.job,
+                journal.marked(),
             )
             session.journal = journal
             await session.interrupted()

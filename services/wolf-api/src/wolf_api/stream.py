@@ -32,3 +32,5 @@ async def stream(socket: WebSocket, session_id: str, wolf: Wolf, after: int = 0)
 async def _send(socket: WebSocket, session: LiveSession, after: int) -> None:
     async for frame in session.frames(after):
         await socket.send_text(frame.model_dump_json())
+        # Whoever has the stream open is looking at the session.
+        session.read(frame.seq)

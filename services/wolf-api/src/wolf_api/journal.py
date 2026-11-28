@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from wolf_contracts.api import Frame, SessionInfo
 
-META, FRAMES, MEDIA = "meta.json", "frames.jsonl", "media"
+META, FRAMES, MEDIA, READ = "meta.json", "frames.jsonl", "media", "read"
 
 
 class Journal:
@@ -49,6 +49,16 @@ class Journal:
             kept = "".join(frame.model_dump_json() + "\n" for frame in frames)
             (self._directory / FRAMES).write_text(kept)
         return SessionInfo(state="idle", **meta), frames
+
+    def mark(self, seq: int) -> None:
+        """Notes how far a person has read, in a file of its own: it changes with every frame."""
+        (self._directory / READ).write_text(str(seq))
+
+    def marked(self) -> int:
+        try:
+            return int((self._directory / READ).read_text())
+        except OSError, ValueError:
+            return 0
 
     def put(self, media_id: str, data: bytes) -> None:
         """Keeps the bytes of a media. Its id is made here, never taken from outside."""

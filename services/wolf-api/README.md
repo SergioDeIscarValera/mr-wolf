@@ -81,7 +81,13 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 
 With `WOLF_DATA_DIR` set, each session has a directory under `sessions/`, named
 by its id, readable by its owner only. `frames.jsonl` holds every frame, one a
-line, only ever added to; `meta.json` holds its project, model and effort.
+line, only ever added to; `meta.json` holds its project, model and effort, and
+the job that opened it if one did; `read` holds how far a person has read.
+
+A session says two things for whoever is not looking at it. It is `unread`
+while its transcript is longer than what a stream has carried to somebody:
+an open stream is a person reading. It is `waiting` while a permission or a
+question of its agent has no answer, until the turn ends.
 
 After a restart every session is back, idle, with its transcript. Its engine
 session is not started until the next prompt, and then it resumes the one the

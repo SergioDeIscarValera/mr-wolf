@@ -129,3 +129,25 @@ def test_a_changed_session_comes_back_on_what_it_was_changed_to(tmp_path: Path) 
     second, _ = process(tmp_path)
     with second:
         assert [session | {"active_at": 0} for session in second.get("/sessions").json()] == [kept]
+
+
+def test_what_a_person_had_read_is_still_read_after_a_restart(tmp_path: Path) -> None:
+    first, engine = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car"}).json()["id"]
+        first.post(f"/sessions/{opened}/commands", json=PROMPT)
+        engine.session.queue.put_nowait(Text(text="It's handled."))
+        frames(first, opened, 2)
+        assert first.get(f"/sessions/{opened}").json()["unread"] is False
+        engine.session.queue.put_nowait(TurnFinished(outcome="completed"))
+
+    second, _ = process(tmp_path)
+    with second:
+        # The end of the turn came with nobody looking.
+        assert second.get(f"/sessions/{opened}").json()["unread"] is True
+        frames(second, opened, 3)
+        assert second.get(f"/sessions/{opened}").json()["unread"] is False
+
+    third, _ = process(tmp_path)
+    with third:
+        assert third.get(f"/sessions/{opened}").json()["unread"] is False
