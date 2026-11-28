@@ -69,14 +69,16 @@ released, unread: leave it empty on a machine where that is not acceptable.
 The ports and the settings of the API are described there and in the
 [API README](../services/wolf-api/README.md#settings). Every other variable in
 the file reaches the API and the agent as it is, for example
-`CLAUDE_CODE_TMPDIR`.
+`CLAUDE_CODE_TMPDIR`, or `WOLF_DATA_DIR` to keep the sessions somewhere other
+than `data/` in the checkout.
 
 ## Where it breaks
 
 - The agent can do whatever your user can do on the machine, not only inside
   the projects root. The permission prompts of the chat are the only brake.
-- A restart of the API forgets the open sessions: they live in memory. An
-  update is a restart: it waits for a turn to end, not for a session to close.
+- A restart of the API keeps the sessions and their transcripts, under `data/`
+  in the checkout, but ends a turn that was running. An update is a restart,
+  so it waits for turns to end.
 - The service gets the `PATH` of the shell that ran `./wolf up`. A tool
   installed later in a new directory needs another `./wolf up`.
 - It runs the checkout it was started from. Moving the directory needs another

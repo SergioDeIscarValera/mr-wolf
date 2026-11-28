@@ -66,6 +66,7 @@ class WolfTest(unittest.TestCase):
         self.assertIn("--host 127.0.0.1 --port ${WOLF_API_PORT}\n", text)
         self.assertIn('Environment="PATH=/usr/bin:/home/me/.local/bin"\n', text)
         self.assertNotIn("WOLF_WEB_DIST", text)
+        self.assertIn('Environment="WOLF_DATA_DIR=/srv/my wolf/100%%/data"\n', text)
 
     def test_with_the_web_built_here_the_api_serves_it_on_the_port_of_the_web(self) -> None:
         text = unit(Path("/srv/wolf"), "/usr/bin", built=True)

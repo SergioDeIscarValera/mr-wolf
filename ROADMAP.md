@@ -25,7 +25,7 @@ Run it on a home server and reach it from somewhere else.
 - [x] The address the web listens on is a setting: a private network such as
       ZeroTier, never the open internet
 - [x] A deployment without Docker, for a user who may not run it
-- [ ] Sessions that survive a restart, with their history
+- [x] Sessions that survive a restart, with their history
 - [x] `./wolf update`: move a deployment to the latest release, by hand or daily
 - [ ] The persona, sharper: closer to Wolfe in manner, and better at closing a
       job without being led
