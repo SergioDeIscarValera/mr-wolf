@@ -3,8 +3,9 @@
 # Apply this repository's GitHub configuration, idempotently: merge behaviour,
 # default branch, rulesets (.github/rulesets/*.json) and labels.
 #
-# Rulesets need a public repository or GitHub Pro; on a private free repository
-# that step fails and everything else still applies.
+# Rulesets, secret scanning and private vulnerability reports need a public
+# repository or a paid plan; on a private free repository those steps fail and
+# everything else still applies. Run it again the day the repository opens.
 
 set -uo pipefail
 
@@ -46,6 +47,17 @@ for file in "$ROOT"/.github/rulesets/*.json; do
     attempt "ruleset '$name'" gh api -X POST "repos/$REPO/rulesets" --input "$file" --silent
   fi
 done
+
+attempt "Dependabot alerts" \
+  gh api -X PUT "repos/$REPO/vulnerability-alerts" --silent
+
+attempt "secret scanning, and pushes that carry a secret refused" \
+  gh api -X PATCH "repos/$REPO" --silent \
+    -f 'security_and_analysis[secret_scanning][status]=enabled' \
+    -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'
+
+attempt "vulnerabilities reported in private (SECURITY.md)" \
+  gh api -X PUT "repos/$REPO/private-vulnerability-reporting" --silent
 
 label() { attempt "label '$1'" gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force; }
 label breaking      b60205 "Changes an interface other code depends on"
