@@ -24,6 +24,9 @@ On the server: run it on a machine at home and reach it from another one.
   it every day.
 - **The persona.** A session knows who it is, where it runs and how to close a
   job, and drops a line of the film when its moment comes.
+- **A browser, on trial.** `WOLF_BROWSERS` names the browsers a session may
+  drive through the Claude extension: the one of the server, or the one of the
+  person talking to it. Each action asks for permission like any other tool.
 - **Failures say why.** A failure of the engine reaches the web with the words
   of the CLI, and every error of the API is a `Problem`.
 - **Open repository.** A security policy, issue forms, and the settings of a
