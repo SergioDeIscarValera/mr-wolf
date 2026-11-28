@@ -4,6 +4,31 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.2.0 (2026-11-28)
+
+On the server: run it on a machine at home and reach it from another one.
+
+- **Login.** One password for one user, kept as a hash. A signed cookie that
+  scripts cannot read opens every route and the stream; five wrong passwords
+  close the login for a minute. `./wolf password` sets it.
+- **Reaching it.** `WOLF_WEB_HOST` sets the address the web listens on, for a
+  private network such as ZeroTier. It refuses to leave the machine while no
+  password is set.
+- **Without Docker.** `WOLF_WEB=built` builds the web on the host and lets the
+  API serve it, on one port, for a user who may not run containers.
+- **Sessions on disk.** A session survives a restart with its transcript, and
+  its agent resumes with its memory on the next prompt. A turn the restart cut
+  is ended in the transcript.
+- **Updates.** `./wolf update` moves a deployment to the latest release, never
+  backwards and never in the middle of a turn. `WOLF_AUTO_UPDATE=daily` does
+  it every day.
+- **The persona.** A session knows who it is, where it runs and how to close a
+  job, and drops a line of the film when its moment comes.
+- **Failures say why.** A failure of the engine reaches the web with the words
+  of the CLI, and every error of the API is a `Problem`.
+- **Open repository.** A security policy, issue forms, and the settings of a
+  public repository applied by a script.
+
 ## v0.1.0 (2026-11-28)
 
 The micro MVP: from a browser on the machine, talk to an agent session working
