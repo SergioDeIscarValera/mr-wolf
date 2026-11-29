@@ -40,7 +40,7 @@ test('a session opens from a project, takes a prompt and asks before using a too
   // The options say what a new session starts on: wait for them.
   await waitFor(() => expect(vi.mocked(api.options).mock.results[0]?.type).toBe('return'))
   await user.click(await screen.findByRole('button', { name: 'New session in car' }))
-  expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium' })
+  expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium', browser: undefined })
   await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
   expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.', media: [] })
 

@@ -3,6 +3,7 @@ import { Composer } from '@/components/Composer'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { TranscriptItem } from '@/components/TranscriptItem'
+import { BrowserPick } from '@/components/BrowserPick'
 import { Thinking } from '@/components/Thinking'
 import type { Command, Options, SessionChange, SessionInfo } from '@/contracts.gen'
 import { useSession } from '@/hooks/useSession'
@@ -129,14 +130,22 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
         <Composer
           busy={busy}
           controls={
-            <Thinking
-              of={session.id}
-              options={options}
-              model={session.model}
-              effort={session.effort}
-              disabled={busy}
-              onChange={(change) => onChange(session.id, change)}
-            />
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+              <Thinking
+                of={session.id}
+                options={options}
+                model={session.model}
+                effort={session.effort}
+                disabled={busy}
+                onChange={(change) => onChange(session.id, change)}
+              />
+              <BrowserPick
+                options={options}
+                browser={session.browser ?? ''}
+                disabled={busy}
+                onChange={(browser) => onChange(session.id, { browser })}
+              />
+            </div>
           }
           onAttach={(file) => api.attach(session.id, file)}
           onPrompt={(text, media) => void send({ type: 'prompt', text, media })}

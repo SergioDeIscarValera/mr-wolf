@@ -26,7 +26,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     setMenu(false)
   }
   // What the last session was set to is what the next one starts on.
-  const { model, effort, choose } = useChoice(options)
+  const { model, effort, browser, choose } = useChoice(options)
 
   const run = (action: () => Promise<void>) =>
     action().then(
@@ -35,7 +35,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     )
   const open = (project: string) =>
     run(async () => {
-      const opened = await api.open({ project, model: model?.id, effort })
+      const opened = await api.open({ project, model: model?.id, effort, browser })
       await refresh()
       select(opened.id)
     })
@@ -46,7 +46,11 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     })
   const change = useCallback(
     (id: string, next: SessionChange) => {
-      choose({ model: next.model ?? undefined, effort: next.effort ?? undefined })
+      choose({
+        model: next.model ?? undefined,
+        effort: next.effort ?? undefined,
+        browser: next.browser ?? undefined,
+      })
       void api.change(id, next).then(
         () => refresh(),
         (thrown: Error) => setFailure(thrown.message),

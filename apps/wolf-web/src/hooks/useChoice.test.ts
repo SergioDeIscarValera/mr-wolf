@@ -32,3 +32,18 @@ test('a remembered model the engine no longer offers is ignored', () => {
   localStorage.setItem('wolf.choice', JSON.stringify({ model: 'gone' }))
   expect(renderHook(() => useChoice(OPTIONS)).result.current.model?.id).toBe('opus')
 })
+
+test('the browser picked last is the one the next session opens with, while it is still offered', () => {
+  const offered = { ...OPTIONS, browsers: ['server', 'laptop'], browser: 'server' }
+  const { result } = renderHook(() => useChoice(offered))
+  // Nothing picked: the session takes what the deployment gives.
+  expect(result.current.browser).toBeUndefined()
+  act(() => result.current.choose({ browser: 'laptop' }))
+  expect(renderHook(() => useChoice(offered)).result.current.browser).toBe('laptop')
+  act(() => result.current.choose({ browser: '' }))
+  expect(renderHook(() => useChoice(offered)).result.current.browser).toBe('')
+
+  act(() => result.current.choose({ browser: 'laptop' }))
+  const without = { ...OPTIONS, browsers: ['server'], browser: 'server' }
+  expect(renderHook(() => useChoice(without)).result.current.browser).toBeUndefined()
+})
