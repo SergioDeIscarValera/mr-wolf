@@ -38,7 +38,7 @@ const en = {
   'confirm.close.action': 'Close it',
   'confirm.bin.title': 'Move {name} to the bin?',
   'confirm.bin.body':
-    'It leaves the list. Its files are kept in .trash under the projects folder, where a shell can bring them back.',
+    'Its sessions are closed and its scheduled jobs deleted, for good. Its files are kept in .trash under the projects folder, where a shell can bring them back.',
   'confirm.bin.action': 'Bin it',
   'chat.label': 'Session in {project}',
   'chat.empty.title': 'Nothing said yet.',
@@ -178,7 +178,7 @@ const es: Record<Key, string> = {
   'confirm.close.action': 'Cerrarla',
   'confirm.bin.title': '¿Mover {name} a la papelera?',
   'confirm.bin.body':
-    'Sale de la lista. Sus ficheros se guardan en .trash dentro de la carpeta de proyectos, de donde una terminal puede recuperarlos.',
+    'Sus sesiones se cierran y sus tareas programadas se borran, sin vuelta atrás. Sus ficheros se guardan en .trash dentro de la carpeta de proyectos, de donde una terminal puede recuperarlos.',
   'confirm.bin.action': 'Tirarlo',
   'chat.label': 'Sesión en {project}',
   'chat.empty.title': 'Aún no se ha dicho nada.',

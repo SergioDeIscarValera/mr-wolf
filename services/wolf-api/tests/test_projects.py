@@ -48,12 +48,36 @@ def test_a_name_that_is_taken_unknown_or_unsafe_changes_nothing(client: TestClie
     assert not (root(client).parent / "escape").exists()
 
 
-def test_a_project_with_an_open_session_stays_as_it_is(client: TestClient) -> None:
+def jobs(client: TestClient) -> list[tuple[str, str]]:
+    return [(job["name"], job["project"]) for job in client.get("/jobs").json()]
+
+
+def test_a_project_with_an_open_session_keeps_its_name(client: TestClient) -> None:
     session = client.post("/sessions", json={"project": "car"}).json()
-    for reply in (
-        client.patch("/projects/car", json={"name": "van"}),
-        client.delete("/projects/car"),
-    ):
-        assert (reply.status_code, reply.json()["code"]) == (409, "project_in_use")
+    renamed = client.patch("/projects/car", json={"name": "van"})
+    assert (renamed.status_code, renamed.json()["code"]) == (409, "project_in_use")
     client.delete(f"/sessions/{session['id']}")
+    assert client.patch("/projects/car", json={"name": "van"}).status_code == 200
+
+
+def test_the_jobs_of_a_project_follow_it_to_its_new_name(client: TestClient) -> None:
+    held = client.app.state.context.jobs  # type: ignore[attr-defined]
+    held.create("car", "Morning", "Check the oil.", "0 9 * * *")
+    client.patch("/projects/car", json={"name": "van"})
+    assert jobs(client) == [("Morning", "van")]
+
+
+def test_binning_a_project_closes_its_sessions_and_deletes_its_jobs(client: TestClient) -> None:
+    held = client.app.state.context.jobs  # type: ignore[attr-defined]
+    held.create("car", "Morning", "Check the oil.", "0 9 * * *")
+    held.create("house", "Evening", "Lock up.", "0 21 * * *")
+    gone = client.post("/sessions", json={"project": "car"}).json()["id"]
+    client.post(f"/sessions/{gone}/commands", json={"type": "prompt", "text": "Clean it."})
+    kept = client.post("/sessions", json={"project": "house"}).json()["id"]
+
     assert client.delete("/projects/car").status_code == 204
+    assert [session["id"] for session in client.get("/sessions").json()] == [kept]
+    assert jobs(client) == [("Evening", "house")]
+    assert names(client) == ["house"]
+    (binned,) = (root(client) / ".trash").iterdir()
+    assert binned.name.startswith("car.")

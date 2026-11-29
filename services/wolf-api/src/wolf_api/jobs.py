@@ -82,6 +82,18 @@ class Jobs:
         self._save()
         return job
 
+    def forget(self, project: str) -> None:
+        """Deletes the jobs of a project that is gone: they would have nowhere to run."""
+        self._jobs = {key: job for key, job in self._jobs.items() if job.project != project}
+        self._save()
+
+    def moved(self, project: str, new: str) -> None:
+        """Takes the jobs of a project along to its new name."""
+        for job in self.all():
+            if job.project == project:
+                self._jobs[job.id] = job.model_copy(update={"project": new})
+        self._save()
+
     def due(self) -> list[Job]:
         """The jobs whose moment has come. One that was missed while nothing ran is due once."""
         now = self._now().timestamp()
