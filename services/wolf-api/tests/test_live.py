@@ -227,3 +227,35 @@ async def test_live_a_file_goes_to_the_agent_and_another_comes_back(root: Path) 
         (shared,) = (event for event in handed if event["type"] == "media")
         got = await wolf.http.get(f"{files}/{shared['media'][0]['id']}")
         assert "marmalade" in got.text
+
+
+async def test_live_a_job_the_agent_schedules_runs_in_a_session_of_its_own(root: Path) -> None:
+    async with running(root) as wolf:
+        session = await wolf.session("car")
+        scheduled = await wolf.turn(
+            session,
+            "Schedule a job named Marmalade that runs every minute, `* * * * *`, with exactly "
+            "this prompt: Reply with the single word: marmalade. Then reply only: scheduled.",
+        )
+        assert outcome(scheduled) == "completed", scheduled[-1]
+        (job,) = (await wolf.http.get("/jobs")).json()
+        assert (job["project"], job["schedule"]) == ("car", "* * * * *")
+
+        # Within its minute, and the look at the jobs after it.
+        run: dict[str, Any] | None = None
+        for _ in range(100):
+            sessions = (await wolf.http.get("/sessions")).json()
+            run = next((one for one in sessions if one["job"] == job["name"]), None)
+            # Listed a moment before its prompt is written down: unread from then on.
+            if run is not None and run["unread"]:
+                break
+            await asyncio.sleep(1)
+        assert run is not None and run["unread"], run
+        ran = await wolf.turn(run["id"])
+        assert ran[0]["type"] == "prompt" and ran[0]["job"]
+        assert "marmalade" in said(ran)
+        assert not (await wolf.http.get(f"/sessions/{run['id']}")).json()["unread"]
+
+        deleted = await wolf.turn(session, "Delete the job Marmalade. Reply only: deleted.")
+        assert outcome(deleted) == "completed", deleted[-1]
+        assert (await wolf.http.get("/jobs")).json() == []

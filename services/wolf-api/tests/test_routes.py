@@ -26,6 +26,9 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
             "effort": "medium",
             "title": None,
             "active_at": info["active_at"],
+            "job": None,
+            "unread": False,
+            "waiting": False,
         },
     )
     spec = engine.opened[0][0]

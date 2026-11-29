@@ -115,7 +115,7 @@ def test_a_file_is_attached_to_a_prompt_and_reaches_the_engine_with_its_bytes(
     }
     assert client.post(f"/sessions/{session}/commands", json=prompt).status_code == 202
     # The transcript holds the file by id and by what it is, whatever the request said it was.
-    assert frame(client, session) == prompt | {"media": [attached], "sender": ""}
+    assert frame(client, session) == prompt | {"media": [attached], "sender": "", "job": False}
     (sent,) = engine.session.received
     assert sent.media == [  # type: ignore[union-attr]
         Media(

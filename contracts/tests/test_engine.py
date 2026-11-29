@@ -6,6 +6,11 @@ from pydantic import TypeAdapter, ValidationError
 from wolf_contracts.engine import (
     COMMAND,
     EVENT,
+    Job,
+    JobOrder,
+    JobReply,
+    JobsAnswer,
+    JobsRequest,
     Media,
     MediaShared,
     Peer,
@@ -26,7 +31,7 @@ EVENTS = [
     {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": 1795365000}}},
 ]
 COMMANDS = [
-    {"type": "prompt", "text": "Clean the car.", "media": [], "sender": ""},
+    {"type": "prompt", "text": "Clean the car.", "media": [], "sender": "", "job": False},
     {"type": "permission.answer", "request_id": "r1", "allow": True, "reason": None},
     {"type": "cancel", "reason": None},
 ]
@@ -84,3 +89,20 @@ def test_a_session_asks_another_and_gets_its_answer_or_why_not() -> None:
     ):
         assert COMMAND.validate_json(reply.model_dump_json()) == reply
     assert Prompt(text="Is the car clean?", sender="Fix the tap").sender == "Fix the tap"
+
+
+def test_an_agent_orders_a_job_and_is_told_what_became_of_it() -> None:
+    order = JobOrder(
+        request_id="j1", action="create", name="Morning", prompt="Check.", schedule="0 9 * * *"
+    )
+    for asked in (order, JobsRequest(request_id="j2"), JobOrder(request_id="j3", action="delete")):
+        assert EVENT.validate_json(asked.model_dump_json()) == asked
+    job = Job(id="a1", name="Morning", project="car", prompt="Check.", schedule="0 9 * * *")
+    for reply in (
+        JobsAnswer(request_id="j2", jobs=[job]),
+        JobReply(request_id="j1", text="No project car.", failed=True),
+    ):
+        assert COMMAND.validate_json(reply.model_dump_json()) == reply
+    assert (job.paused, job.next_at) == (False, None)
+    with pytest.raises(ValidationError):
+        JobOrder.model_validate({"request_id": "j4", "action": "run"})

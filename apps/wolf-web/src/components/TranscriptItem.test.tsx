@@ -33,3 +33,9 @@ test('a message to another session shows its words, not the name of a tool', asy
   expect(screen.getByText('What is the plate?')).toBeTruthy()
   expect(screen.queryByText(/mcp__wolf/)).toBeNull()
 })
+
+test('the prompt of a job that came due is named as one', () => {
+  show({ kind: 'prompt', seq: 1, text: 'Check the oil.', media: [], sender: 'Morning', job: true })
+  expect(screen.getByText('Scheduled job “Morning”')).toBeTruthy()
+  expect(screen.queryByText(/From the session/)).toBeNull()
+})

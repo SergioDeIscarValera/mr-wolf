@@ -61,6 +61,15 @@ of the other session arrives later, as a `prompt` with a `sender`. Whoever holds
 asks. The messaging Claude Code has of its own between the sessions of a
 machine is turned off, because nothing here would see what it carries.
 
+## Jobs
+
+Four more tools let the agent schedule work that runs by itself:
+`list_jobs`, which emits a `jobs.request`, and `schedule_job`, `change_job`
+and `delete_job`, which emit a `job.order` and get back a `job.reply` saying
+what was done or why not. The engine keeps no job and runs none: whoever
+holds the sessions does, and a job that comes due reaches a new session as a
+`prompt`.
+
 ## Usage limits
 
 `GuardedEngine` wraps any engine and holds it to a share of the account:

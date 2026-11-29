@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Protocol
 
 from wolf_api.errors import ApiError
+from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal, journals
 from wolf_api.sessions import LiveSession, Opener, spec_for
 from wolf_api.settings import Settings
@@ -14,6 +15,9 @@ log = logging.getLogger(__name__)
 
 
 class SessionRegistry(Protocol):
+    # The jobs every session it holds may schedule.
+    jobs: Jobs | None
+
     def add(self, session: LiveSession) -> None: ...
 
     def get(self, session_id: str) -> LiveSession: ...
@@ -28,11 +32,12 @@ class SessionRegistry(Protocol):
 class MemoryRegistry(SessionRegistry):
     def __init__(self) -> None:
         self._sessions: dict[str, LiveSession] = {}
+        self.jobs: Jobs | None = None
 
     def add(self, session: LiveSession) -> None:
         self._sessions[session.id] = session
         # From here on it can find the others, and they it.
-        session.board = self
+        session.board, session.jobs = self, self.jobs
 
     def get(self, session_id: str) -> LiveSession:
         try:
@@ -73,7 +78,14 @@ class DiskRegistry(MemoryRegistry):
                 )
                 continue
             session = LiveSession(
-                info.project, spec, self._opener, info.id, frames, journal.written_at()
+                info.project,
+                spec,
+                self._opener,
+                info.id,
+                frames,
+                journal.written_at(),
+                info.job,
+                journal.marked(),
             )
             session.journal = journal
             await session.interrupted()

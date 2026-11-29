@@ -9,8 +9,8 @@ import type {
 } from '@/contracts.gen'
 
 export type Item =
-  /** `sender` names the session that says it, when it is not the person. */
-  | { kind: 'prompt'; seq: number; text: string; media: Media[]; sender: string }
+  /** `sender` names the session that says it, or the job when `job` is set; empty, the person. */
+  | { kind: 'prompt'; seq: number; text: string; media: Media[]; sender: string; job?: boolean }
   | { kind: 'text'; seq: number; text: string }
   /** Files the agent handed over on purpose. */
   | { kind: 'media'; seq: number; media: Media[]; note: string }
@@ -57,6 +57,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
           text: event.text,
           media: event.media ?? [],
           sender: event.sender ?? '',
+          ...(event.job ? { job: true } : {}),
         })
         break
       case 'text':
