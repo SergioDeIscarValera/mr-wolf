@@ -20,13 +20,19 @@ const STATE: BrowserState = {
   height: 500,
   control: true,
 }
-const sent = () => socket.send.mock.calls.map(([message]) => JSON.parse(message as string))
+const all = () => socket.send.mock.calls.map(([message]) => JSON.parse(message as string) as { type: string })
+/** What the person did: all that was sent but the word that a picture was drawn. */
+const sent = () => all().filter(({ type }) => type !== 'seen')
+const drawn = vi.fn()
 const tell = (state: Partial<BrowserState> = {}) =>
   act(() => socket.onmessage?.({ data: JSON.stringify({ ...STATE, ...state }) }))
-const picture = () => act(() => socket.onmessage?.({ data: new Blob(['jpeg']) }))
+const picture = () => act(async () => socket.onmessage?.({ data: new Blob(['jpeg']) }))
 
 beforeEach(() => {
-  vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:shown', revokeObjectURL: vi.fn() })
+  // A browser without a screen draws nothing: what would be drawn is written down instead.
+  drawn.mockClear()
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 1000, height: 500, close: vi.fn() }))
+  HTMLCanvasElement.prototype.getContext = (() => ({ drawImage: drawn })) as never
   vi.spyOn(api, 'browser').mockImplementation(() => {
     socket = { readyState: WebSocket.OPEN, send: vi.fn(), close: vi.fn() }
     return socket as unknown as WebSocket
@@ -41,9 +47,12 @@ test('it shows the tab of the server and only watches until the person takes con
   render(<BrowserView />)
   expect(screen.getByText('Opening the browser…')).toBeTruthy()
   tell()
-  picture()
-  const page = screen.getByRole('img', { name: 'Wolf' })
-  expect(page.getAttribute('src')).toBe('blob:shown')
+  await picture()
+  const page = screen.getByRole('img', { name: 'Wolf' }) as HTMLCanvasElement
+  // Drawn at its own size, in a room it fills without changing shape, and said to be drawn.
+  expect([page.width, page.height, drawn.mock.calls.length]).toEqual([1000, 500, 1])
+  expect(page.style.aspectRatio).toBe('2 / 1')
+  expect(all()).toEqual([{ type: 'seen' }])
   expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe('https://example.com/')
 
   // Watching: a press on the picture does nothing.
@@ -56,7 +65,7 @@ test('it shows the tab of the server and only watches until the person takes con
 test('with control, what is done on the picture is sent as done on the page', async () => {
   render(<BrowserView />)
   tell()
-  picture()
+  await picture()
   await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
   const page = screen.getByRole('img', { name: 'Wolf' })
   page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect
@@ -83,7 +92,7 @@ test('with control, what is done on the picture is sent as done on the page', as
 test('while the agent works on it the person can only watch, and gets it back when it is free', async () => {
   render(<BrowserView />)
   tell()
-  picture()
+  await picture()
   await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
   tell({ control: false })
   expect(screen.getByText(/^The agent is working on it/)).toBeTruthy()

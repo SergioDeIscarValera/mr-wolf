@@ -42,7 +42,10 @@ function typed(event: KeyboardEvent) {
  */
 export function BrowserView({ onClose }: { onClose?: () => void }) {
   const [state, setState] = useState<BrowserState>()
-  const [picture, setPicture] = useState<string>()
+  // The picture is drawn on a board, whole or not at all: nothing shows while one arrives.
+  const board = useRef<HTMLCanvasElement>(null)
+  // How wide the picture is for its height: the shape the board keeps in the room it gets.
+  const [shape, setShape] = useState<number>()
   const [failed, setFailed] = useState(false)
   // The person asked for the hand. It is theirs only while the browser is free.
   const [wanted, setWanted] = useState(false)
@@ -54,7 +57,21 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
   useEffect(() => {
     let retry: ReturnType<typeof setTimeout>
     let left = false
-    let shown: string | undefined
+    let pen: CanvasRenderingContext2D | null | undefined
+    const draw = async (sent: Blob) => {
+      const picture = await createImageBitmap(sent)
+      const on = board.current
+      if (on && !left) {
+        if (on.width !== picture.width || on.height !== picture.height) {
+          on.width = picture.width
+          on.height = picture.height
+          setShape(picture.width / picture.height)
+        }
+        pen ??= on.getContext('2d', { alpha: false })
+        pen?.drawImage(picture, 0, 0)
+      }
+      picture.close()
+    }
     const connect = () => {
       const opened = api.browser()
       socket.current = opened
@@ -65,11 +82,10 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
           setState(JSON.parse(message.data) as BrowserState)
           return
         }
-        const next = URL.createObjectURL(message.data as Blob)
-        setPicture(next)
-        // The one before is let go once the new one stands in its place.
-        if (shown) URL.revokeObjectURL(shown)
-        shown = next
+        // Drawn, or not a picture at all: either way the next one may come. One at a time,
+        // so a slow link shows the page as it is and not a queue of how it was.
+        const seen = () => opened.readyState === WebSocket.OPEN && opened.send(JSON.stringify({ type: 'seen' }))
+        void draw(message.data as Blob).then(seen, seen)
       }
       opened.onclose = (event) => {
         // 4404: this deployment opens no browser, or it would not start. Asking again changes nothing.
@@ -82,7 +98,6 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
       left = true
       clearTimeout(retry)
       socket.current?.close()
-      if (shown) URL.revokeObjectURL(shown)
     }
   }, [])
 
@@ -107,7 +122,7 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
     const within = (value: number) => Math.min(1, Math.max(0, value))
     return { x: within((event.clientX - box.left) / box.width), y: within((event.clientY - box.top) / box.height) }
   }
-  const point = (kind: 'down' | 'up') => (event: PointerEvent<HTMLImageElement>) => {
+  const point = (kind: 'down' | 'up') => (event: PointerEvent<HTMLCanvasElement>) => {
     if (!hand) return
     event.preventDefault()
     if (kind === 'down') event.currentTarget.parentElement?.focus()
@@ -230,35 +245,34 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
       <div
         // Takes the keys once the picture was pressed.
         tabIndex={hand ? 0 : -1}
-        className={cn('grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden bg-black outline-none', hand && 'ring-primary/60 ring-inset focus:ring-2')}
+        // A room that knows its own size: the board is as wide as it and the shape allow.
+        className={cn('grid min-h-0 flex-1 place-items-center overflow-hidden bg-black outline-none [container-type:size]', hand && 'ring-primary/60 ring-inset focus:ring-2')}
         onKeyDown={key('down')}
         onKeyUp={key('up')}
         onPaste={(event) => hand && send({ type: 'text', text: event.clipboardData.getData('text') })}
       >
-        {picture ? (
-          <img
-            alt={tab?.title || t('view.label')}
-            src={picture}
-            decoding="async"
-            draggable={false}
-            className={cn('max-h-full max-w-full touch-none object-contain select-none', hand ? 'cursor-default' : 'cursor-not-allowed')}
-            onPointerDown={point('down')}
-            onPointerUp={point('up')}
-            onPointerMove={(event) => {
-              // One a frame is as many as a page can use.
-              if (!hand || moved.current) return
-              const at = place(event)
-              moved.current = requestAnimationFrame(() => {
-                moved.current = 0
-                send({ type: 'pointer', kind: 'move', ...at })
-              })
-            }}
-            onWheel={(event) => hand && send({ type: 'wheel', ...place(event), dx: event.deltaX, dy: event.deltaY })}
-            onContextMenu={(event) => event.preventDefault()}
-          />
-        ) : (
-          !failed && <Spinner className="size-5 text-muted-foreground" />
-        )}
+        <canvas
+          ref={board}
+          role="img"
+          aria-label={tab?.title || t('view.label')}
+          // All the room it can take without changing shape, so a press maps straight onto it.
+          style={shape ? { width: `min(100cqw, 100cqh * ${shape})`, aspectRatio: shape } : undefined}
+          className={cn('touch-none select-none', hand ? 'cursor-default' : 'cursor-not-allowed', !shape && 'hidden')}
+          onPointerDown={point('down')}
+          onPointerUp={point('up')}
+          onPointerMove={(event) => {
+            // One a frame is as many as a page can use.
+            if (!hand || moved.current) return
+            const at = place(event)
+            moved.current = requestAnimationFrame(() => {
+              moved.current = 0
+              send({ type: 'pointer', kind: 'move', ...at })
+            })
+          }}
+          onWheel={(event) => hand && send({ type: 'wheel', ...place(event), dx: event.deltaX, dy: event.deltaY })}
+          onContextMenu={(event) => event.preventDefault()}
+        />
+        {!shape && !failed && <Spinner className="size-5 text-muted-foreground" />}
       </div>
       {hand && (
         // A phone has no keys until a field is touched: what is written here goes to the page.
