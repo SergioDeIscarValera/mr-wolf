@@ -10,6 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
+from wolf_api import view
 from wolf_api.app import create_app
 from wolf_api.browser import ManagedBrowser
 from wolf_api.fake import FakeBrowser
@@ -37,6 +38,13 @@ def client(fake: FakeBrowser, engine: FakeEngine, tmp_path: Path) -> Iterator[Te
     browser = ManagedBrowser(["brave"], tmp_path / "browser", starter=fake.start)
     with TestClient(create_app(guarded, settings, browser=browser)) as running:
         yield running
+
+
+def jpeg(width: int, height: int, of: bytes = b"") -> bytes:
+    """What a JPEG of that size starts with, and `of` to tell one from another."""
+    app = b"\xff\xe0" + (16).to_bytes(2) + b"JFIF\0" + bytes(9)
+    frame = b"\x08" + height.to_bytes(2) + width.to_bytes(2) + b"\x01\x01\x11\x00"
+    return b"\xff\xd8" + app + b"\xff\xc0" + (len(frame) + 2).to_bytes(2) + frame + of
 
 
 def done(client: TestClient, fake: FakeBrowser, method: str) -> dict[str, Any]:
@@ -144,6 +152,8 @@ def test_a_viewer_is_taken_to_the_tab_the_agent_opens_unless_they_picked_one(
 
         viewing.send_json({"type": "tab", "id": "t1"})
         assert viewing.receive_json()["tab"] == "t1"
+        # A tab turned to comes with its picture, the same as before or not.
+        assert viewing.receive_bytes() == b"first"
         fake.pages.insert(0, {"id": "t3", "title": "Tyres", "url": "https://tyres.example/"})
         assert viewing.receive_json()["tab"] == "t1"
 
@@ -194,6 +204,77 @@ def test_what_the_viewer_does_is_answered_with_a_picture_at_once(
         asked = time.monotonic()
         assert viewing.receive_bytes() == b"pressed"
         assert time.monotonic() - asked < 0.3
+
+
+def test_the_size_of_a_picture_is_read_from_its_header() -> None:
+    assert view.shape(jpeg(1273, 832)) == (1273, 832)
+    assert view.shape(b"first") == (0, 0)
+    assert view.shape(b"") == (0, 0)
+
+
+def test_a_press_lands_where_the_picture_shows_it_whatever_the_picture_covers(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    # The whole window, scroll bar and all: 1270 dots across, on a screen of 1.25 to a pixel.
+    fake.pictures["t1"] = jpeg(1270, 625)
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        viewing.send_json({"type": "pointer", "kind": "down", "x": 1, "y": 1})
+        pressed = done(client, fake, "Input.dispatchMouseEvent")
+        assert (pressed["x"], pressed["y"]) == (1016, 500)
+
+        # A smaller picture is cut from the page itself, which the scroll bar is not part of.
+        fake.calls.clear()
+        fake.pictures["t1"] = jpeg(500, 250)
+        viewing.send_json({"type": "scale", "scale": 0.5})
+        assert viewing.receive_bytes() == jpeg(500, 250)
+        viewing.send_json({"type": "pointer", "kind": "down", "x": 1, "y": 1})
+        pressed = done(client, fake, "Input.dispatchMouseEvent")
+        assert (pressed["x"], pressed["y"]) == (1000, 500)
+
+
+def test_a_viewer_that_says_what_it_drew_is_sent_one_picture_at_a_time(
+    client: TestClient, fake: FakeBrowser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(view, "SEEN_WITHIN", 30)
+
+    def taken(seconds: float) -> int:
+        """How many pictures the browser was asked for in that long."""
+        fake.calls.clear()
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            client.get("/health")
+        return [called for called, _ in fake.calls].count("Page.captureScreenshot")
+
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        assert viewing.receive_bytes() == b"first"
+        viewing.send_json({"type": "seen"})
+        fake.pictures["t1"] = b"second"
+        assert viewing.receive_bytes() == b"second"
+        # Not drawn yet, as far as the server knows: the browser is left alone.
+        assert taken(0.5) == 0
+        fake.pictures["t1"] = b"third"
+        viewing.send_json({"type": "seen"})
+        assert viewing.receive_bytes() == b"third"
+
+
+def test_moving_the_pointer_does_not_ask_the_browser_what_it_is_again(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        fake.calls.clear()
+        for step in range(20):
+            viewing.send_json({"type": "pointer", "kind": "move", "x": step / 20, "y": 0.5})
+        deadline = time.monotonic() + 5
+        while [called for called, _ in fake.calls].count("Input.dispatchMouseEvent") < 20:
+            assert time.monotonic() < deadline, "the moves never reached the page"
+            client.get("/health")
+        # Its tabs and its size are asked once a second, not with every move.
+        assert [called for called, _ in fake.calls].count("Page.getLayoutMetrics") <= 1
 
 
 def test_a_deployment_that_opens_no_browser_has_nothing_to_show(tmp_path: Path) -> None:

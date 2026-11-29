@@ -23,6 +23,7 @@ from wolf_contracts.api import (
     Key,
     Pointer,
     Scale,
+    Seen,
     ShowTab,
     TypeText,
     Wheel,
@@ -40,6 +41,8 @@ WATCHING = 0.15
 STATE_EVERY = 1.0
 # How long a picture may take: a tab that is not being drawn never answers.
 PICTURE_WITHIN = 2
+# How long a viewer may take to say a picture was drawn, before the next one goes anyway.
+SEEN_WITHIN = 1.0
 POINTER = {"move": "mouseMoved", "down": "mousePressed", "up": "mouseReleased"}
 HISTORY = {"back": "history.back()", "forward": "history.forward()"}
 
@@ -54,20 +57,42 @@ def free(wolf: Context) -> bool:
     )
 
 
+def shape(jpeg: bytes) -> tuple[int, int]:
+    """How wide and how high a JPEG is, as its header says. Not one: nothing by nothing."""
+    at = 2
+    while at + 9 <= len(jpeg) and jpeg[at] == 0xFF:
+        kind, length = jpeg[at + 1], int.from_bytes(jpeg[at + 2 : at + 4])
+        # The frame header, in any of the ways a JPEG is coded.
+        if 0xC0 <= kind <= 0xCF and kind not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(jpeg[at + 7 : at + 9]), int.from_bytes(jpeg[at + 5 : at + 7])
+        at += 2 + length
+    return 0, 0
+
+
 class Viewing:
     """One viewer of the browser: the tab they look at and the connection to it."""
 
     def __init__(self, browser: ManagedBrowser) -> None:
         self._browser = browser
         self.tab = ""
-        self.size = (0, 0)
         self._page: Cdp | None = None
         # Whether the viewer chose the tab themselves: then it is not changed under them.
         self._picked = False
         # How big its picture comes, against the page.
         self.scale = 1.0
-        # Set when the viewer did something: the picture and the state are worth another look.
+        # The part of the page the last picture shows, in the pixels of the page: where a
+        # press on the picture lands. The window, and how many dots of the screen one of
+        # its pixels takes.
+        self.size = self._window = (0.0, 0.0)
+        self._dense = 1.0
+        self._last = ""
+        # Set when the viewer did something: the picture is worth another look at once, and
+        # what the browser is too when it was about its tabs.
         self.stirred = asyncio.Event()
+        self.stale = True
+        # Whether the picture last sent was drawn, for a viewer that says so.
+        self.drawn = asyncio.Event()
+        self.says = False
 
     async def page(self) -> Cdp:
         if self._page is None:
@@ -78,7 +103,7 @@ class Viewing:
         """Turns to another tab. The connection to the one before is let go."""
         if tab != self.tab:
             await self.leave()
-            self.tab = tab
+            self.tab, self._last = tab, ""
 
     async def leave(self) -> None:
         page, self._page = self._page, None
@@ -95,13 +120,21 @@ class Viewing:
             await self.show(tabs[0]["id"] if tabs else "")
         if self.tab:
             page = await self.page()
-            seen = (await page.call("Page.getLayoutMetrics"))["cssVisualViewport"]
-            self.size = (int(seen["clientWidth"]), int(seen["clientHeight"]))
+            metrics = await page.call("Page.getLayoutMetrics")
+            seen = metrics["cssVisualViewport"]
+            self._window = (seen["clientWidth"], seen["clientHeight"])
+            dots = metrics.get("visualViewport", seen)["clientWidth"]
+            self._dense = dots / seen["clientWidth"] if seen["clientWidth"] else 1.0
+            if not self._last:
+                # No picture of it yet: the page is the best guess of what one will show.
+                self.size = self._window
+        self.stale = False
         listed = [BrowserTab(id=tab["id"], title=tab["title"], url=tab["url"]) for tab in tabs]
-        width, height = self.size
+        width, height = (int(side) for side in self._window)
         return BrowserState(tabs=listed, tab=self.tab, width=width, height=height, control=control)
 
     async def picture(self) -> bytes | None:
+        """The tab as it looks now, or nothing when it looks as it did the last time."""
         if not self.tab:
             return None
         page = await self.page()
@@ -109,22 +142,34 @@ class Viewing:
         if self.scale < 1:
             # A smaller picture is cut from the page, so from where the page is scrolled to.
             seen = (await page.call("Page.getLayoutMetrics"))["cssVisualViewport"]
+            window = (seen["clientWidth"], seen["clientHeight"])
             how["clip"] = {
                 "x": seen["pageX"],
                 "y": seen["pageY"],
-                "width": seen["clientWidth"],
-                "height": seen["clientHeight"],
+                "width": window[0],
+                "height": window[1],
                 "scale": self.scale,
             }
         taking = page.call("Page.captureScreenshot", **how)
-        shot = await asyncio.wait_for(taking, PICTURE_WITHIN)
-        return base64.b64decode(shot["data"])
+        shot = (await asyncio.wait_for(taking, PICTURE_WITHIN))["data"]
+        if shot == self._last:
+            return None
+        self._last, picture = shot, base64.b64decode(shot)
+        if self.scale < 1:
+            self.size = window
+        else:
+            # The whole window, its scroll bars too: wider than the page by what they take.
+            wide, high = shape(picture)
+            self.size = (wide / self._dense, high / self._dense) if wide else self._window
+        return picture
 
     async def act(self, asked: BrowserInput) -> None:
         """Does on the tab shown what the viewer did on its picture."""
         try:
             await self._do(asked)
         finally:
+            # Done, or not: either way what the browser shows may be something else now.
+            self.stale = self.stale or isinstance(asked, ShowTab | CloseTab | Go)
             self.stirred.set()
 
     async def _do(self, asked: BrowserInput) -> None:
@@ -190,7 +235,7 @@ class Viewing:
 
 async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
     """Sends what the browser is and looks like, each only when it is not what was last sent."""
-    said, sent = "", b""
+    said = ""
     looked, control, rest = 0.0, None, SOON
     while True:
         began, changed = time.monotonic(), viewing.stirred.is_set()
@@ -198,16 +243,21 @@ async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
         try:
             # Whose turn it is costs nothing to know, and is said the moment it changes.
             turn = free(wolf)
-            if changed or turn != control or time.monotonic() - looked >= STATE_EVERY:
+            if viewing.stale or turn != control or time.monotonic() - looked >= STATE_EVERY:
                 looked, control = time.monotonic(), turn
                 state = (await viewing.state(turn)).model_dump_json()
                 if state != said:
                     await socket.send_text(state)
                     said = state
-            picture = await viewing.picture()
-            if picture and picture != sent:
+            if picture := await viewing.picture():
+                viewing.drawn.clear()
                 await socket.send_bytes(picture)
-                sent, changed = picture, True
+                changed = True
+                # One at a time: on a slow link the next is taken when this one has arrived,
+                # so what is seen is the page as it is, not a queue of how it was.
+                if viewing.says:
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(viewing.drawn.wait(), SEEN_WITHIN)
         except (ApiError, TimeoutError, OSError) as error:
             # A tab closed under the viewer, or one that is not being drawn: look again.
             log.debug("the browser gave no picture: %s", error)
@@ -231,7 +281,10 @@ async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
             asked = BROWSER_INPUT.validate_json(message.get("text") or "")
         except ValidationError:
             continue
-        if isinstance(asked, ShowTab | Scale) or free(wolf):
+        if isinstance(asked, Seen):
+            viewing.says = True
+            viewing.drawn.set()
+        elif isinstance(asked, ShowTab | Scale) or free(wolf):
             with contextlib.suppress(ApiError, TimeoutError, OSError):
                 await viewing.act(asked)
 
