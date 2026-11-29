@@ -8,6 +8,7 @@ from starlette.requests import HTTPConnection
 
 from wolf_agent.guarded import GuardedEngine
 from wolf_api import auth
+from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.registry import SessionRegistry
@@ -20,6 +21,7 @@ class Context:
     settings: Settings
     registry: SessionRegistry
     jobs: Jobs
+    changes: Changes
     attempts: auth.Attempts = field(default_factory=auth.Attempts)
 
 

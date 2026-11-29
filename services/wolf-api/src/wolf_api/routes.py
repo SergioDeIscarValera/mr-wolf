@@ -85,18 +85,21 @@ async def projects(wolf: Wolf) -> list[Project]:
 @router.post("/projects", status_code=201)
 async def create_project(request: ProjectRequest, wolf: Wolf) -> Project:
     shelf.create(wolf.settings, request.name)
+    wolf.changes.tell("projects")
     return Project(name=request.name)
 
 
 @router.patch("/projects/{name}")
 async def rename_project(name: str, request: ProjectRequest, wolf: Wolf) -> Project:
     shelf.rename(wolf.settings, wolf.registry, wolf.jobs, name, request.name)
+    wolf.changes.tell("projects")
     return Project(name=request.name)
 
 
 @router.delete("/projects/{name}", status_code=204)
 async def discard_project(name: str, wolf: Wolf) -> None:
     binned = await shelf.discard(wolf.settings, wolf.registry, wolf.jobs, name)
+    wolf.changes.tell("projects")
     log.info("project %s moved to %s", name, binned)
 
 

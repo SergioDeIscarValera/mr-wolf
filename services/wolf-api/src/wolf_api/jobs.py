@@ -16,6 +16,8 @@ class Jobs:
 
     def __init__(self, path: Path | None = None, now: Callable[[], datetime] = datetime.now):
         self._path, self._now = path, now
+        # Called whenever a job is made, changed, run or deleted.
+        self.changed: Callable[[], None] | None = None
         self._jobs: dict[str, Job] = {}
         if path is not None and path.exists():
             self._jobs = {
@@ -122,6 +124,8 @@ class Jobs:
         return job
 
     def _save(self) -> None:
+        if self.changed is not None:
+            self.changed()
         if self._path is None:
             return
         # Written whole beside the file and moved over it: a crash leaves the old one or the new.
