@@ -44,6 +44,19 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
     if (box && following.current) box.scrollTop = box.scrollHeight
   }, [last])
 
+  // What is said grows after it is drawn too: a picture loads, a font arrives, the chat gets
+  // narrower. The reader who was at the end stays at the end.
+  const said = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!said.current || typeof ResizeObserver === 'undefined') return
+    const grown = new ResizeObserver(() => {
+      const box = scroller.current
+      if (box && following.current) box.scrollTop = box.scrollHeight
+    })
+    grown.observe(said.current)
+    return () => grown.disconnect()
+  }, [])
+
   // The list of sessions shows who is busy: tell it when that changes here.
   useEffect(() => {
     onTurn()
@@ -104,7 +117,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           following.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX
         }}
       >
-        <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
+        <div ref={said} className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
           {items.length === 0 && (
             <div className="m-auto text-center text-muted-foreground">
               <p className="text-sm text-foreground">{t('chat.empty.title')}</p>
