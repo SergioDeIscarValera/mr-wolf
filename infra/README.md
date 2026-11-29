@@ -72,20 +72,23 @@ session holds one of them, picked in its chat, and cannot touch another.
 For the server to have a browser of its own, opened when a session needs it
 and closed after:
 
-1. Set `WOLF_BROWSER_COMMAND` to what starts it, `brave` or `chromium`, and
-   run `./wolf up`. The desktop of the machine must have somebody logged in; a
-   locked screen is fine.
-2. In the web, open "The browser of the server" from the sidebar and take
-   control. It is a browser on a profile of its own, empty.
+1. Set `WOLF_BROWSER_COMMAND` to what starts it, `brave` or `chromium`. Name
+   it in `WOLF_BROWSERS` with any id for now, `server=pending`, set
+   `WOLF_BROWSER` to that name and run `./wolf up`. The desktop of the machine
+   must have somebody logged in; a locked screen is fine.
+2. In a session that holds that browser, ask for any web page. The agent
+   finds no extension to drive, and the chat shows the browser: take control.
+   It is a browser on a profile of its own, empty.
 3. In it, install the Claude extension and sign in to the same account as
    Claude Code. This is done once.
-4. Ask a session with any browser to list the connected browsers. The new one
-   is there with its device id: name it in `WOLF_BROWSERS`, set `WOLF_BROWSER`
-   to that name, and run `./wolf up` again.
+4. Ask the session to list the connected browsers. The new one is there with
+   its device id: put it in `WOLF_BROWSERS` and run `./wolf up` again.
 
 From then on a session that holds that browser has it opened for its turns,
-jobs included, and anybody logged in can watch it and take it over when the
-agent is not at work on it.
+jobs included. While the agent is on the web the chat shows what it sees, and
+whoever is logged in can take it over when the agent is not at work on it. A
+browser named in `WOLF_BROWSERS` that the server does not open is driven the
+same, but is not shown.
 
 ## Settings
 
