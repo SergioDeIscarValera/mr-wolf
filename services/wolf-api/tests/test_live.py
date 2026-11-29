@@ -271,6 +271,7 @@ async def test_live_the_tab_the_agent_drove_is_shown_and_then_taken_over(root: P
         session = await wolf.session("car")
         states: Events = []
         pictures: list[bytes] = []
+        looked: list[str] = []
 
         def shown() -> str:
             """The address of the tab the viewer is shown."""
@@ -292,6 +293,7 @@ async def test_live_the_tab_the_agent_drove_is_shown_and_then_taken_over(root: P
                         pictures.append(message)
                     else:
                         states.append(json.loads(message))
+                        looked.append(shown())
 
             watching = asyncio.create_task(watch())
             went = await wolf.turn(
@@ -301,11 +303,17 @@ async def test_live_the_tab_the_agent_drove_is_shown_and_then_taken_over(root: P
             )
             assert outcome(went) == "completed", went[-1]
             assert "example domain" in said(went)
-            # The viewer was there before that tab was: it is brought to them.
-            assert await until(lambda: "example.com" in shown(), 10), states[-1:]
+            # The viewer was there before that tab was: it was brought to them while it was
+            # open. The agent closes it once it is done with it.
+            assert await until(lambda: any("example.com" in address for address in looked), 10)
             assert pictures
             assert await until(lambda: states[-1]["control"], 10), states[-1:]
 
             await viewing.send(json.dumps({"type": "go", "url": "https://example.org/"}))
             assert await until(lambda: "example.org" in shown(), 20), states[-1:]
+            # Nothing of this is left in a browser that may be somebody's own.
+            for tab in states[-1]["tabs"]:
+                if "//example." in tab["url"]:
+                    await viewing.send(json.dumps({"type": "close", "id": tab["id"]}))
+            assert await until(lambda: "//example." not in str(states[-1]["tabs"]), 20)
             watching.cancel()
