@@ -302,10 +302,10 @@ async def test_live_the_tab_the_agent_drove_is_shown_and_then_taken_over(root: P
             assert outcome(went) == "completed", went[-1]
             assert "example domain" in said(went)
             # The viewer was there before that tab was: it is brought to them.
-            assert await until(lambda: "example.com" in shown(), 10), states[-1]
+            assert await until(lambda: "example.com" in shown(), 10), states[-1:]
             assert pictures
-            assert await until(lambda: states[-1]["control"], 10), states[-1]
+            assert await until(lambda: states[-1]["control"], 10), states[-1:]
 
             await viewing.send(json.dumps({"type": "go", "url": "https://example.org/"}))
-            assert await until(lambda: "example.org" in shown(), 20), states[-1]
+            assert await until(lambda: "example.org" in shown(), 20), states[-1:]
             watching.cancel()

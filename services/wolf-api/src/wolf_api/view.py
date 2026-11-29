@@ -54,6 +54,8 @@ class Viewing:
         self.tab = ""
         self.size = (0, 0)
         self._page: Cdp | None = None
+        # Whether the viewer chose the tab themselves: then it is not changed under them.
+        self._picked = False
 
     async def page(self) -> Cdp:
         if self._page is None:
@@ -74,8 +76,10 @@ class Viewing:
 
     async def state(self, control: bool) -> BrowserState:
         tabs = await self._browser.tabs()
-        if self.tab not in {tab["id"] for tab in tabs}:
-            # The one shown was closed, or none was picked yet: the one last brought forward.
+        follows = not control and not self._picked
+        if follows or self.tab not in {tab["id"] for tab in tabs}:
+            # The one last brought forward: where the agent is, while it works; and what is
+            # left when the one shown was closed.
             await self.show(tabs[0]["id"] if tabs else "")
         if self.tab:
             page = await self.page()
@@ -96,6 +100,7 @@ class Viewing:
     async def act(self, asked: BrowserInput) -> None:
         """Does on the tab shown what the viewer did on its picture."""
         if isinstance(asked, ShowTab):
+            self._picked = True
             await self.show(asked.id)
             await (await self.page()).call("Page.bringToFront")
             return

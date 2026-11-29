@@ -128,6 +128,26 @@ def test_the_browser_is_the_agents_while_a_session_works_on_it_and_the_viewers_w
         assert done(client, fake, "Input.insertText") == {"text": "mine"}
 
 
+def test_a_viewer_is_taken_to_the_tab_the_agent_opens_unless_they_picked_one(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    session = client.post("/sessions", json={"project": "car", "browser": "server"}).json()["id"]
+    oil = {"id": "t2", "title": "Oil", "url": "https://oil.example/"}
+    with client.websocket_connect("/browser") as viewing:
+        assert viewing.receive_json()["tab"] == "t1"
+        viewing.receive_bytes()
+        client.post(f"/sessions/{session}/commands", json={"type": "prompt", "text": "Go."})
+        assert viewing.receive_json()["control"] is False
+        # The agent opens a tab: a browser lists first the one last brought forward.
+        fake.pages.insert(0, oil)
+        assert viewing.receive_json()["tab"] == "t2"
+
+        viewing.send_json({"type": "tab", "id": "t1"})
+        assert viewing.receive_json()["tab"] == "t1"
+        fake.pages.insert(0, {"id": "t3", "title": "Tyres", "url": "https://tyres.example/"})
+        assert viewing.receive_json()["tab"] == "t1"
+
+
 def test_a_deployment_that_opens_no_browser_has_nothing_to_show(tmp_path: Path) -> None:
     (tmp_path / "car").mkdir()
     guarded = GuardedEngine(FakeEngine(*[USAGE] * 20), UsageGuard(limits={"five_hour": 0.8}))
