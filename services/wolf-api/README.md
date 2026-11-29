@@ -31,6 +31,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /jobs` | Lists the scheduled jobs, by name |
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
+| `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys and where to go |
 | `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /health` | Says the service is up |
@@ -76,6 +77,8 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
 | `runs` | What makes a job happen: a new session for each run that is due |
 | `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
+| `view` | The browser in a chat: its picture going out when it changes, a hand on it coming in |
+| `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
 | `auth` | The password hash, the signed token and the limit on wrong attempts |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
@@ -142,6 +145,14 @@ usual profile. So the Claude extension is installed and signed in to once in
 this one. The port takes no password: it listens on this machine only.
 
 It needs the desktop of somebody logged in. A locked screen is no obstacle.
+
+`WS /browser` shows it. Watching opens it and keeps it open. The picture of
+the tab shown is taken ten times a second and sent only when it differs from
+the last one sent; a stream of frames is not used because a browser behind a
+locked screen draws none, while it still answers a request for a picture.
+What the viewer does on the picture, pointer and keys, is done on the page,
+but only while no session is at work on the browser: it is the agent's until
+its turn ends or it stops to ask. Looking at another tab is always allowed.
 
 ## Login
 
