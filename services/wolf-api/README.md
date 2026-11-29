@@ -190,6 +190,7 @@ minute, with `too_many_attempts` (429).
 ```bash
 uv run --frozen pytest services/wolf-api/tests           # the gate, no model
 uv run --frozen pytest services/wolf-api/tests -m live   # the whole service, real turns
+uv run --frozen pytest services/wolf-api/tests -m screen # the built web, in a real browser
 ```
 
 The gate runs on the scripted engine of `wolf_agent.fake`. No model is called.
@@ -202,3 +203,12 @@ sessions that message each other, a stopped turn, a file each way, a job
 the agent schedules and that runs by itself. It takes about three minutes and spends usage of the local login, under the
 `WOLF_LIMITS` of the environment. A behaviour that only shows with the real
 engine gets its scenario here.
+
+The screen lane, `test_screen.py`, serves the built web from the service on a
+scripted engine and opens it in a browser with no window, the one
+`WOLF_BROWSER_COMMAND` names; a second one is the browser of the server. It
+looks at the page and presses it as a person would: a long session that must
+open at its end while its pictures still arrive, and the view of the browser,
+which must fill its room, never go blank, and take a press where its picture
+shows it. It spends nothing and takes under a minute. A behaviour that only
+shows in a real browser, layout and timing above all, gets its scenario here.
