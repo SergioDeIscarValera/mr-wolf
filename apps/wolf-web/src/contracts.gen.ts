@@ -39,6 +39,11 @@ export type Event =
  */
 export type Command =
   Prompt | PermissionAnswer | QuestionAnswer | PeersAnswer | PeerReply | JobsAnswer | JobReply | Cancel;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserInput".
+ */
+export type BrowserInput = ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go;
 
 export interface MrWolfApiV1 {
   [k: string]: unknown;
@@ -52,6 +57,28 @@ export interface MrWolfApiV1 {
 export interface Access {
   login: boolean;
   authenticated: boolean;
+}
+/**
+ * What a viewer of the browser is told beside its picture, which comes as bytes.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserState".
+ */
+export interface BrowserState {
+  tabs: BrowserTab[];
+  tab: string;
+  width: number;
+  height: number;
+  control: boolean;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserTab".
+ */
+export interface BrowserTab {
+  id: string;
+  title?: string;
+  url?: string;
 }
 /**
  * One message of the stream of changes: which list is no longer what the reader holds.
@@ -361,6 +388,9 @@ export interface Options {
   model: string | null;
   effort: Effort;
   levels: Level[];
+  browsers?: string[];
+  browser?: string;
+  watchable?: boolean;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -395,6 +425,7 @@ export interface ProjectRequest {
 export interface SessionChange {
   model?: string | null;
   effort?: Effort | null;
+  browser?: string | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -408,6 +439,7 @@ export interface SessionInfo {
   effort?: Effort | null;
   title?: string | null;
   active_at?: number;
+  browser?: string;
   job?: string | null;
   unread?: boolean;
   waiting?: boolean;
@@ -423,6 +455,7 @@ export interface SessionRequest {
   resume?: string | null;
   model?: string | null;
   effort?: Effort | null;
+  browser?: string | null;
 }
 /**
  * The last reading of the account, and the share of each window sessions may spend.
@@ -514,4 +547,101 @@ export interface PermissionAnswer {
   request_id: string;
   allow: boolean;
   reason?: string | null;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CloseTab".
+ */
+export interface CloseTab {
+  type?: "close";
+  id: string;
+}
+/**
+ * Where the tab shown goes: an address, or back, forward or again along its history.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Go".
+ */
+export interface Go {
+  type?: "go";
+  url?: string;
+  to?: "address" | "back" | "forward" | "reload";
+}
+/**
+ * A key as the keyboard of the viewer names it. `text` is what it types, if anything.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Key".
+ */
+export interface Key {
+  type?: "key";
+  kind: "down" | "up";
+  key: string;
+  code?: string;
+  key_code?: number;
+  text?: string;
+  modifiers?: number;
+}
+/**
+ * The pointer over the picture. `x` and `y` go from 0 to 1 across it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Pointer".
+ */
+export interface Pointer {
+  type?: "pointer";
+  kind: "move" | "down" | "up";
+  x: number;
+  y: number;
+  button?: "left" | "middle" | "right";
+  clicks?: number;
+}
+/**
+ * How big the picture comes, against the page: smaller arrives sooner.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Scale".
+ */
+export interface Scale {
+  type?: "scale";
+  scale: number;
+}
+/**
+ * The viewer drew the picture it was sent: the next one may come. One at a time, so a
+ * slow link shows the page as it is now, not a queue of how it was.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Seen".
+ */
+export interface Seen {
+  type?: "seen";
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ShowTab".
+ */
+export interface ShowTab {
+  type?: "tab";
+  id: string;
+}
+/**
+ * Text put in whole: what is pasted, or written by a keyboard that sends no keys.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TypeText".
+ */
+export interface TypeText {
+  type?: "text";
+  text: string;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Wheel".
+ */
+export interface Wheel {
+  type?: "wheel";
+  x: number;
+  y: number;
+  dx?: number;
+  dy?: number;
 }

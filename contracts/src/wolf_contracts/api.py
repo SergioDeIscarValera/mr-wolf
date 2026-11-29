@@ -3,7 +3,7 @@
 import json
 from typing import Annotated, Any, Literal
 
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 from pydantic_core import CoreSchema
 
@@ -44,6 +44,8 @@ class SessionRequest(Message):
     resume: str | None = None
     model: str | None = None
     effort: Effort | None = None
+    # The browser it may drive, by name. Unset: the one of the deployment. Empty: none.
+    browser: str | None = None
 
 
 class SessionChange(Message):
@@ -51,6 +53,8 @@ class SessionChange(Message):
 
     model: str | None = None
     effort: Effort | None = None
+    # A browser by name, or empty for none.
+    browser: str | None = None
 
 
 class SessionInfo(Message):
@@ -63,6 +67,8 @@ class SessionInfo(Message):
     title: str | None = None
     # When it last said or was told something, in seconds since 1970. Sessions list newest first.
     active_at: float = 0
+    # The one browser it may drive, by name. Empty: none.
+    browser: str = ""
     # The job that opened it, by name, when no person did.
     job: str | None = None
     # Whether it said something nobody has read yet, and whether it waits for an answer.
@@ -89,6 +95,101 @@ class Change(Message):
     changed: Changed
 
 
+class BrowserTab(Message):
+    id: str
+    title: str = ""
+    url: str = ""
+
+
+class BrowserState(Message):
+    """What a viewer of the browser is told beside its picture, which comes as bytes."""
+
+    tabs: list[BrowserTab]
+    # The tab that is shown, and the size of its page in its own pixels.
+    tab: str
+    width: int
+    height: int
+    # Whether the viewer may drive it now: not while a session is at work on it.
+    control: bool
+
+
+class ShowTab(Message):
+    type: Literal["tab"] = "tab"
+    id: str
+
+
+class CloseTab(Message):
+    type: Literal["close"] = "close"
+    id: str
+
+
+class Scale(Message):
+    """How big the picture comes, against the page: smaller arrives sooner."""
+
+    type: Literal["scale"] = "scale"
+    scale: float = Field(ge=0.25, le=1)
+
+
+class Seen(Message):
+    """The viewer drew the picture it was sent: the next one may come. One at a time, so a
+    slow link shows the page as it is now, not a queue of how it was."""
+
+    type: Literal["seen"] = "seen"
+
+
+class Pointer(Message):
+    """The pointer over the picture. `x` and `y` go from 0 to 1 across it."""
+
+    type: Literal["pointer"] = "pointer"
+    kind: Literal["move", "down", "up"]
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    button: Literal["left", "middle", "right"] = "left"
+    clicks: int = 1
+
+
+class Wheel(Message):
+    type: Literal["wheel"] = "wheel"
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    dx: float = 0
+    dy: float = 0
+
+
+class Key(Message):
+    """A key as the keyboard of the viewer names it. `text` is what it types, if anything."""
+
+    type: Literal["key"] = "key"
+    kind: Literal["down", "up"]
+    key: str
+    code: str = ""
+    key_code: int = 0
+    text: str = ""
+    # Alt 1, Control 2, Meta 4, Shift 8, added up.
+    modifiers: int = 0
+
+
+class TypeText(Message):
+    """Text put in whole: what is pasted, or written by a keyboard that sends no keys."""
+
+    type: Literal["text"] = "text"
+    text: str
+
+
+class Go(Message):
+    """Where the tab shown goes: an address, or back, forward or again along its history."""
+
+    type: Literal["go"] = "go"
+    url: str = ""
+    to: Literal["address", "back", "forward", "reload"] = "address"
+
+
+type BrowserInput = Annotated[
+    ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go,
+    Field(discriminator="type"),
+]
+
+
 class Level(Message):
     """A model and an effort under one plain name, for whoever does not want to pick both."""
 
@@ -104,6 +205,11 @@ class Options(Message):
     model: str | None
     effort: Effort
     levels: list[Level]
+    # The browsers a session can be given, by name, and the one it gets unasked. Empty: none.
+    browsers: list[str] = Field(default_factory=list)
+    browser: str = ""
+    # Whether that browser is opened by this machine, and so can be watched and driven.
+    watchable: bool = False
 
 
 class Frame(Message):
@@ -142,6 +248,9 @@ class Problem(Message):
     message: str
 
 
+BROWSER_INPUT: TypeAdapter[BrowserInput] = TypeAdapter(BrowserInput)
+
+
 class _FieldsUntitled(GenerateJsonSchema):
     """A title on every field becomes a type of its own in generated code."""
 
@@ -160,6 +269,7 @@ def schema() -> dict[str, Any]:
         Job,
         JobChange,
         Change,
+        BrowserState,
         Options,
         Frame,
         UsageStatus,
@@ -172,10 +282,13 @@ def schema() -> dict[str, Any]:
     )
     event = EVENT.json_schema(schema_generator=_FieldsUntitled)
     command = COMMAND.json_schema(schema_generator=_FieldsUntitled)
-    definitions = served["$defs"] | event.pop("$defs") | command.pop("$defs")
+    browsing = BROWSER_INPUT.json_schema(schema_generator=_FieldsUntitled)
+    definitions = (
+        served["$defs"] | event.pop("$defs") | command.pop("$defs") | browsing.pop("$defs")
+    )
     return {
         "$id": f"mr-wolf/api/v{VERSION}",
-        "$defs": definitions | {"Event": event, "Command": command},
+        "$defs": definitions | {"Event": event, "Command": command, "BrowserInput": browsing},
     }
 
 

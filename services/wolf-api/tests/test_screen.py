@@ -1,0 +1,372 @@
+"""The web in a real browser, on the real service: what a person sees and does.
+
+Not part of the gate: it needs a browser on this machine, named by `WOLF_BROWSER_COMMAND`,
+and the built web. The engine is a scripted one, so it spends nothing.
+"""
+
+import asyncio
+import base64
+import hashlib
+import json
+import os
+import shlex
+import socket
+import statistics
+import struct
+import zlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import uvicorn
+
+from wolf_agent.fake import FakeEngine
+from wolf_agent.guarded import GuardedEngine
+from wolf_agent.usage import UsageGuard
+from wolf_api.app import create_app
+from wolf_api.browser import Cdp, ManagedBrowser
+from wolf_api.settings import Settings
+from wolf_api.site import Site
+from wolf_contracts import engine as wire
+
+COMMAND = shlex.split(os.environ.get("WOLF_BROWSER_COMMAND", ""))
+DIST = Path(__file__).parents[3] / "apps" / "wolf-web" / "dist"
+pytestmark = [
+    pytest.mark.screen,
+    pytest.mark.skipif(not COMMAND, reason="WOLF_BROWSER_COMMAND names no browser to run"),
+    pytest.mark.skipif(not (DIST / "index.html").exists(), reason="the web is not built"),
+]
+
+# With no window: it runs the same on a server, and opens nothing on a desk.
+# In English, whatever the machine speaks: the scenarios find things by what they say.
+HEADLESS = ("--headless=new", "--window-size=1400,900", "--lang=en-US", "--accept-lang=en-US")
+USAGE = wire.UsageReported(windows={"five_hour": wire.Window(used=0.3)})
+# What every look at the page starts with: a thing of that kind with that name, as a person
+# would find it; the middle of a thing, to press it; and how far a box is from its end.
+HELPERS = """
+const by = (what, name) => [...document.querySelectorAll(what)].find((one) =>
+  one.hasAttribute('aria-label') ? one.getAttribute('aria-label').startsWith(name)
+    : (one.textContent || '').includes(name));
+const middle = (one) => one && (({ x, y, width, height }) =>
+  [x + width / 2, y + height / 2])(one.getBoundingClientRect());
+const gap = (one) => one.scrollHeight - one.scrollTop - one.clientHeight;
+"""
+VIEW = "section[aria-label='The browser of the server']"
+PICTURE = f"document.querySelector(`{VIEW} canvas`)"
+# The page the server browser shows: a mark to press near its right edge, more below than
+# fits, and something that moves. A press on the mark turns the page green.
+REMOTE = """
+document.documentElement.innerHTML = `<body style="margin:0;background:white;font:32px sans-serif">
+  <div id=moves style="position:fixed;left:40px;top:40px"></div>
+  <div id=mark style="position:fixed;right:60px;top:300px;width:18px;height:18px;
+    background:#f0f"></div>
+  <div style="height:3000px;width:10px"></div></body>`;
+window.pressed = [];
+addEventListener('click', (event) => {
+  const mark = document.getElementById('mark').getBoundingClientRect();
+  const inside = event.clientX >= mark.left && event.clientX <= mark.right
+    && event.clientY >= mark.top && event.clientY <= mark.bottom;
+  window.pressed.push(inside);
+  if (inside) document.body.style.background = '#0c0';
+});
+let count = 0;
+setInterval(() => { document.getElementById('moves').textContent = 'frame ' + count++ }, 16);
+'ready'
+"""
+# In the viewer: every frame it draws, what the picture shows at its middle and where the mark is.
+PROBE = """(() => {
+  const small = document.createElement('canvas');
+  small.width = 160; small.height = 100;
+  const pen = small.getContext('2d', { willReadFrequently: true });
+  window.probe = { frames: 0, blank: 0, now: false, pressedAt: 0, greenAt: 0, mark: null };
+  addEventListener('pointerdown', () => { probe.pressedAt = performance.now() }, true);
+  const look = () => {
+    const picture = PICTURE;
+    if (picture && picture.width) {
+      pen.clearRect(0, 0, 160, 100);
+      pen.drawImage(picture, 0, 0, 160, 100);
+      const dots = pen.getImageData(0, 0, 160, 100).data;
+      let light = 0, seen = 0, green = 0, x = 0, y = 0, marks = 0;
+      for (let at = 0; at < dots.length; at += 4) {
+        const [r, g, b, a] = [dots[at], dots[at + 1], dots[at + 2], dots[at + 3]];
+        seen += a; light += r + g + b;
+        if (g > 150 && r < 90 && b < 90) green++;
+        if (r > 180 && b > 180 && g < 90) {
+          marks++; x += (at / 4) % 160; y += Math.floor(at / 4 / 160);
+        }
+      }
+      probe.frames++;
+      if (seen === 0 || light < 160 * 100 * 3 * 16) probe.blank++;
+      probe.now = green > 8000;
+      if (probe.now) probe.greenAt ||= performance.now();
+      probe.mark = marks ? [(x / marks + 0.5) / 160, (y / marks + 0.5) / 100] : null;
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+  return 'probing';
+})()
+""".replace("PICTURE", PICTURE)
+
+
+def png(width: int, height: int, seed: int) -> bytes:
+    """A picture of that size that does not compress: it takes its time to arrive."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        )
+
+    rows = (hashlib.shake_256(f"{seed}.{row}".encode()).digest(width * 3) for row in range(height))
+    dots = zlib.compress(b"".join(b"\x00" + row for row in rows), 1)
+    head = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", dots) + chunk(b"IEND", b"")
+
+
+class Screen:
+    """A page of a real browser, looked at and pressed as a person would."""
+
+    def __init__(self, page: Cdp) -> None:
+        self.page = page
+
+    async def js(self, expression: str) -> Any:
+        got = await self.page.call(
+            "Runtime.evaluate",
+            expression=f"(() => {{ {HELPERS} return {expression} }})()",
+            awaitPromise=True,
+            returnByValue=True,
+        )
+        assert "exceptionDetails" not in got, got["exceptionDetails"]
+        return got["result"].get("value")
+
+    async def until(self, expression: str, seconds: float = 20) -> Any:
+        for _ in range(int(seconds * 20)):
+            if got := await self.js(expression):
+                return got
+            await asyncio.sleep(0.05)
+        shown = await self.js("document.body.innerText.slice(0, 400)")
+        raise AssertionError(f"never: {expression}\nThe page shows: {shown}")
+
+    async def press_at(self, x: float, y: float) -> None:
+        for kind, held in (("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 1)):
+            button = "left" if held else "none"
+            await self.page.call(
+                "Input.dispatchMouseEvent", type=kind, x=x, y=y, button=button, clickCount=held
+            )
+
+    async def press(self, element: str) -> None:
+        """Presses the middle of what `element` finds, once it is there."""
+        await self.press_at(*await self.until(f"middle({element})"))
+
+
+@dataclass
+class Stage:
+    screen: Screen
+    remote: ManagedBrowser
+    engine: FakeEngine
+    http: httpx.AsyncClient
+
+    async def session(self, *events: wire.Event) -> str:
+        """A session of the server browser, with one turn that said `events`."""
+        made = await self.http.post("/api/sessions", json={"project": "car", "browser": "server"})
+        session = str(made.json()["id"])
+        await self.say(session, *events)
+        return session
+
+    async def say(self, session: str, *events: wire.Event) -> None:
+        """One more turn of that session, which says `events` and ends."""
+        prompt = {"type": "prompt", "text": "Fill the basket."}
+        await self.http.post(f"/api/sessions/{session}/commands", json=prompt)
+        for event in (*events, wire.TurnFinished(outcome="completed")):
+            self.engine.session.queue.put_nowait(event)
+        for _ in range(400):
+            if (await self.http.get(f"/api/sessions/{session}")).json()["state"] == "idle":
+                return
+            await asyncio.sleep(0.05)
+        raise AssertionError("the turn never ended")
+
+    async def open(self) -> None:
+        """The person opens that session from the sidebar."""
+        await self.screen.press("by('nav button', 'Fill the basket.')")
+        await self.screen.until("!!by('section', 'Session in car')")
+
+
+@asynccontextmanager
+async def staged(root: Path) -> AsyncIterator[Stage]:
+    (root / "projects" / "car").mkdir(parents=True)
+    engine = FakeEngine(*[USAGE] * 50)
+    settings = Settings(projects_root=root / "projects", browsers={"server": "x"}, web_dist=DIST)
+    guarded = GuardedEngine(engine, UsageGuard(limits={"five_hour": 0.8}))
+    remote = ManagedBrowser([*COMMAND, *HEADLESS], root / "remote")
+    viewer = ManagedBrowser([*COMMAND, *HEADLESS], root / "viewer")
+    site = Site(create_app(guarded, settings, browser=remote), DIST)
+    with socket.socket() as listening:
+        listening.bind(("127.0.0.1", 0))
+        address = f"http://127.0.0.1:{listening.getsockname()[1]}"
+        server = uvicorn.Server(uvicorn.Config(site, log_level="warning"))
+        serving = asyncio.create_task(server.serve(sockets=[listening]))
+        try:
+            await viewer.open()
+            page = await viewer.attach((await viewer.tabs())[0]["id"])
+            async with httpx.AsyncClient(base_url=address) as http:
+                yield Stage(Screen(page), remote, engine, http)
+        finally:
+            await viewer.close()
+            server.should_exit = True
+            await serving
+
+
+@pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
+async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_arrive(
+    tmp_path: Path, turns: int, slow: bool
+) -> None:
+    async with staged(tmp_path) as stage:
+        said: list[wire.Event] = []
+        for turn in range(turns):
+            shot = base64.b64encode(png(260, 120 + 12 * (turn % 9), turn)).decode()
+            media = [wire.Media(mime="image/png", data=shot)]
+            call = f"c{turn}"
+            said += [
+                wire.ToolCall(call_id=call, tool="computer", input={"action": "screenshot"}),
+                wire.ToolResult(call_id=call, output="Taken.", media=media),
+                wire.MediaShared(note=f"Step {turn}.", media=media),
+                wire.Text(text=f"Step {turn} is done.\n\n- one\n- two"),
+            ]
+        session = await stage.session(*said)
+        screen = stage.screen
+        # On a link that takes its time the pictures arrive one after another, after the
+        # words. On a quick one they arrive in bursts, while the chat is still moving.
+        if slow:
+            link = {"offline": False, "latency": 60, "downloadThroughput": 400_000}
+            await screen.page.call("Network.enable")
+            await screen.page.call("Network.emulateNetworkConditions", uploadThroughput=-1, **link)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+
+        box = "document.querySelector('section .overflow-y-auto')"
+        gap = f"gap({box})"
+        await screen.until(f"{box}.scrollHeight > {box}.clientHeight * 3")
+
+        async def settled() -> None:
+            """Until it stops growing: every picture that was going to load has."""
+            height, still = 0, 0
+            while still < 30:
+                now = await screen.js(f"{box}.scrollHeight")
+                height, still = now, still + 1 if now == height else 0
+                await asyncio.sleep(0.1)
+
+        await settled()
+        loaded = f"[...{box}.querySelectorAll('img')].filter((one) => one.complete).length"
+        assert await screen.js(loaded) > 3
+        assert await screen.js(gap) <= 2
+
+        # Whoever turns the wheel up to read is left there when more is said below.
+        x, y = await screen.js(f"middle({box})")
+        await screen.page.call(
+            "Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y, deltaX=0, deltaY=-900
+        )
+        await screen.until(f"{gap} > 500")
+        await settled()
+        # What they are reading is what was under the pointer: where it is, is where they are.
+        await screen.js(f"(window.reading = document.elementFromPoint({x}, {y}), true)")
+        reading = await screen.js("reading.getBoundingClientRect().top")
+        await stage.say(session, wire.Text(text="One more thing.\n\n" + "- and another\n" * 30))
+        await screen.until("!!by('p', 'One more thing.')")
+        await settled()
+        assert abs(await screen.js("reading.getBoundingClientRect().top") - reading) <= 2
+        assert await screen.js(gap) > 500
+
+        # Back at the end by their own hand, they are followed again.
+        await screen.page.call(
+            "Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y, deltaX=0, deltaY=90000
+        )
+        await screen.until(f"{gap} <= 2")
+        await stage.say(session, wire.Text(text="And the last.\n\n" + "- and another\n" * 30))
+        await screen.until("!!by('p', 'And the last.')")
+        await settled()
+        assert await screen.js(gap) <= 2
+
+
+async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_shows(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await screen.until(f"{PICTURE} && {PICTURE}.width > 0")
+
+        tab = (await stage.remote.tabs())[0]["id"]
+        remote = await stage.remote.attach(tab)
+        await remote.call("Runtime.evaluate", expression=REMOTE)
+        await screen.js(PROBE)
+        await screen.press("by('button', 'Take control')")
+
+        # Where the picture is, and the room it was given.
+        shape = (
+            "(({ x, y, width, height }, room) => ({ x, y, width, height, room: [room.width, "
+            f"room.height] }}))({PICTURE}.getBoundingClientRect(), "
+            f"{PICTURE}.parentElement.getBoundingClientRect())"
+        )
+        waits: list[float] = []
+        for scale in ("100 %", "75 %", "50 %"):
+            await screen.press("by('button', 'Size of the picture')")
+            await screen.press(f"by('[role=option]', '{scale}')")
+            await remote.call(
+                "Runtime.evaluate", expression="document.body.style.background = 'white'"
+            )
+            await screen.until("probe.mark && !probe.now")
+            await screen.js("probe.greenAt = 0")
+            await asyncio.sleep(1)
+
+            # It fills the room it is given, in the shape of the page: never smaller, never bent.
+            seen = await screen.js(shape)
+            page = await remote.call("Page.getLayoutMetrics")
+            wide = (
+                page["cssVisualViewport"]["clientWidth"] / page["cssVisualViewport"]["clientHeight"]
+            )
+            assert abs(seen["width"] / seen["height"] - wide) < 0.03, (scale, seen)
+            fits = min(seen["room"][0] - seen["width"], seen["room"][1] - seen["height"])
+            assert 0 <= fits <= 1.5, (scale, seen)
+
+            # A press on the mark, where the picture shows it, lands on the mark.
+            await screen.js("probe.frames = probe.blank = 0")
+            mark = await screen.js("probe.mark")
+            at = (seen["x"] + mark[0] * seen["width"], seen["y"] + mark[1] * seen["height"])
+            await screen.press_at(*at)
+            await screen.until("probe.greenAt")
+            pressed = await remote.call(
+                "Runtime.evaluate", expression="JSON.stringify(window.pressed.splice(0))"
+            )
+            assert json.loads(pressed["result"]["value"]) == [True], scale
+            waits.append(await screen.js("probe.greenAt - probe.pressedAt"))
+
+            # While the page moves the picture is never missing, not for one frame.
+            await asyncio.sleep(2)
+            drawn = await screen.js("[probe.frames, probe.blank]")
+            assert drawn[0] > 60 and drawn[1] == 0, (scale, drawn)
+
+        print(
+            f"\npress to picture: {statistics.median(waits):.0f} ms, at worst {max(waits):.0f} ms"
+        )
+        assert max(waits) < 500
+
+        # Tabs left behind are closed from here.
+        for _ in range(3):
+            await remote.call("Target.createTarget", url="about:blank")
+        await screen.until("!!by('button', 'Close the other tabs')")
+        assert len(await stage.remote.tabs()) == 4
+        await screen.press("by('button', 'Close the other tabs')")
+        for _ in range(100):
+            if len(await stage.remote.tabs()) == 1:
+                break
+            await asyncio.sleep(0.05)
+        assert len(await stage.remote.tabs()) == 1
+        await remote.close()

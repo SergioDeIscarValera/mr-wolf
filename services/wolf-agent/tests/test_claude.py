@@ -7,7 +7,7 @@ import claude_agent_sdk as sdk
 import pytest
 
 from wolf_agent.claude import ClaudeEngine, ClaudeSession
-from wolf_agent.engine import Engine, EngineError, SessionSpec
+from wolf_agent.engine import Browser, Engine, EngineError, SessionSpec
 from wolf_contracts import engine as wire
 
 INIT = sdk.SystemMessage(subtype="init", data={"session_id": "s1", "model": "opus"})
@@ -93,10 +93,16 @@ def test_a_session_gets_the_browser_only_when_its_spec_says_so() -> None:
     assert (plain.options.extra_args, plain.options.permission_mode) == ({}, None)
     # Room for a message of the CLI that carries a whole file.
     assert (plain.options.max_buffer_size or 0) >= 25 * 1024 * 1024 * 4 // 3
-    spec = SessionSpec(cwd=Path("/srv/project"), browser=True, permissions="auto")
+    assert plain.options.hooks is None
+    spec = SessionSpec(cwd=Path("/srv/project"), browser=Browser(), permissions="auto")
     browsing: FakeClient = ClaudeSession(spec, client=FakeClient)._client  # type: ignore[arg-type, assignment]
     assert browsing.options.extra_args == {"chrome": None}
     assert browsing.options.permission_mode == "auto"
+    # Any browser: nothing to hold it to. One by its device: held to it.
+    assert browsing.options.hooks is None
+    own = SessionSpec(cwd=Path("/srv/project"), browser=Browser("server", "072d"))
+    held: FakeClient = ClaudeSession(own, client=FakeClient)._client  # type: ignore[arg-type, assignment]
+    assert set(held.options.hooks or {}) == {"PreToolUse", "PostToolUseFailure"}
 
 
 async def test_a_turn_that_breaks_still_ends() -> None:

@@ -113,3 +113,13 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
 }
 
 export const transcript = (frames: Frame[]): Transcript => add(EMPTY, frames)
+
+/** Whether the turn in course, or the last one, touched the browser: after the last prompt. */
+export const browsing = (items: Item[]): boolean => {
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index]
+    if (item.kind === 'prompt') return false
+    if (item.kind === 'tool' && item.call.tool.startsWith('mcp__claude-in-chrome__')) return true
+  }
+  return false
+}

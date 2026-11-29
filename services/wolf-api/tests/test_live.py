@@ -87,7 +87,7 @@ class Wolf:
 
 
 @asynccontextmanager
-async def running(root: Path) -> AsyncIterator[Wolf]:
+async def running(root: Path, browser: bool = False) -> AsyncIterator[Wolf]:
     """The service as `main` builds it, on the smallest model and a port of its own.
 
     The limits are those of the environment: a turn over them is refused here as anywhere.
@@ -101,8 +101,9 @@ async def running(root: Path) -> AsyncIterator[Wolf]:
         "WOLF_PASSWORD_HASH": "",
         "WOLF_SECRET": "",
         "WOLF_WEB_DIST": "",
-        "WOLF_BROWSERS": "",
     }
+    if not browser:
+        env["WOLF_BROWSERS"] = env["WOLF_BROWSER_COMMAND"] = ""
     settings = Settings.from_env(env)
     guard = UsageGuard(limits=settings.limits, paced=settings.paced)
     app = create_app(GuardedEngine(ClaudeEngine(), guard), settings)
@@ -259,3 +260,52 @@ async def test_live_a_job_the_agent_schedules_runs_in_a_session_of_its_own(root:
         deleted = await wolf.turn(session, "Delete the job Marmalade. Reply only: deleted.")
         assert outcome(deleted) == "completed", deleted[-1]
         assert (await wolf.http.get("/jobs")).json() == []
+
+
+OPENS_A_BROWSER = bool(os.environ.get("WOLF_BROWSERS") and os.environ.get("WOLF_BROWSER_COMMAND"))
+
+
+@pytest.mark.skipif(not OPENS_A_BROWSER, reason="this machine opens no browser of its own")
+async def test_live_the_tab_the_agent_drove_is_shown_and_then_taken_over(root: Path) -> None:
+    async with running(root, browser=True) as wolf:
+        session = await wolf.session("car")
+        states: Events = []
+        pictures: list[bytes] = []
+
+        def shown() -> str:
+            """The address of the tab the viewer is shown."""
+            state = states[-1]
+            return next((tab["url"] for tab in state["tabs"] if tab["id"] == state["tab"]), "")
+
+        async def until(there: Callable[[], bool], seconds: int) -> bool:
+            for _ in range(seconds * 4):
+                if states and there():
+                    return True
+                await asyncio.sleep(0.25)
+            return False
+
+        async with connect(f"{wolf.stream}/browser", max_size=None) as viewing:
+
+            async def watch() -> None:
+                async for message in viewing:
+                    if isinstance(message, bytes):
+                        pictures.append(message)
+                    else:
+                        states.append(json.loads(message))
+
+            watching = asyncio.create_task(watch())
+            went = await wolf.turn(
+                session,
+                "In the browser, open https://example.com in a new tab. "
+                "Reply only with the title of that page.",
+            )
+            assert outcome(went) == "completed", went[-1]
+            assert "example domain" in said(went)
+            # The viewer was there before that tab was: it is brought to them.
+            assert await until(lambda: "example.com" in shown(), 10), states[-1:]
+            assert pictures
+            assert await until(lambda: states[-1]["control"], 10), states[-1:]
+
+            await viewing.send(json.dumps({"type": "go", "url": "https://example.org/"}))
+            assert await until(lambda: "example.org" in shown(), 20), states[-1:]
+            watching.cancel()

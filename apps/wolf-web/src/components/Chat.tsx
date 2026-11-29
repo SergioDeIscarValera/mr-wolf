@@ -1,27 +1,36 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Composer } from '@/components/Composer'
 import { Icon } from '@/components/Icon'
+import { SessionPanel } from '@/components/SessionPanel'
 import { Spinner } from '@/components/Spinner'
 import { TranscriptItem } from '@/components/TranscriptItem'
+import { BrowserPick } from '@/components/BrowserPick'
 import { Thinking } from '@/components/Thinking'
 import type { Command, Options, SessionChange, SessionInfo } from '@/contracts.gen'
+import { useKept } from '@/hooks/useKept'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
+import { browsing } from '@/lib/transcript'
+import { cn } from '@/lib/utils'
 
 interface Props {
   session: SessionInfo
   options?: Options
   onChange: (id: string, change: SessionChange) => void
   onTurn: () => void
+  /** Set when this session holds the browser the server opens: the way to see it. */
+  onWatch?: () => void
 }
 
 const NEAR_PX = 80
+// How long after the reader moved the chat a move of it is still theirs: a flick keeps going.
+const HAND_MS = 1000
 // A long session is drawn from its end: the rest comes when asked for.
 const PAGE = 150
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, options, onChange, onTurn }: Props) {
+export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch }: Props) {
   const { transcript, connected } = useSession(session.id)
   const { items, busy, last } = transcript
   const [shown, setShown] = useState(PAGE)
@@ -29,12 +38,38 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
   const [error, setError] = useState<string>()
   const scroller = useRef<HTMLDivElement>(null)
   const following = useRef(true)
+  // How far down the chat was when it last moved, and when the reader last had a hand on it.
+  const was = useRef(0)
+  const touched = useRef(-Infinity)
+  const held = useRef(false)
+  const touch = () => {
+    touched.current = performance.now()
+  }
+  const web = useMemo(() => browsing(items), [items])
+  // Only what was said, without the tools it took: for whoever wants the answer, not the work.
+  const [quiet, setQuiet] = useKept('wolf.quiet')
+  const read = useMemo(() => (quiet ? items.filter(({ kind }) => kind !== 'tool') : items), [items, quiet])
+  // What the session has beside its chat stays out of the way until it is asked for.
+  const [panel, setPanel] = useState(false)
 
   // Follow the newest event, unless the reader scrolled up to read.
   useEffect(() => {
     const box = scroller.current
     if (box && following.current) box.scrollTop = box.scrollHeight
   }, [last])
+
+  // What is said grows after it is drawn too: a picture loads, a font arrives, the chat gets
+  // narrower. The reader who was at the end stays at the end.
+  const said = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!said.current || typeof ResizeObserver === 'undefined') return
+    const grown = new ResizeObserver(() => {
+      const box = scroller.current
+      if (box && following.current) box.scrollTop = box.scrollHeight
+    })
+    grown.observe(said.current)
+    return () => grown.disconnect()
+  }, [])
 
   // The list of sessions shows who is busy: tell it when that changes here.
   useEffect(() => {
@@ -64,17 +99,40 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
   )
 
   return (
+    <div className="relative flex min-w-0 flex-1">
     <section aria-label={t('chat.label', { project: session.project })} className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-4">
         <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
         <h2 className="truncate font-medium">{session.project}</h2>
-        <span className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
           {!connected && (
             <span className="flex items-center gap-1.5 text-warning">
               <Spinner className="size-3 text-warning" />
               {t('chat.reconnecting')}
             </span>
           )}
+          <button
+            aria-label={t('chat.work')}
+            title={t('chat.work')}
+            aria-pressed={!quiet}
+            className={cn(
+              'grid size-8 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+              !quiet && 'text-foreground',
+            )}
+            onClick={() => setQuiet(!quiet)}
+          >
+            <Icon name="terminal" className="text-[1.125rem]!" />
+          </button>
+          <button
+            aria-label={t(panel ? 'panel.close' : 'panel.open')}
+            aria-expanded={panel}
+            className="relative grid size-8 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setPanel((open) => !open)}
+          >
+            <Icon name={panel ? 'right_panel_close' : 'right_panel_open'} className="text-[1.125rem]!" />
+            {/* The agent is on the web, and here is where that is seen. */}
+            {onWatch && web && !panel && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
+          </button>
         </span>
       </header>
 
@@ -82,17 +140,33 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
         ref={scroller}
         className="min-h-0 flex-1 overflow-y-auto"
         onScroll={({ currentTarget: box }) => {
-          following.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX
+          // Only a reader who goes up stops it following. Being short of the end is no reason,
+          // nor is moving up: what was said grows and shrinks under the chat as it loads.
+          const reading = held.current || performance.now() - touched.current < HAND_MS
+          if (box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX) following.current = true
+          else if (reading && box.scrollTop < was.current) following.current = false
+          was.current = box.scrollTop
+        }}
+        onWheel={touch}
+        onTouchMove={touch}
+        onKeyDown={touch}
+        // The bar at its side, dragged.
+        onPointerDown={() => {
+          held.current = true
+        }}
+        onPointerUp={() => {
+          held.current = false
+          touch()
         }}
       >
-        <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
+        <div ref={said} className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
           {items.length === 0 && (
             <div className="m-auto text-center text-muted-foreground">
               <p className="text-sm text-foreground">{t('chat.empty.title')}</p>
               <p>{t('chat.empty.body', { project: session.project })}</p>
             </div>
           )}
-          {items.length > shown && (
+          {read.length > shown && (
             <button
               className="mx-auto rounded-md px-3 py-1 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => setShown((count) => count + PAGE)}
@@ -100,7 +174,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
               {t('chat.earlier')}
             </button>
           )}
-          {items.slice(-shown).map((item) => (
+          {read.slice(-shown).map((item) => (
             <TranscriptItem
               key={item.seq}
               session={session.id}
@@ -129,14 +203,22 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
         <Composer
           busy={busy}
           controls={
-            <Thinking
-              of={session.id}
-              options={options}
-              model={session.model}
-              effort={session.effort}
-              disabled={busy}
-              onChange={(change) => onChange(session.id, change)}
-            />
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+              <Thinking
+                of={session.id}
+                options={options}
+                model={session.model}
+                effort={session.effort}
+                disabled={busy}
+                onChange={(change) => onChange(session.id, change)}
+              />
+              <BrowserPick
+                options={options}
+                browser={session.browser ?? ''}
+                disabled={busy}
+                onChange={(browser) => onChange(session.id, { browser })}
+              />
+            </div>
           }
           onAttach={(file) => api.attach(session.id, file)}
           onPrompt={(text, media) => void send({ type: 'prompt', text, media })}
@@ -144,5 +226,19 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
         />
       </div>
     </section>
+    {panel && (
+      <SessionPanel
+        web={web}
+        onClose={() => setPanel(false)}
+        onWatch={
+          onWatch &&
+          (() => {
+            setPanel(false)
+            onWatch()
+          })
+        }
+      />
+    )}
+    </div>
   )
 })

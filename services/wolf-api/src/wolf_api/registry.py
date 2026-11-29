@@ -1,6 +1,7 @@
 """Where the API keeps its sessions: in memory, or in memory and on disk."""
 
 import logging
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Protocol
 
@@ -20,6 +21,8 @@ class SessionRegistry(Protocol):
     jobs: Jobs | None
     # Who is told when a session comes, goes or changes.
     changes: Changes | None
+    # What every session awaits before a turn.
+    waking: Callable[[LiveSession], Awaitable[None]] | None
 
     def add(self, session: LiveSession) -> None: ...
 
@@ -37,11 +40,13 @@ class MemoryRegistry(SessionRegistry):
         self._sessions: dict[str, LiveSession] = {}
         self.jobs: Jobs | None = None
         self.changes: Changes | None = None
+        self.waking: Callable[[LiveSession], Awaitable[None]] | None = None
 
     def add(self, session: LiveSession) -> None:
         self._sessions[session.id] = session
         # From here on it can find the others, and they it.
         session.board, session.jobs, session.changed = self, self.jobs, self._tell
+        session.waking = self.waking
         self._tell()
 
     def get(self, session_id: str) -> LiveSession:
@@ -79,9 +84,17 @@ class DiskRegistry(MemoryRegistry):
         self._root.mkdir(mode=0o700, parents=True, exist_ok=True)
         for journal in journals(self._root):
             info, frames = journal.read()
-            request = SessionRequest(project=info.project, model=info.model, effort=info.effort)
+            request = SessionRequest(
+                project=info.project, model=info.model, effort=info.effort, browser=info.browser
+            )
             try:
-                spec = spec_for(self._settings, request)
+                try:
+                    spec = spec_for(self._settings, request)
+                except ApiError as error:
+                    if error.problem.code != "unknown_browser":
+                        raise
+                    # Its browser is no longer one of the deployment: it comes back with none.
+                    spec = spec_for(self._settings, request.model_copy(update={"browser": ""}))
             except ApiError:
                 log.warning(
                     "session %s is left on disk: its project %s is gone", info.id, info.project
