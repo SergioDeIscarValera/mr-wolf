@@ -130,6 +130,13 @@ class Scale(Message):
     scale: float = Field(ge=0.25, le=1)
 
 
+class Seen(Message):
+    """The viewer drew the picture it was sent: the next one may come. One at a time, so a
+    slow link shows the page as it is now, not a queue of how it was."""
+
+    type: Literal["seen"] = "seen"
+
+
 class Pointer(Message):
     """The pointer over the picture. `x` and `y` go from 0 to 1 across it."""
 
@@ -178,7 +185,7 @@ class Go(Message):
 
 
 type BrowserInput = Annotated[
-    ShowTab | CloseTab | Scale | Pointer | Wheel | Key | TypeText | Go,
+    ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go,
     Field(discriminator="type"),
 ]
 

@@ -43,7 +43,7 @@ export type Command =
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "BrowserInput".
  */
-export type BrowserInput = ShowTab | CloseTab | Scale | Pointer | Wheel | Key | TypeText | Go;
+export type BrowserInput = ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go;
 
 export interface MrWolfApiV1 {
   [k: string]: unknown;
@@ -605,6 +605,16 @@ export interface Pointer {
 export interface Scale {
   type?: "scale";
   scale: number;
+}
+/**
+ * The viewer drew the picture it was sent: the next one may come. One at a time, so a
+ * slow link shows the page as it is now, not a queue of how it was.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Seen".
+ */
+export interface Seen {
+  type?: "seen";
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema

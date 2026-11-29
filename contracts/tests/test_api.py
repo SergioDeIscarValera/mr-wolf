@@ -12,6 +12,7 @@ from wolf_contracts.api import (
     Pointer,
     ProjectRequest,
     Scale,
+    Seen,
     SessionChange,
     SessionInfo,
     SessionRequest,
@@ -119,6 +120,7 @@ def test_a_viewer_is_told_what_the_browser_shows_and_says_what_to_do_with_it() -
     with pytest.raises(ValidationError):
         BROWSER_INPUT.validate_python({"type": "pointer", "kind": "move", "x": 1.2, "y": 0})
     assert BROWSER_INPUT.validate_python({"type": "close", "id": "t1"}) == CloseTab(id="t1")
+    assert BROWSER_INPUT.validate_python({"type": "seen"}) == Seen()
     # A picture is never bigger than the page, nor too small to read.
     assert BROWSER_INPUT.validate_python({"type": "scale", "scale": 0.5}) == Scale(scale=0.5)
     with pytest.raises(ValidationError):
