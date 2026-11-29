@@ -91,3 +91,6 @@ def test_how_the_browser_of_this_machine_starts_is_a_command_with_its_arguments(
     assert Settings.from_env(env).browser_command == ()
     started = Settings.from_env(env | {"WOLF_BROWSER_COMMAND": "brave --incognito"})
     assert started.browser_command == ("brave", "--incognito")
+    assert started.browser_profile is None
+    kept = Settings.from_env(env | {"WOLF_BROWSER_PROFILE": "~/snap/brave/current/profile"})
+    assert kept.browser_profile == Path.home() / "snap/brave/current/profile"

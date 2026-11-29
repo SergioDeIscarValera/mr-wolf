@@ -47,7 +47,8 @@ def create_app(
     registry.changes = changes = Changes()
     registry.jobs.changed = lambda: changes.tell("jobs")
     if browser is None and settings.browser_command:
-        profile = (data or Path(tempfile.gettempdir()) / "mr-wolf") / "browser"
+        own = (data or Path(tempfile.gettempdir()) / "mr-wolf") / "browser"
+        profile = settings.browser_profile or own
         browser = ManagedBrowser(settings.browser_command, profile)
     context = Context(engine, settings, registry, registry.jobs, changes, browser)
     sessions = registry

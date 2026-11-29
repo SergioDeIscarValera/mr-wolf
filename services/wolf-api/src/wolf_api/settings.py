@@ -32,6 +32,8 @@ class Settings:
     browser: str = ""
     # How the browser of this machine is started, for the API to open, show and close it.
     browser_command: tuple[str, ...] = ()
+    # The profile it runs on. Unset: one of its own, empty, under the data directory.
+    browser_profile: Path | None = None
     password_hash: str | None = None
     secret: str | None = None
 
@@ -64,6 +66,10 @@ class Settings:
             browsers=_named(env.get("WOLF_BROWSERS", "")),
             browser=env.get("WOLF_BROWSER", "").strip(),
             browser_command=tuple(shlex.split(env.get("WOLF_BROWSER_COMMAND", ""))),
+            # Not resolved: a browser may know its profile by a link that moves with its version.
+            browser_profile=Path(profile).expanduser()
+            if (profile := env.get("WOLF_BROWSER_PROFILE"))
+            else None,
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
             data_dir=Path(data).expanduser().resolve()

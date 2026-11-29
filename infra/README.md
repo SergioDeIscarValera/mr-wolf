@@ -84,6 +84,11 @@ and closed after:
 4. Ask the session to list the connected browsers. The new one is there with
    its device id: put it in `WOLF_BROWSERS` and run `./wolf up` again.
 
+Or skip steps 2 to 4 with a browser that already has the extension: set
+`WOLF_BROWSER_PROFILE` to the directory of its profile, give `WOLF_BROWSERS`
+its device id, and close every window of it. Mr. Wolf then opens that same
+browser, with everything it is signed in to.
+
 From then on a session that holds that browser has it opened for its turns,
 jobs included. The panel of that session shows what the agent sees, and
 whoever is logged in can take it over when the agent is not at work on it. A
@@ -115,6 +120,8 @@ than `data/` in the checkout.
 - Whoever can log in to the web can drive the browser of the server, with
   whatever it is signed in to. Do not sign it in to anything a person with the
   password should not reach.
+- A browser already open on the profile Mr. Wolf is given keeps it: the one
+  Mr. Wolf starts hands over to it and cannot be shown. Close it.
 - Linux only: it needs systemd, and the container needs the host network of
   Docker.
 - Changing `WOLF_WEB` from `container` to `built` leaves the container running:
