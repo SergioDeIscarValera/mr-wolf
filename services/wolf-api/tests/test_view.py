@@ -277,6 +277,36 @@ def test_moving_the_pointer_does_not_ask_the_browser_what_it_is_again(
         assert [called for called, _ in fake.calls].count("Page.getLayoutMetrics") <= 1
 
 
+def test_a_view_that_breaks_is_ended_so_the_viewer_asks_for_another(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        assert viewing.receive_bytes() == b"first"
+        fake.pictures["t1"] = b"second"
+        fake.blind = True
+        viewing.send_json({"type": "pointer", "kind": "move", "x": 0.5, "y": 0.5})
+        with pytest.raises(WebSocketDisconnect) as ended:
+            viewing.receive_bytes()
+        assert ended.value.code == 1011
+
+
+def test_the_size_asked_for_while_a_picture_is_taken_does_not_break_it(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        # Back and forth as fast as it goes, across many pictures: one of them is under way.
+        for turn in range(60):
+            fake.pictures["t1"] = b"turn %d" % turn
+            viewing.send_json({"type": "scale", "scale": 0.5 if turn % 2 else 1})
+        fake.pictures["t1"] = b"last"
+        viewing.send_json({"type": "scale", "scale": 1})
+        while viewing.receive_bytes() != b"last":
+            pass
+
+
 def test_a_deployment_that_opens_no_browser_has_nothing_to_show(tmp_path: Path) -> None:
     (tmp_path / "car").mkdir()
     guarded = GuardedEngine(FakeEngine(*[USAGE] * 20), UsageGuard(limits={"five_hour": 0.8}))

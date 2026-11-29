@@ -137,9 +137,11 @@ class Viewing:
         """The tab as it looks now, or nothing when it looks as it did the last time."""
         if not self.tab:
             return None
-        page = await self.page()
+        # The viewer may ask for another size while this picture is taken: it is taken, whole,
+        # at the size asked for when it began.
+        page, scale, window = await self.page(), self.scale, self._window
         how: dict[str, Any] = {"format": "jpeg", "quality": 60, "optimizeForSpeed": True}
-        if self.scale < 1:
+        if scale < 1:
             # A smaller picture is cut from the page, so from where the page is scrolled to.
             seen = (await page.call("Page.getLayoutMetrics"))["cssVisualViewport"]
             window = (seen["clientWidth"], seen["clientHeight"])
@@ -148,14 +150,14 @@ class Viewing:
                 "y": seen["pageY"],
                 "width": window[0],
                 "height": window[1],
-                "scale": self.scale,
+                "scale": scale,
             }
         taking = page.call("Page.captureScreenshot", **how)
         shot = (await asyncio.wait_for(taking, PICTURE_WITHIN))["data"]
         if shot == self._last:
             return None
         self._last, picture = shot, base64.b64decode(shot)
-        if self.scale < 1:
+        if scale < 1:
             self.size = window
         else:
             # The whole window, its scroll bars too: wider than the page by what they take.
@@ -305,8 +307,14 @@ async def view(socket: WebSocket, wolf: Wolf) -> None:
             await socket.close(NO_BROWSER, error.problem.code)
             return
         showing = asyncio.create_task(_show(socket, wolf, viewing))
+        taking = asyncio.create_task(_take(socket, wolf, viewing))
         try:
-            await _take(socket, wolf, viewing)
+            await asyncio.wait({showing, taking}, return_when=asyncio.FIRST_COMPLETED)
+            if showing.done() and not showing.cancelled() and (broken := showing.exception()):
+                # Never a view that stands still: it is ended, and the viewer asks for another.
+                log.error("the view of the browser broke", exc_info=broken)
+                await socket.close(1011, "view_failed")
         finally:
             showing.cancel()
+            taking.cancel()
             await viewing.leave()

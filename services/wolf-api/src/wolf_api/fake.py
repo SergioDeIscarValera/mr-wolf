@@ -26,6 +26,8 @@ class FakeBrowser:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.stopped = False
         self.silent = False
+        # Answers a call for a picture with no picture in it: what no browser should.
+        self.blind = False
         self.pages = [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}]
         # What each page looks like now, by its id.
         self.pictures: dict[str, bytes] = {"t1": b"first"}
@@ -57,6 +59,8 @@ class FakeBrowser:
 
     def _answer(self, page: str, method: str) -> dict[str, Any]:
         if method == "Page.captureScreenshot":
+            if self.blind:
+                return {}
             return {"data": base64.b64encode(self.pictures.get(page, b"")).decode()}
         if method == "Page.getLayoutMetrics":
             seen = {"clientWidth": 1000, "clientHeight": 500, "pageX": 0, "pageY": 240}
