@@ -130,6 +130,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
           busy={busy}
           controls={
             <Thinking
+              of={session.id}
               options={options}
               model={session.model}
               effort={session.effort}

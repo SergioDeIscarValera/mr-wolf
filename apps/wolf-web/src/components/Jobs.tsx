@@ -61,6 +61,7 @@ export function Jobs({ jobs, sessions, options, onSelect, onChange, onDelete }: 
                 </p>
                 {/* The same choice a session has: its next runs think this hard. */}
                 <Thinking
+                  of={job.id}
                   options={options}
                   model={job.model ?? options?.model}
                   effort={job.effort ?? options?.effort}
