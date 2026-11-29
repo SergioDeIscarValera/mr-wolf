@@ -18,7 +18,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const [selected, setSelected] = useState<string>()
   // The list of jobs takes the place of the chat while it is asked for.
   const [listing, setListing] = useState(false)
-  // The browser of the server, beside the chat on a wide screen and over it on a narrow one.
+  // The browser the selected session works on, beside the chat when wide and over it when narrow.
   const [watching, setWatching] = useState(false)
   const [failure, setFailure] = useState<string>()
   // On a narrow screen the sessions and projects are a drawer: whether it is out.
@@ -32,6 +32,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const select = (id: string) => {
     setSelected(id)
     setListing(false)
+    setWatching(false)
     setMenu(false)
   }
   // What the last session was set to is what the next one starts on.
@@ -131,8 +132,6 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             setWatching(false)
             setMenu(false)
           }}
-          watching={watching}
-          onWatch={options?.watchable ? watch : undefined}
           onSelect={select}
           onOpen={(project) => {
             setMenu(false)
@@ -164,7 +163,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               onWatch={options?.watchable && session.browser === options.browser && !watching ? watch : undefined}
             />
           </div>
-        ) : watching ? null : (
+        ) : (
           <main className="grid min-w-0 flex-1 place-items-center p-6">
             <div className="max-w-sm text-center">
               <p className="text-[clamp(2rem,9vw,3.25rem)]">
@@ -183,8 +182,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             </div>
           </main>
         )}
-        {watching && !listing && (
-          <div className={cn('flex min-w-0 flex-1', session && 'lg:border-l')}>
+        {watching && session && !listing && (
+          <div className="flex min-w-0 flex-1 lg:border-l">
             <BrowserView onClose={() => setWatching(false)} />
           </div>
         )}

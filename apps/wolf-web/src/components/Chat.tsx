@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Composer } from '@/components/Composer'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
@@ -9,13 +9,14 @@ import type { Command, Options, SessionChange, SessionInfo } from '@/contracts.g
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
+import { browsing } from '@/lib/transcript'
 
 interface Props {
   session: SessionInfo
   options?: Options
   onChange: (id: string, change: SessionChange) => void
   onTurn: () => void
-  /** Set when this session drives a browser that can be watched: the way to it. */
+  /** Set when this session holds the browser the server opens: the way to see it. */
   onWatch?: () => void
 }
 
@@ -32,6 +33,18 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   const [error, setError] = useState<string>()
   const scroller = useRef<HTMLDivElement>(null)
   const following = useRef(true)
+  // The browser has something to show only while the agent is on the web, or just was.
+  const web = useMemo(() => browsing(items), [items])
+  const raised = useRef(false)
+
+  // On a screen wide enough for both, the browser comes up by itself, once a turn.
+  useEffect(() => {
+    if (!web) raised.current = false
+    else if (busy && onWatch && !raised.current && matchMedia('(min-width: 64rem)').matches) {
+      raised.current = true
+      onWatch()
+    }
+  }, [web, busy, onWatch])
 
   // Follow the newest event, unless the reader scrolled up to read.
   useEffect(() => {
@@ -78,7 +91,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               {t('chat.reconnecting')}
             </span>
           )}
-          {onWatch && (
+          {onWatch && web && (
             <button
               className="flex items-center gap-1.5 rounded-md px-2 py-1 text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               onClick={onWatch}
