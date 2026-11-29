@@ -7,10 +7,12 @@ import { TranscriptItem } from '@/components/TranscriptItem'
 import { BrowserPick } from '@/components/BrowserPick'
 import { Thinking } from '@/components/Thinking'
 import type { Command, Options, SessionChange, SessionInfo } from '@/contracts.gen'
+import { useKept } from '@/hooks/useKept'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { browsing } from '@/lib/transcript'
+import { cn } from '@/lib/utils'
 
 interface Props {
   session: SessionInfo
@@ -35,6 +37,9 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   const scroller = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   const web = useMemo(() => browsing(items), [items])
+  // Only what was said, without the tools it took: for whoever wants the answer, not the work.
+  const [quiet, setQuiet] = useKept('wolf.quiet')
+  const read = useMemo(() => (quiet ? items.filter(({ kind }) => kind !== 'tool') : items), [items, quiet])
   // What the session has beside its chat stays out of the way until it is asked for.
   const [panel, setPanel] = useState(false)
 
@@ -90,13 +95,25 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
       <header className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-4">
         <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
         <h2 className="truncate font-medium">{session.project}</h2>
-        <span className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
           {!connected && (
             <span className="flex items-center gap-1.5 text-warning">
               <Spinner className="size-3 text-warning" />
               {t('chat.reconnecting')}
             </span>
           )}
+          <button
+            aria-label={t('chat.work')}
+            title={t('chat.work')}
+            aria-pressed={!quiet}
+            className={cn(
+              'grid size-8 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+              !quiet && 'text-foreground',
+            )}
+            onClick={() => setQuiet(!quiet)}
+          >
+            <Icon name="terminal" className="text-[1.125rem]!" />
+          </button>
           <button
             aria-label={t(panel ? 'panel.close' : 'panel.open')}
             aria-expanded={panel}
@@ -124,7 +141,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               <p>{t('chat.empty.body', { project: session.project })}</p>
             </div>
           )}
-          {items.length > shown && (
+          {read.length > shown && (
             <button
               className="mx-auto rounded-md px-3 py-1 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => setShown((count) => count + PAGE)}
@@ -132,7 +149,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               {t('chat.earlier')}
             </button>
           )}
-          {items.slice(-shown).map((item) => (
+          {read.slice(-shown).map((item) => (
             <TranscriptItem
               key={item.seq}
               session={session.id}
