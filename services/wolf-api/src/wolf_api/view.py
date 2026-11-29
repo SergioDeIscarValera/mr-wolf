@@ -4,6 +4,7 @@ import asyncio
 import base64
 import contextlib
 import logging
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, WebSocket
@@ -21,6 +22,7 @@ from wolf_contracts.api import (
     Go,
     Key,
     Pointer,
+    Scale,
     ShowTab,
     TypeText,
     Wheel,
@@ -29,8 +31,13 @@ from wolf_contracts.api import (
 router = APIRouter(dependencies=[Depends(require_login)])
 log = logging.getLogger(__name__)
 NO_BROWSER = 4404
-# A picture this often at most, and only when it is not the one already sent.
-EVERY = 0.1
+# The rest between two pictures: this short after one that changed or something the viewer
+# did, twice as long each time nothing moved, and never longer than the last.
+SOON, LATE = 0.02, 0.5
+# While only the agent moves it there is no hand to answer to: this is often enough.
+WATCHING = 0.15
+# What the browser is, its tabs and its size, is asked this often: it changes far less.
+STATE_EVERY = 1.0
 # How long a picture may take: a tab that is not being drawn never answers.
 PICTURE_WITHIN = 2
 POINTER = {"move": "mouseMoved", "down": "mousePressed", "up": "mouseReleased"}
@@ -57,6 +64,10 @@ class Viewing:
         self._page: Cdp | None = None
         # Whether the viewer chose the tab themselves: then it is not changed under them.
         self._picked = False
+        # How big its picture comes, against the page.
+        self.scale = 1.0
+        # Set when the viewer did something: the picture and the state are worth another look.
+        self.stirred = asyncio.Event()
 
     async def page(self) -> Cdp:
         if self._page is None:
@@ -94,12 +105,32 @@ class Viewing:
         if not self.tab:
             return None
         page = await self.page()
-        taking = page.call("Page.captureScreenshot", format="jpeg", quality=60)
+        how: dict[str, Any] = {"format": "jpeg", "quality": 60, "optimizeForSpeed": True}
+        if self.scale < 1:
+            # A smaller picture is cut from the page, so from where the page is scrolled to.
+            seen = (await page.call("Page.getLayoutMetrics"))["cssVisualViewport"]
+            how["clip"] = {
+                "x": seen["pageX"],
+                "y": seen["pageY"],
+                "width": seen["clientWidth"],
+                "height": seen["clientHeight"],
+                "scale": self.scale,
+            }
+        taking = page.call("Page.captureScreenshot", **how)
         shot = await asyncio.wait_for(taking, PICTURE_WITHIN)
         return base64.b64decode(shot["data"])
 
     async def act(self, asked: BrowserInput) -> None:
         """Does on the tab shown what the viewer did on its picture."""
+        try:
+            await self._do(asked)
+        finally:
+            self.stirred.set()
+
+    async def _do(self, asked: BrowserInput) -> None:
+        if isinstance(asked, Scale):
+            self.scale = asked.scale
+            return
         if isinstance(asked, ShowTab):
             self._picked = True
             await self.show(asked.id)
@@ -160,26 +191,36 @@ class Viewing:
 async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
     """Sends what the browser is and looks like, each only when it is not what was last sent."""
     said, sent = "", b""
+    looked, control, rest = 0.0, None, SOON
     while True:
+        changed = viewing.stirred.is_set()
+        viewing.stirred.clear()
         try:
-            state = (await viewing.state(free(wolf))).model_dump_json()
-            if state != said:
-                await socket.send_text(state)
-                said = state
+            # Whose turn it is costs nothing to know, and is said the moment it changes.
+            turn = free(wolf)
+            if changed or turn != control or time.monotonic() - looked >= STATE_EVERY:
+                looked, control = time.monotonic(), turn
+                state = (await viewing.state(turn)).model_dump_json()
+                if state != said:
+                    await socket.send_text(state)
+                    said = state
             picture = await viewing.picture()
             if picture and picture != sent:
                 await socket.send_bytes(picture)
-                sent = picture
+                sent, changed = picture, True
         except (ApiError, TimeoutError, OSError) as error:
             # A tab closed under the viewer, or one that is not being drawn: look again.
             log.debug("the browser gave no picture: %s", error)
             await viewing.leave()
-        await asyncio.sleep(EVERY)
+        rest = SOON if changed else min(rest * 2, LATE)
+        # Something the viewer does ends the rest: its answer is what they are waiting for.
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(viewing.stirred.wait(), rest if control else max(rest, WATCHING))
 
 
 async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
-    """Takes what the viewer does. Looking at another tab is always theirs to do; a hand on
-    the page only while no session is at work on the browser."""
+    """Takes what the viewer does. Which tab they look at and how big its picture comes is
+    always theirs to say; a hand on the page only while no session is at work on the browser."""
     while True:
         message = await socket.receive()
         if message["type"] == "websocket.disconnect":
@@ -188,7 +229,7 @@ async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
             asked = BROWSER_INPUT.validate_json(message.get("text") or "")
         except ValidationError:
             continue
-        if isinstance(asked, ShowTab) or free(wolf):
+        if isinstance(asked, ShowTab | Scale) or free(wolf):
             with contextlib.suppress(ApiError, TimeoutError, OSError):
                 await viewing.act(asked)
 

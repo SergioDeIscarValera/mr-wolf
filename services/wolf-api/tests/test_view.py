@@ -159,6 +159,43 @@ def test_a_viewer_closes_a_tab_when_the_browser_is_theirs(
         assert [page["id"] for page in fake.pages] == ["t1"]
 
 
+def test_a_picture_is_asked_for_the_fast_way_and_smaller_when_the_viewer_says_so(
+    client: TestClient, fake: FakeBrowser, engine: FakeEngine
+) -> None:
+    session = client.post("/sessions", json={"project": "car", "browser": "server"}).json()["id"]
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        asked = done(client, fake, "Page.captureScreenshot")
+        assert asked == {"format": "jpeg", "quality": 60, "optimizeForSpeed": True}
+
+        # How big it comes is the viewer's to say even while the agent has the browser.
+        client.post(f"/sessions/{session}/commands", json={"type": "prompt", "text": "Go."})
+        assert viewing.receive_json()["control"] is False
+        fake.calls.clear()
+        viewing.send_json({"type": "scale", "scale": 0.5})
+        deadline = time.monotonic() + 3
+        while not any("clip" in given for _, given in fake.calls) and time.monotonic() < deadline:
+            client.get("/health")
+        clip = next(given["clip"] for _, given in fake.calls if "clip" in given)
+        assert clip == {"x": 0, "y": 240, "width": 1000, "height": 500, "scale": 0.5}
+
+
+def test_what_the_viewer_does_is_answered_with_a_picture_at_once(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        assert viewing.receive_bytes() == b"first"
+        # Nothing moves: the looks at the page grow apart, up to half a second.
+        time.sleep(1.2)
+        fake.pictures["t1"] = b"pressed"
+        viewing.send_json({"type": "pointer", "kind": "down", "x": 0.5, "y": 0.5})
+        asked = time.monotonic()
+        assert viewing.receive_bytes() == b"pressed"
+        assert time.monotonic() - asked < 0.3
+
+
 def test_a_deployment_that_opens_no_browser_has_nothing_to_show(tmp_path: Path) -> None:
     (tmp_path / "car").mkdir()
     guarded = GuardedEngine(FakeEngine(*[USAGE] * 20), UsageGuard(limits={"five_hour": 0.8}))

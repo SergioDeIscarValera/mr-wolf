@@ -59,7 +59,8 @@ class FakeBrowser:
         if method == "Page.captureScreenshot":
             return {"data": base64.b64encode(self.pictures.get(page, b"")).decode()}
         if method == "Page.getLayoutMetrics":
-            return {"cssVisualViewport": {"clientWidth": 1000, "clientHeight": 500}}
+            seen = {"clientWidth": 1000, "clientHeight": 500, "pageX": 0, "pageY": 240}
+            return {"cssVisualViewport": seen}
         return {}
 
     async def _talk(self, connection: ServerConnection) -> None:
