@@ -390,6 +390,7 @@ export interface Options {
   levels: Level[];
   browsers?: string[];
   browser?: string;
+  watchable?: boolean;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema

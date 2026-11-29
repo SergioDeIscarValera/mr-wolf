@@ -15,6 +15,8 @@ interface Props {
   options?: Options
   onChange: (id: string, change: SessionChange) => void
   onTurn: () => void
+  /** Set when this session drives a browser that can be watched: the way to it. */
+  onWatch?: () => void
 }
 
 const NEAR_PX = 80
@@ -22,7 +24,7 @@ const NEAR_PX = 80
 const PAGE = 150
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, options, onChange, onTurn }: Props) {
+export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch }: Props) {
   const { transcript, connected } = useSession(session.id)
   const { items, busy, last } = transcript
   const [shown, setShown] = useState(PAGE)
@@ -75,6 +77,15 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn }: P
               <Spinner className="size-3 text-warning" />
               {t('chat.reconnecting')}
             </span>
+          )}
+          {onWatch && (
+            <button
+              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={onWatch}
+            >
+              <Icon name="language" className="text-[1rem]!" />
+              {t('view.open')}
+            </button>
           )}
         </span>
       </header>

@@ -120,3 +120,14 @@ test('the list of jobs is asked for from the top of the sidebar, which says how 
   await userEvent.click(screen.getByRole('button', { name: 'Scheduled jobs, 2' }))
   expect(onJobs).toHaveBeenCalled()
 })
+
+test('the browser of the server has a row only where the server opens one', async () => {
+  const on = { onSelect: vi.fn(), onOpen: vi.fn(), onClose: vi.fn(), onCreate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), onJobs: vi.fn() }
+  const { rerender } = render(<Sidebar open projects={PROJECTS} sessions={[]} jobs={0} listing={false} {...on} />)
+  expect(screen.queryByRole('button', { name: 'The browser of the server' })).toBeNull()
+
+  const onWatch = vi.fn()
+  rerender(<Sidebar open projects={PROJECTS} sessions={[]} jobs={0} listing={false} {...on} onWatch={onWatch} />)
+  await userEvent.click(screen.getByRole('button', { name: 'The browser of the server' }))
+  expect(onWatch).toHaveBeenCalled()
+})

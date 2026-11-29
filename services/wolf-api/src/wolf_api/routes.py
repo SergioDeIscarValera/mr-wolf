@@ -214,4 +214,5 @@ async def options(wolf: Wolf) -> Options:
         levels=[level for level in LEVELS if level.effort in offered.get(level.model, [])],
         browsers=list(wolf.settings.browsers or {}),
         browser=wolf.settings.default_browser,
+        watchable=wolf.browser is not None,
     )

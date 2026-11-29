@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { BrowserView } from '@/components/BrowserView'
 import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
@@ -10,15 +11,23 @@ import { useChoice } from '@/hooks/useChoice'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
 export default function App({ onLogout }: { onLogout?: () => void }) {
   const { projects, sessions, jobs, usage, options, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   // The list of jobs takes the place of the chat while it is asked for.
   const [listing, setListing] = useState(false)
+  // The browser of the server, beside the chat on a wide screen and over it on a narrow one.
+  const [watching, setWatching] = useState(false)
   const [failure, setFailure] = useState<string>()
   // On a narrow screen the sessions and projects are a drawer: whether it is out.
   const [menu, setMenu] = useState(false)
+  const watch = useCallback(() => {
+    setWatching(true)
+    setListing(false)
+    setMenu(false)
+  }, [])
   const session = sessions.find(({ id }) => id === selected)
   const select = (id: string) => {
     setSelected(id)
@@ -119,8 +128,11 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           listing={listing}
           onJobs={() => {
             setListing(true)
+            setWatching(false)
             setMenu(false)
           }}
+          watching={watching}
+          onWatch={options?.watchable ? watch : undefined}
           onSelect={select}
           onOpen={(project) => {
             setMenu(false)
@@ -141,14 +153,18 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             onDelete={(job) => void shelve(() => api.deleteJob(job.id))}
           />
         ) : session ? (
-          <Chat
-            key={session.id}
-            session={session}
-            options={options}
-            onChange={change}
-            onTurn={refresh}
-          />
-        ) : (
+          <div className={cn('min-w-0 flex-1', watching ? 'hidden lg:flex' : 'flex')}>
+            <Chat
+              key={session.id}
+              session={session}
+              options={options}
+              onChange={change}
+              onTurn={refresh}
+              // Only a session that drives the browser of the server has it to show.
+              onWatch={options?.watchable && session.browser === options.browser && !watching ? watch : undefined}
+            />
+          </div>
+        ) : watching ? null : (
           <main className="grid min-w-0 flex-1 place-items-center p-6">
             <div className="max-w-sm text-center">
               <p className="text-[clamp(2rem,9vw,3.25rem)]">
@@ -166,6 +182,11 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               </button>
             </div>
           </main>
+        )}
+        {watching && !listing && (
+          <div className={cn('flex min-w-0 flex-1', session && 'lg:border-l')}>
+            <BrowserView onClose={() => setWatching(false)} />
+          </div>
         )}
       </div>
     </div>

@@ -188,6 +188,8 @@ class Options(Message):
     # The browsers a session can be given, by name, and the one it gets unasked. Empty: none.
     browsers: list[str] = Field(default_factory=list)
     browser: str = ""
+    # Whether that browser is opened by this machine, and so can be watched and driven.
+    watchable: bool = False
 
 
 class Frame(Message):
