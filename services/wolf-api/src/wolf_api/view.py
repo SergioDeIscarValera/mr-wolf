@@ -31,9 +31,9 @@ from wolf_contracts.api import (
 router = APIRouter(dependencies=[Depends(require_login)])
 log = logging.getLogger(__name__)
 NO_BROWSER = 4404
-# The rest between two pictures: this short after one that changed or something the viewer
-# did, twice as long each time nothing moved, and never longer than the last.
-SOON, LATE = 0.02, 0.5
+# From one picture to the next: this long while the page moves or the viewer does something,
+# which is as many as an eye needs; twice as long each time nothing moved, up to the last.
+SOON, LATE = 0.04, 0.5
 # While only the agent moves it there is no hand to answer to: this is often enough.
 WATCHING = 0.15
 # What the browser is, its tabs and its size, is asked this often: it changes far less.
@@ -193,7 +193,7 @@ async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
     said, sent = "", b""
     looked, control, rest = 0.0, None, SOON
     while True:
-        changed = viewing.stirred.is_set()
+        began, changed = time.monotonic(), viewing.stirred.is_set()
         viewing.stirred.clear()
         try:
             # Whose turn it is costs nothing to know, and is said the moment it changes.
@@ -213,9 +213,11 @@ async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
             log.debug("the browser gave no picture: %s", error)
             await viewing.leave()
         rest = SOON if changed else min(rest * 2, LATE)
-        # Something the viewer does ends the rest: its answer is what they are waiting for.
+        # What the picture took counts as rest. Something the viewer does ends it: its answer
+        # is what they are waiting for.
+        left = (rest if control else max(rest, WATCHING)) - (time.monotonic() - began)
         with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(viewing.stirred.wait(), rest if control else max(rest, WATCHING))
+            await asyncio.wait_for(viewing.stirred.wait(), max(left, 0))
 
 
 async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
