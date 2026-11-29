@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from websockets.asyncio.client import ClientConnection, connect
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, WebSocketException
 
 from wolf_api.errors import ApiError
 
@@ -64,13 +64,21 @@ class Cdp:
 
     @classmethod
     async def open(cls, url: str) -> Cdp:
-        return cls(await connect(url, max_size=None))
+        try:
+            return cls(await connect(url, max_size=None))
+        except WebSocketException as error:
+            # A tab that closed between being listed and being asked for.
+            raise ApiError(502, "browser_failed", "The browser left.") from error
 
     async def call(self, method: str, **params: Any) -> dict[str, Any]:
         number = next(self._ids)
         answer: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         self._waiting[number] = answer
-        await self._link.send(json.dumps({"id": number, "method": method, "params": params}))
+        try:
+            await self._link.send(json.dumps({"id": number, "method": method, "params": params}))
+        except ConnectionClosed as error:
+            del self._waiting[number]
+            raise ApiError(502, "browser_failed", "The browser left.") from error
         return await answer
 
     async def close(self) -> None:

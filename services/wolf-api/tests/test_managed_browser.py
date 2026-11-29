@@ -135,3 +135,15 @@ async def test_a_connection_cut_short_is_the_browser_leaving_and_nothing_more() 
         await page.call("Page.enable")
 
     await page._reading
+
+
+async def test_asking_a_tab_that_closed_says_the_browser_left() -> None:
+    class Closed(Cut):
+        async def send(self, _: str) -> None:
+            raise ConnectionClosedError(None, None)
+
+    page = module.Cdp(Closed())  # type: ignore[arg-type]
+
+    with pytest.raises(ApiError, match="left"):
+        await page.call("Page.enable")
+    page._reading.cancel()
