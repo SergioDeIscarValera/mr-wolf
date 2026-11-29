@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
-from wolf_api import errors, routes, runs, stream
+from wolf_api import errors, routes, runs, stream, view
 from wolf_api.browser import ManagedBrowser
 from wolf_api.changes import Changes
 from wolf_api.context import Context
@@ -89,4 +89,5 @@ def create_app(
     app.include_router(routes.door)
     app.include_router(routes.router)
     app.include_router(stream.router)
+    app.include_router(view.router)
     return app
