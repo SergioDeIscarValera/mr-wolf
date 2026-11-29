@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import ConnectionClosed
 
 from wolf_api.errors import ApiError
 
@@ -87,6 +88,9 @@ class Cdp:
                     answer.set_exception(ApiError(502, "browser_failed", str(message["error"])))
                 else:
                     answer.set_result(message.get("result", {}))
+        except ConnectionClosed:
+            # Cut without a goodbye, as when the browser is killed: the same as gone.
+            pass
         finally:
             # The tab or the browser is gone: nobody is left waiting for an answer.
             for answer in self._waiting.values():
