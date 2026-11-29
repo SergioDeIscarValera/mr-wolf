@@ -69,6 +69,8 @@ class FakeBrowser:
             self.calls.append((call["method"], call.get("params", {})))
             result = self._answer(page, call["method"])
             await connection.send(json.dumps({"id": call["id"], "result": result}))
+            if call["method"] == "Page.close":
+                self.pages = [one for one in self.pages if one["id"] != page]
             if call["method"] == "Browser.close":
                 self._leave()
 

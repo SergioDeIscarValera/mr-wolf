@@ -53,3 +53,4 @@ def test_a_session_with_a_browser_is_told_which_one_is_its_own() -> None:
     assert "Never type a password" in note and "You cannot drive any other browser" in note
     # Browsers turned on with none named: the person says which.
     assert "use the one the person names" in browser_note(Browser())
+    assert "Close the tabs you opened" in browser_note(Browser())

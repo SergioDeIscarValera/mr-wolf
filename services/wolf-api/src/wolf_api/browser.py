@@ -35,6 +35,8 @@ FLAGS = (
 # What a service started before anybody logged in does not know about the screen.
 DISPLAY = ("WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
 STARTS_WITHIN = 30
+# Pages with nothing on them: what a start leaves behind, one more each time.
+EMPTY = ("about:blank", "chrome://newtab/")
 
 
 class Running(Protocol):
@@ -188,6 +190,25 @@ class ManagedBrowser:
                 return await Cdp.open(target["webSocketDebuggerUrl"])
         raise ApiError(404, "tab_not_found", "That tab is not open any more.")
 
+    async def shut(self, tab: str) -> None:
+        """Closes one of its pages. The last one is emptied instead: a browser left with no
+        page closes itself."""
+        last = len(await self.tabs()) < 2
+        page = await self.attach(tab)
+        # A page that closes may not stay to say so.
+        with contextlib.suppress(Exception):
+            closing = page.call("Page.navigate", url=EMPTY[0]) if last else page.call("Page.close")
+            await asyncio.wait_for(closing, 3)
+        with contextlib.suppress(Exception):
+            await page.close()
+
+    async def _tidy(self) -> None:
+        """Closes the pages with nothing on them, so they are not there the next time."""
+        pages = await self.tabs()
+        empty = [page["id"] for page in pages if page["url"] in EMPTY]
+        for tab in empty[len(empty) == len(pages) :]:
+            await self.shut(tab)
+
     @contextlib.contextmanager
     def held(self) -> Iterator[None]:
         """While somebody watches it, it stays open."""
@@ -204,6 +225,7 @@ class ManagedBrowser:
             return
         # Asked first, so it writes down its profile. Then made to, every process of it.
         with contextlib.suppress(Exception):
+            await self._tidy()
             version = await self._get("/json/version")
             door = await Cdp.open(version["webSocketDebuggerUrl"])
             with contextlib.suppress(Exception):

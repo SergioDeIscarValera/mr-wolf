@@ -17,6 +17,7 @@ from wolf_contracts.api import (
     BrowserInput,
     BrowserState,
     BrowserTab,
+    CloseTab,
     Go,
     Key,
     Pointer,
@@ -103,6 +104,9 @@ class Viewing:
             self._picked = True
             await self.show(asked.id)
             await (await self.page()).call("Page.bringToFront")
+            return
+        if isinstance(asked, CloseTab):
+            await self._browser.shut(asked.id)
             return
         if not self.tab:
             return

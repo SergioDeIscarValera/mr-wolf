@@ -14,6 +14,7 @@ BROWSER = """
 
 You can drive a web browser with the browser tools.
 Open your own tab, and leave the tabs you did not open alone.
+Close the tabs you opened once the job on the web is done.
 Never type a password, a card number or a security code into a page.
 Stop and hand over to the person when a page asks them to log in.
 Say what is in the basket or the form before anything is paid or sent.

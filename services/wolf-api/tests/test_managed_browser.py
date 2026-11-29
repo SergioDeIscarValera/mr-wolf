@@ -36,6 +36,37 @@ async def test_it_is_started_once_on_its_own_profile_and_lists_its_pages(
     await browser.close()
 
 
+async def test_a_page_is_closed_and_the_last_one_only_emptied(
+    fake: FakeBrowser, tmp_path: Path
+) -> None:
+    browser = managed(fake, tmp_path)
+    fake.pages.append({"id": "t2", "title": "Oil", "url": "https://oil.example/"})
+    await browser.open()
+    await browser.shut("t1")
+    assert [tab["id"] for tab in await browser.tabs()] == ["t2"]
+    await browser.shut("t2")
+    assert [tab["id"] for tab in await browser.tabs()] == ["t2"]
+    assert fake.calls[-1] == ("Page.navigate", {"url": "about:blank"})
+    await browser.close()
+
+
+async def test_closing_takes_the_empty_pages_with_it_so_they_do_not_come_back(
+    fake: FakeBrowser, tmp_path: Path
+) -> None:
+    browser = managed(fake, tmp_path)
+    blank = {"title": "", "url": "about:blank"}
+    fake.pages += [blank | {"id": "b1"}, blank | {"id": "b2"}]
+    await browser.open()
+    await browser.close()
+    assert [page["id"] for page in fake.pages] == ["t1"]
+
+    # With nothing else open, one of them stays: a browser needs a page.
+    fake.pages = [blank | {"id": "b1"}, blank | {"id": "b2"}]
+    await browser.open()
+    await browser.close()
+    assert [page["id"] for page in fake.pages] == ["b1"]
+
+
 async def test_it_is_asked_to_close_and_then_made_to(fake: FakeBrowser, tmp_path: Path) -> None:
     browser = managed(fake, tmp_path)
     await browser.open()

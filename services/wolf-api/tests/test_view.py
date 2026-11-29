@@ -148,6 +148,17 @@ def test_a_viewer_is_taken_to_the_tab_the_agent_opens_unless_they_picked_one(
         assert viewing.receive_json()["tab"] == "t1"
 
 
+def test_a_viewer_closes_a_tab_when_the_browser_is_theirs(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    fake.pages.append({"id": "t2", "title": "Oil", "url": "https://oil.example/"})
+    with client.websocket_connect("/browser") as viewing:
+        assert len(viewing.receive_json()["tabs"]) == 2
+        viewing.send_json({"type": "close", "id": "t2"})
+        done(client, fake, "Page.close")
+        assert [page["id"] for page in fake.pages] == ["t1"]
+
+
 def test_a_deployment_that_opens_no_browser_has_nothing_to_show(tmp_path: Path) -> None:
     (tmp_path / "car").mkdir()
     guarded = GuardedEngine(FakeEngine(*[USAGE] * 20), UsageGuard(limits={"five_hour": 0.8}))
