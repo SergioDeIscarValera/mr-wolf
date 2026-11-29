@@ -246,10 +246,11 @@ async def test_live_a_job_the_agent_schedules_runs_in_a_session_of_its_own(root:
         for _ in range(100):
             sessions = (await wolf.http.get("/sessions")).json()
             run = next((one for one in sessions if one["job"] == job["name"]), None)
-            if run is not None:
+            # Listed a moment before its prompt is written down: unread from then on.
+            if run is not None and run["unread"]:
                 break
             await asyncio.sleep(1)
-        assert run is not None and run["unread"]
+        assert run is not None and run["unread"], run
         ran = await wolf.turn(run["id"])
         assert ran[0]["type"] == "prompt" and ran[0]["job"]
         assert "marmalade" in said(ran)

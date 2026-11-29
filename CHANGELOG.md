@@ -4,6 +4,24 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.5.0 (2026-11-29)
+
+Scheduled jobs.
+
+- **Told to the agent.** Ask in any chat for something later or regularly
+  and the agent schedules it: once at a moment, or on five cron fields in the
+  time of the machine. It lists, changes and deletes jobs the same way.
+- **Each run in a session of its own.** A job that is due opens a new session
+  in the project it was scheduled from and tells it the prompt, held to the
+  usage limits like any turn. Jobs are kept on disk; one missed while the
+  service was down runs once when it is back.
+- **A list in the web.** What is scheduled, when each job runs next and when
+  it last ran, with a way into that session. A job is paused, resumed or
+  deleted there, and given its model and effort with the selector a session
+  has.
+- **Marks on a session.** A dot when it holds something nobody has read, a
+  question mark when it waits for an answer, a clock when a job opened it.
+
 ## v0.4.3 (2026-11-29)
 
 - **A message between sessions is a line, not a bubble.** Sent or received,
