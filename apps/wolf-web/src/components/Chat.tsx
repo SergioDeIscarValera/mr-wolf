@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Composer } from '@/components/Composer'
 import { Icon } from '@/components/Icon'
+import { SessionPanel } from '@/components/SessionPanel'
 import { Spinner } from '@/components/Spinner'
 import { TranscriptItem } from '@/components/TranscriptItem'
 import { BrowserPick } from '@/components/BrowserPick'
@@ -33,18 +34,9 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   const [error, setError] = useState<string>()
   const scroller = useRef<HTMLDivElement>(null)
   const following = useRef(true)
-  // The browser has something to show only while the agent is on the web, or just was.
   const web = useMemo(() => browsing(items), [items])
-  const raised = useRef(false)
-
-  // On a screen wide enough for both, the browser comes up by itself, once a turn.
-  useEffect(() => {
-    if (!web) raised.current = false
-    else if (busy && onWatch && !raised.current && matchMedia('(min-width: 64rem)').matches) {
-      raised.current = true
-      onWatch()
-    }
-  }, [web, busy, onWatch])
+  // What the session has beside its chat stays out of the way until it is asked for.
+  const [panel, setPanel] = useState(false)
 
   // Follow the newest event, unless the reader scrolled up to read.
   useEffect(() => {
@@ -80,8 +72,9 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   )
 
   return (
+    <div className="relative flex min-w-0 flex-1">
     <section aria-label={t('chat.label', { project: session.project })} className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-4">
         <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
         <h2 className="truncate font-medium">{session.project}</h2>
         <span className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
@@ -91,15 +84,16 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               {t('chat.reconnecting')}
             </span>
           )}
-          {onWatch && web && (
-            <button
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={onWatch}
-            >
-              <Icon name="language" className="text-[1rem]!" />
-              {t('view.open')}
-            </button>
-          )}
+          <button
+            aria-label={t(panel ? 'panel.close' : 'panel.open')}
+            aria-expanded={panel}
+            className="relative grid size-8 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setPanel((open) => !open)}
+          >
+            <Icon name={panel ? 'right_panel_close' : 'right_panel_open'} className="text-[1.125rem]!" />
+            {/* The agent is on the web, and here is where that is seen. */}
+            {onWatch && web && !panel && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
+          </button>
         </span>
       </header>
 
@@ -177,5 +171,19 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         />
       </div>
     </section>
+    {panel && (
+      <SessionPanel
+        web={web}
+        onClose={() => setPanel(false)}
+        onWatch={
+          onWatch &&
+          (() => {
+            setPanel(false)
+            onWatch()
+          })
+        }
+      />
+    )}
+    </div>
   )
 })
