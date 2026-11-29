@@ -69,7 +69,7 @@ def test_a_project_name_is_one_visible_path_segment() -> None:
 
 
 def test_a_session_change_names_only_what_changes() -> None:
-    assert SessionChange().model_dump() == {"model": None, "effort": None}
+    assert SessionChange().model_dump(exclude_none=True) == {}
     assert SessionChange(effort="high").effort == "high"
     with pytest.raises(ValidationError):
         SessionChange.model_validate({"effort": "heroic"})
@@ -87,3 +87,12 @@ def test_a_job_change_names_only_what_changes() -> None:
     assert JobChange(effort="high").model_dump(exclude_none=True) == {"effort": "high"}
     with pytest.raises(ValidationError):
         JobChange.model_validate({"effort": "enormous"})
+
+
+def test_a_session_names_the_one_browser_it_may_drive_or_none() -> None:
+    assert SessionInfo(id="a1", project="car", state="idle").browser == ""
+    pinned = SessionInfo(id="a1", project="car", state="idle", browser="server")
+    assert SessionInfo.model_validate_json(pinned.model_dump_json()) == pinned
+    # Left out, it stays as it is. Empty, the session has none.
+    assert SessionChange(browser="").model_dump(exclude_none=True) == {"browser": ""}
+    assert SessionChange(model="opus").browser is None

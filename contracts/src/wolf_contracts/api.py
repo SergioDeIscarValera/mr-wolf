@@ -3,7 +3,7 @@
 import json
 from typing import Annotated, Any, Literal
 
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints
 from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 from pydantic_core import CoreSchema
 
@@ -44,6 +44,8 @@ class SessionRequest(Message):
     resume: str | None = None
     model: str | None = None
     effort: Effort | None = None
+    # The browser it may drive, by name. Unset: the one of the deployment. Empty: none.
+    browser: str | None = None
 
 
 class SessionChange(Message):
@@ -51,6 +53,8 @@ class SessionChange(Message):
 
     model: str | None = None
     effort: Effort | None = None
+    # A browser by name, or empty for none.
+    browser: str | None = None
 
 
 class SessionInfo(Message):
@@ -63,6 +67,8 @@ class SessionInfo(Message):
     title: str | None = None
     # When it last said or was told something, in seconds since 1970. Sessions list newest first.
     active_at: float = 0
+    # The one browser it may drive, by name. Empty: none.
+    browser: str = ""
     # The job that opened it, by name, when no person did.
     job: str | None = None
     # Whether it said something nobody has read yet, and whether it waits for an answer.
@@ -104,6 +110,9 @@ class Options(Message):
     model: str | None
     effort: Effort
     levels: list[Level]
+    # The browsers a session can be given, by name, and the one it gets unasked. Empty: none.
+    browsers: list[str] = Field(default_factory=list)
+    browser: str = ""
 
 
 class Frame(Message):

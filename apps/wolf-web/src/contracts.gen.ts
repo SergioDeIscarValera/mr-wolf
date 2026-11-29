@@ -361,6 +361,8 @@ export interface Options {
   model: string | null;
   effort: Effort;
   levels: Level[];
+  browsers?: string[];
+  browser?: string;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -395,6 +397,7 @@ export interface ProjectRequest {
 export interface SessionChange {
   model?: string | null;
   effort?: Effort | null;
+  browser?: string | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -408,6 +411,7 @@ export interface SessionInfo {
   effort?: Effort | null;
   title?: string | null;
   active_at?: number;
+  browser?: string;
   job?: string | null;
   unread?: boolean;
   waiting?: boolean;
@@ -423,6 +427,7 @@ export interface SessionRequest {
   resume?: string | null;
   model?: string | null;
   effort?: Effort | null;
+  browser?: string | null;
 }
 /**
  * The last reading of the account, and the share of each window sessions may spend.
