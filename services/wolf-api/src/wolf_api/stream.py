@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, WebSocket
 from wolf_api.context import Wolf, require_login
 from wolf_api.errors import ApiError
 from wolf_api.sessions import LiveSession
+from wolf_contracts.api import Change, Changed
 
 router = APIRouter(dependencies=[Depends(require_login)])
 UNKNOWN_SESSION = 4404
@@ -30,7 +31,32 @@ async def stream(socket: WebSocket, session_id: str, wolf: Wolf, after: int = 0)
 
 
 async def _send(socket: WebSocket, session: LiveSession, after: int) -> None:
-    async for frame in session.frames(after):
-        await socket.send_text(frame.model_dump_json())
-        # Whoever has the stream open is looking at the session.
-        session.read(frame.seq)
+    # Whoever has the stream open is looking at the session.
+    session.readers += 1
+    try:
+        async for frame in session.frames(after):
+            await socket.send_text(frame.model_dump_json())
+            session.read(frame.seq)
+            session.tell()
+    finally:
+        session.readers -= 1
+        session.tell()
+
+
+@router.websocket("/changes")
+async def changes(socket: WebSocket, wolf: Wolf) -> None:
+    """Says which list changed, each time one does, until the listener leaves."""
+    await socket.accept()
+    with wolf.changes.listen() as heard:
+        telling = asyncio.create_task(_tell(socket, heard))
+        try:
+            while (await socket.receive())["type"] != "websocket.disconnect":
+                pass
+        finally:
+            telling.cancel()
+
+
+async def _tell(socket: WebSocket, heard: asyncio.Queue[Changed]) -> None:
+    while True:
+        what = await heard.get()
+        await socket.send_text(Change(changed=what).model_dump_json())

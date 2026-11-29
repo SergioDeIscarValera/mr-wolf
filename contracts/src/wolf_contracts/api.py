@@ -79,6 +79,16 @@ class JobChange(Message):
     effort: Effort | None = None
 
 
+# What a listener is told has changed. It then reads that list again.
+type Changed = Literal["projects", "sessions", "jobs"]
+
+
+class Change(Message):
+    """One message of the stream of changes: which list is no longer what the reader holds."""
+
+    changed: Changed
+
+
 class Level(Message):
     """A model and an effort under one plain name, for whoever does not want to pick both."""
 
@@ -149,6 +159,7 @@ def schema() -> dict[str, Any]:
         SessionInfo,
         Job,
         JobChange,
+        Change,
         Options,
         Frame,
         UsageStatus,

@@ -17,8 +17,8 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | --- | --- |
 | `GET /projects` | Lists the directories right under the root |
 | `POST /projects` | Makes an empty project |
-| `PATCH /projects/{name}` | Renames one that no session is open in |
-| `DELETE /projects/{name}` | Moves one that no session is open in to `.trash` under the root, with the time in its name. Nothing is erased |
+| `PATCH /projects/{name}` | Renames one that no session is open in. Its jobs follow it |
+| `DELETE /projects/{name}` | Moves it to `.trash` under the root, with the time in its name: no file is erased. Its sessions are closed and its jobs deleted |
 | `GET /options` | Lists the models and efforts a session can run on, the defaults, and the levels: Low, Medium, High and Ultra, each a model and an effort the login offers |
 | `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
 | `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title taken from its first prompt; reads one |
@@ -31,6 +31,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /jobs` | Lists the scheduled jobs, by name |
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
+| `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /health` | Says the service is up |
 | `GET /access` | Says whether a login is asked for, and whether the caller is logged in |
@@ -72,6 +73,7 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `registry` | `SessionRegistry`: the one in memory and the one that also keeps journals |
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
 | `runs` | What makes a job happen: a new session for each run that is due |
+| `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
 | `auth` | The password hash, the signed token and the limit on wrong attempts |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
 | `site` | `Site`: the built web and the API on one port |

@@ -139,6 +139,11 @@ class LiveSession:
         self.project, self.spec = project, spec
         # The job that opened it, by name, and where the jobs are once it is among the sessions.
         self.job = job
+        # Called when what the session says of itself changes, and what it last said.
+        self.changed: Callable[[], None] | None = None
+        self._told: SessionInfo | None = None
+        # How many streams carry the session to somebody right now.
+        self.readers = 0
         # How far into the transcript a person has read, and the requests that wait for one.
         self._seen = read
         self._waits: set[str] = set()
@@ -257,7 +262,8 @@ class LiveSession:
             title=self.title,
             active_at=self.active_at,
             job=self.job,
-            unread=len(self._frames) > self._seen,
+            # With a stream open, what was just recorded is on its way to somebody.
+            unread=len(self._frames) > self._seen and self.readers == 0,
             waiting=bool(self._waits),
         )
 
@@ -267,6 +273,14 @@ class LiveSession:
             self._seen = seq
             if self.journal is not None:
                 self.journal.mark(seq)
+
+    def tell(self) -> None:
+        """Lets whoever listens know, when what the session says of itself is not what it
+        last said. When it was last active does not count: that moves with every frame."""
+        said = self.info.model_copy(update={"active_at": 0})
+        if said != self._told and self.changed is not None:
+            self._told = said
+            self.changed()
 
     async def write(self, *entries: Prompt | TurnFinished) -> None:
         """Puts in the transcript what never reached an engine: a prompt and why it did not."""
@@ -298,6 +312,7 @@ class LiveSession:
             await self._record(kept)
         if isinstance(command, PermissionAnswer | QuestionAnswer):
             self._waits.discard(command.request_id)
+            self.tell()
         if self._session is not None:
             if isinstance(command, QuestionAnswer):
                 # Part of the transcript: every reader sees what was chosen.
@@ -540,3 +555,4 @@ class LiveSession:
                 if self.journal is not None:
                     self.journal.append(frame)
             self._changed.notify_all()
+        self.tell()
