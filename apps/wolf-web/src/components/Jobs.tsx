@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Thinking } from '@/components/Thinking'
 import type { Job, JobChange, Options, SessionInfo } from '@/contracts.gen'
 import { language, t } from '@/lib/i18n'
+import { describe } from '@/lib/schedule'
 
 interface Props {
   jobs: Job[]
@@ -49,7 +50,11 @@ export function Jobs({ jobs, sessions, options, onSelect, onChange, onDelete }: 
                     <Icon name="folder" className="text-[0.875rem]!" />
                     {job.project}
                   </span>
-                  <code className="font-mono text-xs text-muted-foreground">{job.schedule}</code>
+                  {/* In words. As it was written for whoever wants it, on the pointer. */}
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground" title={job.schedule}>
+                    <Icon name="schedule" className="text-[0.875rem]!" />
+                    {describe(job.schedule, moment)}
+                  </span>
                 </div>
                 <p className="line-clamp-3 text-sm whitespace-pre-wrap text-muted-foreground">
                   {job.prompt}
