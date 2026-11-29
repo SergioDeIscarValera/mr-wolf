@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
 from wolf_api import errors, routes, runs, stream
+from wolf_api.changes import Changes
 from wolf_api.context import Context
 from wolf_api.jobs import Jobs
 from wolf_api.registry import DiskRegistry, MemoryRegistry, SessionRegistry
@@ -37,7 +38,9 @@ def create_app(
         registry = DiskRegistry(data / "sessions", settings, engine.open)
     registry = registry or MemoryRegistry()
     registry.jobs = jobs or Jobs(data / "jobs.json" if data else None)
-    context = Context(engine, settings, registry, registry.jobs)
+    registry.changes = changes = Changes()
+    registry.jobs.changed = lambda: changes.tell("jobs")
+    context = Context(engine, settings, registry, registry.jobs, changes)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:

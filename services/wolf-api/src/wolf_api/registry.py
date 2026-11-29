@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 from typing import Protocol
 
+from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal, journals
@@ -17,6 +18,8 @@ log = logging.getLogger(__name__)
 class SessionRegistry(Protocol):
     # The jobs every session it holds may schedule.
     jobs: Jobs | None
+    # Who is told when a session comes, goes or changes.
+    changes: Changes | None
 
     def add(self, session: LiveSession) -> None: ...
 
@@ -33,11 +36,13 @@ class MemoryRegistry(SessionRegistry):
     def __init__(self) -> None:
         self._sessions: dict[str, LiveSession] = {}
         self.jobs: Jobs | None = None
+        self.changes: Changes | None = None
 
     def add(self, session: LiveSession) -> None:
         self._sessions[session.id] = session
         # From here on it can find the others, and they it.
-        session.board, session.jobs = self, self.jobs
+        session.board, session.jobs, session.changed = self, self.jobs, self._tell
+        self._tell()
 
     def get(self, session_id: str) -> LiveSession:
         try:
@@ -51,7 +56,12 @@ class MemoryRegistry(SessionRegistry):
     def remove(self, session_id: str) -> LiveSession:
         session = self.get(session_id)
         del self._sessions[session_id]
+        self._tell()
         return session
+
+    def _tell(self) -> None:
+        if self.changes is not None:
+            self.changes.tell("sessions")
 
     async def restore(self) -> None:
         """Memory holds nothing from before."""

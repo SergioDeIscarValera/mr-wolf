@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Job, Options, Project, SessionInfo, UsageStatus } from '@/contracts.gen'
+import type { Change, Job, Options, Project, SessionInfo, UsageStatus } from '@/contracts.gen'
 import { api } from '@/lib/api'
 
+// Nothing waits on this timer but the usage: every list is read again when the API says it changed.
 const REFRESH_MS = 30_000
+const RETRY_MS = 1000
 
 /** The value already held when the new one says the same: nothing is drawn again for it. */
 const unchanged =
@@ -10,7 +12,10 @@ const unchanged =
   (held: T) =>
     JSON.stringify(held) === JSON.stringify(next) ? held : next
 
-/** The projects, the sessions, the jobs and the usage, refreshed on a timer and on demand; the options, until read. */
+/**
+ * The projects, the sessions, the jobs and the usage. Each list is read again the moment the
+ * API says it changed, and all of it on a slow timer and on demand; the options, until read.
+ */
 export function useWorkspace() {
   const [projects, setProjects] = useState<Project[]>([])
   const [sessions, setSessions] = useState<SessionInfo[]>([])
@@ -20,16 +25,15 @@ export function useWorkspace() {
   const [error, setError] = useState<string>()
   const optioned = useRef(false)
 
+  const read = useCallback(async (what: Change['changed']) => {
+    if (what === 'projects') setProjects(unchanged(await api.projects()))
+    if (what === 'sessions') setSessions(unchanged(await api.sessions()))
+    if (what === 'jobs') setJobs(unchanged(await api.jobs()))
+  }, [])
+
   const refresh = useCallback(async () => {
     try {
-      const [nextProjects, nextSessions, nextJobs] = await Promise.all([
-        api.projects(),
-        api.sessions(),
-        api.jobs(),
-      ])
-      setProjects(unchanged(nextProjects))
-      setSessions(unchanged(nextSessions))
-      setJobs(unchanged(nextJobs))
+      await Promise.all([read('projects'), read('sessions'), read('jobs')])
       setUsage(unchanged<UsageStatus | undefined>(await api.usage()))
       // The models of a login do not change while the page is open.
       if (!optioned.current) {
@@ -40,7 +44,7 @@ export function useWorkspace() {
     } catch (thrown) {
       setError((thrown as Error).message)
     }
-  }, [])
+  }, [read])
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- it sets state after the fetch, not in the effect
@@ -48,6 +52,33 @@ export function useWorkspace() {
     const timer = setInterval(() => void refresh(), REFRESH_MS)
     return () => clearInterval(timer)
   }, [refresh])
+
+  useEffect(() => {
+    let socket: WebSocket
+    let retry: ReturnType<typeof setTimeout>
+    let left = false
+    let dropped = false
+    const listen = () => {
+      socket = api.changes()
+      // What changed while nobody listened was never told: read it all once back.
+      socket.onopen = () => dropped && void refresh()
+      socket.onmessage = (message) => {
+        const { changed } = JSON.parse(message.data) as Change
+        // A list that cannot be read now is read by the timer: the error shows then.
+        read(changed).catch(() => {})
+      }
+      socket.onclose = () => {
+        dropped = true
+        if (!left) retry = setTimeout(listen, RETRY_MS)
+      }
+    }
+    listen()
+    return () => {
+      left = true
+      clearTimeout(retry)
+      socket.close()
+    }
+  }, [read, refresh])
 
   return { projects, sessions, jobs, usage, options, error, refresh }
 }

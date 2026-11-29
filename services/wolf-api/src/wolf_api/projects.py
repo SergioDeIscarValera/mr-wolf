@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 from wolf_api.errors import ApiError
+from wolf_api.jobs import Jobs
 from wolf_api.registry import SessionRegistry
 from wolf_api.sessions import projects
 from wolf_api.settings import Settings
@@ -36,16 +37,25 @@ def create(settings: Settings, name: str) -> None:
     _free(settings, name).mkdir()
 
 
-def rename(settings: Settings, registry: SessionRegistry, name: str, new: str) -> None:
+def rename(settings: Settings, registry: SessionRegistry, jobs: Jobs, name: str, new: str) -> None:
+    """Its jobs go with it. Its sessions cannot: each works inside the directory it opened."""
     directory = _existing(settings, name)
     _unused(registry, name)
     directory.rename(_free(settings, new))
+    jobs.moved(name, new)
 
 
-def discard(settings: Settings, registry: SessionRegistry, name: str) -> Path:
-    """Moves the project out of sight instead of deleting it: a click must not destroy work."""
+async def discard(settings: Settings, registry: SessionRegistry, jobs: Jobs, name: str) -> Path:
+    """Moves the project out of sight instead of deleting it: a click must not destroy work.
+
+    What only made sense with the project goes for good: its sessions are closed and its
+    jobs deleted. The files are what is kept.
+    """
     directory = _existing(settings, name)
-    _unused(registry, name)
+    jobs.forget(name)
+    for session in registry.all():
+        if session.project == name:
+            await registry.remove(session.id).close()
     bin_ = settings.projects_root / BIN
     bin_.mkdir(exist_ok=True)
     target = bin_ / f"{name}.{datetime.now():%Y%m%d-%H%M%S}"

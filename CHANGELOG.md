@@ -4,6 +4,19 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.5.1 (2026-11-29)
+
+- **Told, not asked.** The API says which list changed the moment it does and
+  the web reads that one again. A mark on a session, a job that just ran or a
+  project made elsewhere no longer wait for a timer.
+- **A schedule in words.** The list of jobs says "Monday to Friday at 09:00"
+  where it showed five cron fields, in English and Spanish.
+- **Binning a project takes what was only its own.** Its sessions are closed
+  and its jobs deleted; its files still go to `.trash`. Renaming a project
+  takes its jobs along.
+- **Each selector on its own.** Whether the model and effort show as levels
+  or in detail is remembered for each session and each job.
+
 ## v0.5.0 (2026-11-29)
 
 Scheduled jobs.

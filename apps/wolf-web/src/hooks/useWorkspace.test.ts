@@ -1,0 +1,48 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { beforeEach, expect, test, vi } from 'vitest'
+import type { SessionInfo } from '@/contracts.gen'
+import { useWorkspace } from '@/hooks/useWorkspace'
+import { api } from '@/lib/api'
+
+type Socket = { onopen?: () => void; onmessage?: (message: { data: string }) => void; onclose?: () => void; close: () => void }
+let sockets: Socket[]
+const SESSION: SessionInfo = { id: 'a1', project: 'car', state: 'idle' }
+
+beforeEach(() => {
+  sockets = []
+  vi.spyOn(api, 'projects').mockResolvedValue([{ name: 'car' }])
+  vi.spyOn(api, 'sessions').mockResolvedValue([])
+  vi.spyOn(api, 'jobs').mockResolvedValue([])
+  vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: {}, ceilings: {} })
+  vi.spyOn(api, 'options').mockResolvedValue({ models: [], model: null, effort: 'medium', levels: [] })
+  vi.spyOn(api, 'changes').mockImplementation(() => {
+    sockets.push({ close: vi.fn() })
+    return sockets.at(-1) as unknown as WebSocket
+  })
+})
+
+test('a list is read again the moment the API says it changed, and only that list', async () => {
+  const { result } = renderHook(() => useWorkspace())
+  await waitFor(() => expect(result.current.projects).toEqual([{ name: 'car' }]))
+  vi.mocked(api.sessions).mockResolvedValue([{ ...SESSION, waiting: true }])
+
+  act(() => sockets[0].onmessage?.({ data: JSON.stringify({ changed: 'sessions' }) }))
+  await waitFor(() => expect(result.current.sessions).toEqual([{ ...SESSION, waiting: true }]))
+  expect(api.sessions).toHaveBeenCalledTimes(2)
+  expect(api.projects).toHaveBeenCalledTimes(1)
+  expect(api.usage).toHaveBeenCalledTimes(1)
+})
+
+test('after the connection drops it listens again and reads what it may have missed', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { result } = renderHook(() => useWorkspace())
+  await waitFor(() => expect(result.current.projects).toHaveLength(1))
+  vi.mocked(api.jobs).mockResolvedValue([{ id: 'j1', name: 'Morning', project: 'car', prompt: 'Check.', schedule: '0 9 * * *' }])
+
+  act(() => sockets[0].onclose?.())
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+  expect(sockets).toHaveLength(2)
+  act(() => sockets[1].onopen?.())
+  await waitFor(() => expect(result.current.jobs).toHaveLength(1))
+  vi.useRealTimers()
+})

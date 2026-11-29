@@ -44,6 +44,7 @@ commands and stream its events, so the two contracts share their messages.
 | `SessionInfo` | `/sessions` | A session: whether it is `idle`, `busy` or `closed`, its title, taken from its first prompt, when it was last active, the `job` that opened it if one did, and whether it holds something `unread` or is `waiting` for an answer |
 | `Job` | `GET /jobs` | A prompt that runs by itself on a `schedule`, each time in a new session of its project: when it runs next, when it last ran and in which session |
 | `JobChange` | `PATCH /jobs/{id}` | Whether the job is paused, and the model and the effort its runs get |
+| `Change` | `WS /changes` | Which list changed: `projects`, `sessions` or `jobs`. The reader asks for that list again |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
 | `Access` | `GET /access` | Whether the deployment asks for a login, and whether the caller is logged in |

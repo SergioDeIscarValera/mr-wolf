@@ -7,6 +7,11 @@
 
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Changed".
+ */
+export type Changed = "projects" | "sessions" | "jobs";
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Effort".
  */
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -47,6 +52,15 @@ export interface MrWolfApiV1 {
 export interface Access {
   login: boolean;
   authenticated: boolean;
+}
+/**
+ * One message of the stream of changes: which list is no longer what the reader holds.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Change".
+ */
+export interface Change {
+  changed: Changed;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema

@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils'
 import { said, t } from '@/lib/i18n'
 
 interface Props {
+  /** The session or the job it sets: each remembers on its own how it is shown. */
+  of: string
   options?: Options
   model?: string | null
   effort?: Effort | null
@@ -18,9 +20,9 @@ interface Props {
 const KEY = 'wolf.thinking'
 const trigger = 'h-7! min-w-0 gap-1 border-transparent bg-transparent! px-2 text-xs hover:bg-accent!'
 
-function remembered(): boolean {
+function remembered(of: string): boolean {
   try {
-    return localStorage.getItem(KEY) === 'detail'
+    return localStorage.getItem(`${KEY}.${of}`) === 'detail'
   } catch {
     return false
   }
@@ -30,14 +32,14 @@ function remembered(): boolean {
  * How hard the session thinks from its next turn: a level by name, or, for whoever wants to
  * choose them, the model and the effort behind it.
  */
-export function Thinking({ options, model, effort, disabled, onChange }: Props) {
-  const [detail, setDetail] = useState(remembered)
+export function Thinking({ of, options, model, effort, disabled, onChange }: Props) {
+  const [detail, setDetail] = useState(() => remembered(of))
   const levels = options?.levels ?? []
   const models = options?.models ?? []
   const efforts = models.find(({ id }) => id === model)?.efforts ?? []
   const show = (next: boolean) => {
     setDetail(next)
-    localStorage.setItem(KEY, next ? 'detail' : 'simple')
+    localStorage.setItem(`${KEY}.${of}`, next ? 'detail' : 'simple')
   }
 
   return (

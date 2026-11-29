@@ -16,6 +16,8 @@ class Jobs:
 
     def __init__(self, path: Path | None = None, now: Callable[[], datetime] = datetime.now):
         self._path, self._now = path, now
+        # Called whenever a job is made, changed, run or deleted.
+        self.changed: Callable[[], None] | None = None
         self._jobs: dict[str, Job] = {}
         if path is not None and path.exists():
             self._jobs = {
@@ -82,6 +84,18 @@ class Jobs:
         self._save()
         return job
 
+    def forget(self, project: str) -> None:
+        """Deletes the jobs of a project that is gone: they would have nowhere to run."""
+        self._jobs = {key: job for key, job in self._jobs.items() if job.project != project}
+        self._save()
+
+    def moved(self, project: str, new: str) -> None:
+        """Takes the jobs of a project along to its new name."""
+        for job in self.all():
+            if job.project == project:
+                self._jobs[job.id] = job.model_copy(update={"project": new})
+        self._save()
+
     def due(self) -> list[Job]:
         """The jobs whose moment has come. One that was missed while nothing ran is due once."""
         now = self._now().timestamp()
@@ -110,6 +124,8 @@ class Jobs:
         return job
 
     def _save(self) -> None:
+        if self.changed is not None:
+            self.changed()
         if self._path is None:
             return
         # Written whole beside the file and moved over it: a crash leaves the old one or the new.
