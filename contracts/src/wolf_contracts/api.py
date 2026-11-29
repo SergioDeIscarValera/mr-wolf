@@ -12,6 +12,7 @@ from wolf_contracts.engine import (
     EVENT,
     Effort,
     Event,
+    Job,
     Message,
     ModelOption,
     Prompt,
@@ -62,6 +63,20 @@ class SessionInfo(Message):
     title: str | None = None
     # When it last said or was told something, in seconds since 1970. Sessions list newest first.
     active_at: float = 0
+    # The job that opened it, by name, when no person did.
+    job: str | None = None
+    # Whether it said something nobody has read yet, and whether it waits for an answer.
+    unread: bool = False
+    waiting: bool = False
+
+
+class JobChange(Message):
+    """What a person changes of a job from the list: whether it is paused, and the model and
+    the effort its runs get. A field left out stays as it is."""
+
+    paused: bool | None = None
+    model: str | None = None
+    effort: Effort | None = None
 
 
 class Level(Message):
@@ -132,6 +147,8 @@ def schema() -> dict[str, Any]:
         SessionRequest,
         SessionChange,
         SessionInfo,
+        Job,
+        JobChange,
         Options,
         Frame,
         UsageStatus,

@@ -57,7 +57,13 @@ export function ProjectGroup(props: Props) {
               <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
               <span className="truncate font-medium">{name}</span>
               {!open && sessions.length > 0 && (
-                <span className="ml-auto text-xs text-muted-foreground tabular-nums">{sessions.length}</span>
+                <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                  {/* Folded, it still says that something inside is for the person. */}
+                  {sessions.some((session) => marked(session, selected)) && (
+                    <span className="size-1.5 rounded-full bg-primary" />
+                  )}
+                  {sessions.length}
+                </span>
               )}
             </button>
             <span className={actions}>
@@ -94,16 +100,22 @@ export function ProjectGroup(props: Props) {
                 className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none pointer-coarse:py-2.5"
                 onClick={() => onSelect(session.id)}
               >
-                <span className="grid size-4 shrink-0 place-items-center">
-                  {session.state === 'busy' ? (
-                    <Spinner className="size-3.5 text-primary" />
-                  ) : (
-                    <span className="size-1.5 rounded-full bg-muted-foreground/60" />
+                <Mark session={session} unread={unread(session, selected)} />
+                <span
+                  className={cn(
+                    'truncate',
+                    !session.title && 'text-muted-foreground',
+                    unread(session, selected) && 'font-medium',
                   )}
-                </span>
-                <span className={cn('truncate', !session.title && 'text-muted-foreground')}>
+                >
                   {session.title ?? t('side.session.new')}
                 </span>
+                {session.job && (
+                  <span title={t('side.session.job', { name: session.job })} className="ml-auto flex">
+                    <Icon name="schedule" className="text-[0.875rem]! text-muted-foreground" />
+                    <span className="sr-only">{t('side.session.job', { name: session.job })}</span>
+                  </span>
+                )}
               </button>
               <span className={actions}>
                 <button
@@ -129,6 +141,29 @@ export function ProjectGroup(props: Props) {
         </ul>
       )}
     </li>
+  )
+}
+
+/** The session being looked at is being read: what it holds is not news. */
+const unread = (session: SessionInfo, selected?: string) =>
+  Boolean(session.unread) && session.id !== selected
+const marked = (session: SessionInfo, selected?: string) =>
+  Boolean(session.waiting) || unread(session, selected)
+
+/** What a session is doing, before its name: waiting for the person, working, unread, or nothing. */
+function Mark({ session, unread }: { session: SessionInfo; unread: boolean }) {
+  const said = session.waiting ? t('side.session.waiting') : unread ? t('side.session.unread') : ''
+  return (
+    <span className="grid size-4 shrink-0 place-items-center" title={said || undefined}>
+      {session.waiting ? (
+        <Icon name="help" className="text-[1rem]! text-warning" />
+      ) : session.state === 'busy' ? (
+        <Spinner className="size-3.5 text-primary" />
+      ) : (
+        <span className={cn('rounded-full', unread ? 'size-2 bg-primary' : 'size-1.5 bg-muted-foreground/60')} />
+      )}
+      {said && <span className="sr-only">{said}</span>}
+    </span>
   )
 }
 

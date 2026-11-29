@@ -8,8 +8,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
-from wolf_api import errors, routes, stream
+from wolf_api import errors, routes, runs, stream
 from wolf_api.context import Context
+from wolf_api.jobs import Jobs
 from wolf_api.registry import DiskRegistry, MemoryRegistry, SessionRegistry
 from wolf_api.settings import Settings
 
@@ -26,20 +27,27 @@ async def _rest(registry: SessionRegistry, after: float) -> None:
 
 
 def create_app(
-    engine: GuardedEngine, settings: Settings, registry: SessionRegistry | None = None
+    engine: GuardedEngine,
+    settings: Settings,
+    registry: SessionRegistry | None = None,
+    jobs: Jobs | None = None,
 ) -> FastAPI:
-    if registry is None and settings.data_dir is not None:
-        registry = DiskRegistry(settings.data_dir / "sessions", settings, engine.open)
-    context = Context(engine, settings, registry or MemoryRegistry())
+    data = settings.data_dir
+    if registry is None and data is not None:
+        registry = DiskRegistry(data / "sessions", settings, engine.open)
+    registry = registry or MemoryRegistry()
+    registry.jobs = jobs or Jobs(data / "jobs.json" if data else None)
+    context = Context(engine, settings, registry, registry.jobs)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await context.registry.restore()
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
         resting = asyncio.create_task(_rest(context.registry, settings.idle_seconds))
+        running = asyncio.create_task(runs.watch(context))
         yield
-        watch.cancel()
-        resting.cancel()
+        for task in (watch, resting, running):
+            task.cancel()
         for session in context.registry.all():
             await session.close()
 

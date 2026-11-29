@@ -29,8 +29,9 @@ function sidebar() {
     onCreate: vi.fn(),
     onRename: vi.fn(),
     onDelete: vi.fn(),
+    onJobs: vi.fn(),
   }
-  render(<Sidebar open projects={PROJECTS} sessions={SESSIONS} selected="s2" {...on} />)
+  render(<Sidebar open projects={PROJECTS} sessions={SESSIONS} selected="s2" jobs={2} listing={false} {...on} />)
   return on
 }
 
@@ -96,4 +97,26 @@ test('the search finds a project by its name or by a session in it', async () =>
   await user.clear(screen.getByLabelText('Find a project or a session'))
   await user.type(screen.getByLabelText('Find a project or a session'), 'zzz')
   expect(screen.getByText('Nothing matches “zzz”.')).toBeTruthy()
+})
+
+test('a session says before its name that it waits or holds something unread', () => {
+  const sessions: SessionInfo[] = [
+    { ...session('s4', 'car', 'Order the parts', 40), unread: true, waiting: true },
+    { ...session('s2', 'car', 'Clean the seats', 20), unread: true },
+    { ...session('s1', 'car', 'Check the oil', 10), unread: true, job: 'Morning' },
+  ]
+  const on = { onSelect: vi.fn(), onOpen: vi.fn(), onClose: vi.fn(), onCreate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), onJobs: vi.fn() }
+  render(<Sidebar open projects={PROJECTS} sessions={sessions} selected="s2" jobs={0} listing={false} {...on} />)
+  const row = (title: string) => screen.getByText(title).closest('li') as HTMLElement
+  expect(within(row('Order the parts')).getByText('Waiting for your answer')).toBeTruthy()
+  expect(within(row('Check the oil')).getByText('Not read yet')).toBeTruthy()
+  expect(within(row('Check the oil')).getByText('Started by the job “Morning”')).toBeTruthy()
+  // The one being looked at is being read.
+  expect(within(row('Clean the seats')).queryByText('Not read yet')).toBeNull()
+})
+
+test('the list of jobs is asked for from the top of the sidebar, which says how many there are', async () => {
+  const { onJobs } = sidebar()
+  await userEvent.click(screen.getByRole('button', { name: 'Scheduled jobs, 2' }))
+  expect(onJobs).toHaveBeenCalled()
 })

@@ -134,6 +134,49 @@ class ModelOption(Message):
     efforts: list[Effort] = []
 
 
+class Job(Message):
+    """A prompt that runs by itself: each time it is due, in a new session of its project."""
+
+    id: str
+    name: str
+    project: str
+    prompt: str
+    # Five cron fields in the time of the machine, or one moment such as `2026-12-01T09:00`.
+    schedule: str
+    paused: bool = False
+    model: str | None = None
+    effort: Effort | None = None
+    # When it runs next and when it last ran, in seconds since 1970. No next: never again.
+    next_at: float | None = None
+    last_at: float | None = None
+    # The session its last run opened.
+    last_session: str | None = None
+
+
+class JobsRequest(Message):
+    """The agent asks which jobs there are. A `jobs.answer` with this id follows."""
+
+    type: Literal["jobs.request"] = "jobs.request"
+    request_id: str
+
+
+class JobOrder(Message):
+    """The agent schedules a job, changes one or deletes it. A `job.reply` follows.
+
+    To create, `name`, `prompt` and `schedule` are set. To change, `job` is its id and only
+    what changes is set.
+    """
+
+    type: Literal["job.order"] = "job.order"
+    request_id: str
+    action: Literal["create", "change", "delete"]
+    job: str = ""
+    name: str | None = None
+    prompt: str | None = None
+    schedule: str | None = None
+    paused: bool | None = None
+
+
 class Window(Message):
     used: float = Field(ge=0)
     resets_at: int | None = None
@@ -150,8 +193,10 @@ class Prompt(Message):
     type: Literal["prompt"] = "prompt"
     text: str
     media: list[Media] = []
-    # Who says it, when it is not the person: another session, by the name it goes by.
+    # Who says it, when it is not the person: another session or a job, by the name it goes by.
     sender: str = ""
+    # Whether that sender is a job that came due, and not a session.
+    job: bool = False
 
 
 class PermissionAnswer(Message):
@@ -185,6 +230,21 @@ class PeerReply(Message):
     failed: bool = False
 
 
+class JobsAnswer(Message):
+    type: Literal["jobs.answer"] = "jobs.answer"
+    request_id: str
+    jobs: list[Job]
+
+
+class JobReply(Message):
+    """What became of an order about a job: what was done, or, with `failed`, why not."""
+
+    type: Literal["job.reply"] = "job.reply"
+    request_id: str
+    text: str
+    failed: bool = False
+
+
 class Cancel(Message):
     type: Literal["cancel"] = "cancel"
     reason: str | None = None
@@ -199,13 +259,22 @@ type Event = Annotated[
     | MediaShared
     | PeersRequest
     | PeerMessage
+    | JobsRequest
+    | JobOrder
     | QuestionRequest
     | TurnFinished
     | UsageReported,
     Field(discriminator="type"),
 ]
 type Command = Annotated[
-    Prompt | PermissionAnswer | QuestionAnswer | PeersAnswer | PeerReply | Cancel,
+    Prompt
+    | PermissionAnswer
+    | QuestionAnswer
+    | PeersAnswer
+    | PeerReply
+    | JobsAnswer
+    | JobReply
+    | Cancel,
     Field(discriminator="type"),
 ]
 

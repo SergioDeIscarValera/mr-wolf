@@ -8,6 +8,7 @@ import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Literal, Protocol
 from uuid import uuid4
@@ -15,6 +16,7 @@ from uuid import uuid4
 from wolf_agent.engine import EngineError, Session, SessionSpec
 from wolf_agent.persona import WOLFE, browser_note
 from wolf_api.errors import ApiError
+from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
@@ -22,6 +24,11 @@ from wolf_contracts.engine import (
     Command,
     Effort,
     Event,
+    Job,
+    JobOrder,
+    JobReply,
+    JobsAnswer,
+    JobsRequest,
     Media,
     MediaShared,
     Peer,
@@ -29,8 +36,11 @@ from wolf_contracts.engine import (
     PeerReply,
     PeersAnswer,
     PeersRequest,
+    PermissionAnswer,
+    PermissionRequest,
     Prompt,
     QuestionAnswer,
+    QuestionRequest,
     SessionStarted,
     Text,
     ToolCall,
@@ -78,6 +88,14 @@ QUEUED = (
 MEDIA_BYTES = 25 * 1024 * 1024
 
 
+def _runs(job: Job) -> str:
+    if job.paused:
+        return "It is paused."
+    if job.next_at is None:
+        return "It never runs again."
+    return f"It runs next on {datetime.fromtimestamp(job.next_at):%A %Y-%m-%d at %H:%M}."
+
+
 def _title(prompt: str | None) -> str | None:
     """A session is named by how its first prompt starts: one line, cut at a word."""
     line = next(iter((prompt or "").strip().splitlines()), "").strip()
@@ -114,9 +132,17 @@ class LiveSession:
         session_id: str | None = None,
         frames: Sequence[Frame] = (),
         active_at: float | None = None,
+        job: str | None = None,
+        read: int = 0,
     ) -> None:
         self.id = session_id or uuid4().hex
         self.project, self.spec = project, spec
+        # The job that opened it, by name, and where the jobs are once it is among the sessions.
+        self.job = job
+        # How far into the transcript a person has read, and the requests that wait for one.
+        self._seen = read
+        self._waits: set[str] = set()
+        self.jobs: Jobs | None = None
         self.state: Literal["idle", "busy", "closed"] = "idle"
         self.journal: Journal | None = None
         self._opener = opener
@@ -230,7 +256,22 @@ class LiveSession:
             effort=self.spec.effort,
             title=self.title,
             active_at=self.active_at,
+            job=self.job,
+            unread=len(self._frames) > self._seen,
+            waiting=bool(self._waits),
         )
+
+    def read(self, seq: int) -> None:
+        """Notes that a person was shown the transcript up to that frame."""
+        if seq > self._seen:
+            self._seen = seq
+            if self.journal is not None:
+                self.journal.mark(seq)
+
+    async def write(self, *entries: Prompt | TurnFinished) -> None:
+        """Puts in the transcript what never reached an engine: a prompt and why it did not."""
+        for entry in entries:
+            await self._record(entry)
 
     async def send(self, command: Command, told: str | None = None) -> None:
         """Hands a command to the session. `told` is what the engine reads in place of the
@@ -255,6 +296,8 @@ class LiveSession:
                 self.state = "idle"
                 raise
             await self._record(kept)
+        if isinstance(command, PermissionAnswer | QuestionAnswer):
+            self._waits.discard(command.request_id)
         if self._session is not None:
             if isinstance(command, QuestionAnswer):
                 # Part of the transcript: every reader sees what was chosen.
@@ -366,6 +409,33 @@ class LiveSession:
             text, failed = str(error), True
         await session.send(PeerReply(request_id=message.request_id, text=text, failed=failed))
 
+    def _ordered(self, order: JobOrder) -> JobReply:
+        """Does what the agent orders about a job, and says what became of it."""
+        try:
+            if self.jobs is None:
+                raise ApiError(409, "no_jobs", "This session cannot schedule jobs.")
+            if order.action == "create":
+                job = self.jobs.create(
+                    self.project,
+                    order.name or "",
+                    order.prompt or "",
+                    order.schedule or "",
+                    self.spec.model,
+                    self.spec.effort,
+                )
+                text = f"Scheduled “{job.name}”, job {job.id}, in the project {job.project}."
+            elif order.action == "change":
+                job = self.jobs.change(
+                    order.job, order.name, order.prompt, order.schedule, order.paused
+                )
+                text = f"Changed “{job.name}”."
+            else:
+                job = self.jobs.delete(order.job)
+                return JobReply(request_id=order.request_id, text=f"Deleted “{job.name}”.")
+        except ApiError as error:
+            return JobReply(request_id=order.request_id, text=str(error), failed=True)
+        return JobReply(request_id=order.request_id, text=f"{text} {_runs(job)}")
+
     async def rest(self, after: float, quiet: bool = True) -> bool:
         """Lets go of the engine of a session nobody has touched for `after` seconds.
 
@@ -416,6 +486,13 @@ class LiveSession:
                 self._relays.add(relay)
                 relay.add_done_callback(self._relays.discard)
                 continue
+            if isinstance(event, JobsRequest):
+                jobs = self.jobs.all() if self.jobs else []
+                await session.send(JobsAnswer(request_id=event.request_id, jobs=jobs))
+                continue
+            if isinstance(event, JobOrder):
+                await session.send(self._ordered(event))
+                continue
             if isinstance(event, Text) and self._owes is not None:
                 self._said.append(event.text)
             if isinstance(event, Text | ToolCall) and self.state == "idle":
@@ -448,6 +525,11 @@ class LiveSession:
             # A transcript holds what a media is and where its bytes are, never the bytes.
             kept = [put for media in entry.media if (put := self._put(media)) is not None]
             entry = entry.model_copy(update={"media": kept})
+        if isinstance(entry, PermissionRequest | QuestionRequest):
+            self._waits.add(entry.request_id)
+        if isinstance(entry, TurnFinished):
+            # Nothing waits for an answer once its turn is over.
+            self._waits.clear()
         async with self._changed:
             if entry is not None:
                 self.active_at = time.time()

@@ -17,14 +17,16 @@ streamed updates, permission requests and cancellation.
 | Event | `tool.call`, `tool.result` | The agent used a tool, paired by `call_id`. A result may carry `media`: images and other files, by `id` once the transcript has put their bytes away |
 | Event | `media` | Files the agent hands to the person on purpose, with a note |
 | Event | `peers.request`, `peer.message` | The agent asks which other sessions there are, or sends one a message; the `peers.answer` or the `peer.reply` follows at once |
+| Event | `jobs.request`, `job.order` | The agent asks which jobs there are, or schedules, changes or deletes one; the `jobs.answer` or the `job.reply` follows at once |
 | Event | `permission.request` | The agent waits for a `permission.answer` |
 | Event | `question.request` | The agent asks, with choices, and waits for a `question.answer` |
 | Event | `turn.finished` | The turn ended: `completed`, `cancelled`, `failed` or `refused` |
 | Event | `usage` | How much of each allowance window is used, from 0 to 1, and when it resets if it has started |
-| Command | `prompt` | Start a turn, with the `media` attached to it if any, and its `sender` when another session says it |
+| Command | `prompt` | Start a turn, with the `media` attached to it if any, and its `sender` when another session or a job says it |
 | Command | `permission.answer` | Allow or deny a request, by `request_id` |
 | Command | `question.answer` | Answer a question, by `request_id`: each question with the choice taken |
 | Command | `peers.answer`, `peer.reply` | The other sessions there are; whether a message was delivered, waits, or could not be handed over. The answer of the other session is a later `prompt` |
+| Command | `jobs.answer`, `job.reply` | The jobs there are; what became of an order about one. A job that comes due is a `prompt` with `job` set, in a new session |
 | Command | `cancel` | Stop the turn in progress, with an optional reason |
 
 ## API
@@ -39,7 +41,9 @@ commands and stream its events, so the two contracts share their messages.
 | `Options` | `GET /options` | The models and efforts a session can run on, the defaults, and the levels: a model and an effort under one name |
 | `SessionRequest` | `POST /sessions` | The project to open, the engine session to resume, and the model and effort if chosen |
 | `SessionChange` | `PATCH /sessions/{id}` | The model and the effort an open session runs on from its next turn |
-| `SessionInfo` | `/sessions` | A session: whether it is `idle`, `busy` or `closed`, its title, taken from its first prompt, and when it was last active |
+| `SessionInfo` | `/sessions` | A session: whether it is `idle`, `busy` or `closed`, its title, taken from its first prompt, when it was last active, the `job` that opened it if one did, and whether it holds something `unread` or is `waiting` for an answer |
+| `Job` | `GET /jobs` | A prompt that runs by itself on a `schedule`, each time in a new session of its project: when it runs next, when it last ran and in which session |
+| `JobChange` | `PATCH /jobs/{id}` | Whether the job is paused, and the model and the effort its runs get |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
 | `Access` | `GET /access` | Whether the deployment asks for a login, and whether the caller is logged in |

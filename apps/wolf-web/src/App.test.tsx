@@ -14,6 +14,7 @@ beforeEach(() => {
   let sessions: (typeof SESSION)[] = []
   vi.spyOn(api, 'projects').mockResolvedValue([{ name: 'car' }])
   vi.spyOn(api, 'sessions').mockImplementation(async () => sessions)
+  vi.spyOn(api, 'jobs').mockResolvedValue([])
   vi.spyOn(api, 'options').mockResolvedValue({
     models: [{ id: 'haiku', name: 'Haiku 5.5', efforts: ['low', 'medium'] }],
     model: 'haiku',

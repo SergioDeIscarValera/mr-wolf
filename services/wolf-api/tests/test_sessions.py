@@ -11,7 +11,17 @@ from wolf_api.registry import MemoryRegistry
 from wolf_api.sessions import LiveSession, spec_for
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
-from wolf_contracts.engine import Prompt, QuestionAnswer, SessionStarted, Text, TurnFinished
+from wolf_contracts.engine import (
+    PermissionAnswer,
+    PermissionRequest,
+    Prompt,
+    Question,
+    QuestionAnswer,
+    QuestionRequest,
+    SessionStarted,
+    Text,
+    TurnFinished,
+)
 
 PROMPT = Prompt(text="Clean the car.")
 DONE = TurnFinished(outcome="completed")
@@ -53,6 +63,7 @@ async def test_a_session_is_busy_from_its_prompt_to_the_end_of_the_turn() -> Non
         state="idle",
         title="Clean the car.",
         active_at=session.active_at,
+        unread=True,
     )
     assert inner.received == [PROMPT]
 
@@ -212,3 +223,47 @@ async def test_a_session_whose_engine_goes_away_ends_its_turn_and_takes_another(
     await session.send(PROMPT)
     assert engine.session is not gone
     assert engine.opened[-1][0].resume == "engine-1"
+
+
+def marks(session: LiveSession) -> tuple[bool, bool]:
+    return session.info.unread, session.info.waiting
+
+
+async def test_a_session_holds_something_unread_until_a_person_is_shown_it() -> None:
+    session, inner = await live()
+    assert marks(session) == (False, False)
+    frames = session.frames()
+    inner.queue.put_nowait(Text(text="The render finished."))
+    shown = await anext(frames)
+    assert marks(session) == (True, False)
+    session.read(shown.seq)
+    assert marks(session) == (False, False)
+    inner.queue.put_nowait(DONE)
+    await anext(frames)
+    # Reading never goes backwards.
+    session.read(1)
+    assert marks(session) == (True, False)
+
+
+async def test_a_session_waits_while_a_request_of_its_agent_has_no_answer() -> None:
+    session, inner = await live()
+    frames = session.frames()
+    await session.send(PROMPT)
+    inner.queue.put_nowait(PermissionRequest(request_id="r1", tool="Bash", input={}))
+    question = Question(question="Cans or bottles?")
+    inner.queue.put_nowait(QuestionRequest(request_id="q1", questions=[question]))
+    assert [(await anext(frames)).seq for _ in range(3)] == [1, 2, 3]
+    assert marks(session) == (True, True)
+    await session.send(PermissionAnswer(request_id="r1", allow=True))
+    assert marks(session) == (True, True)
+    await session.send(QuestionAnswer(request_id="q1", answers={"Cans or bottles?": "Cans"}))
+    assert marks(session) == (True, False)
+
+    inner.queue.put_nowait(PermissionRequest(request_id="r2", tool="Bash", input={}))
+    # The answer to the question is part of the transcript too.
+    assert [(await anext(frames)).seq for _ in range(2)] == [4, 5]
+    assert marks(session) == (True, True)
+    # A turn that is stopped leaves nothing waiting.
+    inner.queue.put_nowait(TurnFinished(outcome="cancelled"))
+    assert (await anext(frames)).seq == 6
+    assert marks(session) == (True, False)
