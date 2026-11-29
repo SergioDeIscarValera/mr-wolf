@@ -9,6 +9,18 @@ import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
 const RETRY_MS = 1000
+// How big the picture comes, against the page: smaller arrives sooner.
+const SCALES = [1, 0.75, 0.5]
+const SCALE = 'wolf.view.scale'
+
+function kept(): number {
+  try {
+    const scale = Number(localStorage.getItem(SCALE))
+    return SCALES.includes(scale) ? scale : 1
+  } catch {
+    return 1
+  }
+}
 const BUTTONS = ['left', 'middle', 'right'] as const
 const small =
   'grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:size-9'
@@ -35,6 +47,7 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
   // The person asked for the hand. It is theirs only while the browser is free.
   const [wanted, setWanted] = useState(false)
   const [address, setAddress] = useState<string>()
+  const [scale, setScale] = useState(kept)
   const socket = useRef<WebSocket>(undefined)
   const moved = useRef(0)
 
@@ -45,6 +58,8 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
     const connect = () => {
       const opened = api.browser()
       socket.current = opened
+      // A new connection starts on the whole picture: say again what this viewer asked for.
+      opened.onopen = () => kept() < 1 && opened.send(JSON.stringify({ type: 'scale', scale: kept() }))
       opened.onmessage = (message) => {
         if (typeof message.data === 'string') {
           setState(JSON.parse(message.data) as BrowserState)
@@ -75,6 +90,15 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(input))
   }
   const hand = wanted && Boolean(state?.control)
+  const size = (next: number) => {
+    setScale(next)
+    try {
+      localStorage.setItem(SCALE, String(next))
+    } catch {
+      // A browser that keeps nothing still does as told until it is closed.
+    }
+    send({ type: 'scale', scale: next })
+  }
   const tab = state?.tabs.find(({ id }) => id === state.tab)
 
   /** Where on the page the pointer is, from 0 to 1 across its picture. */
@@ -149,6 +173,40 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
             </SelectContent>
           </Select>
         )}
+        {state && (
+          <button
+            className={small}
+            aria-label={t('view.tab.close')}
+            title={t('view.tab.close')}
+            disabled={!hand}
+            onClick={() => send({ type: 'close', id: state.tab })}
+          >
+            <Icon name="tab_close" className="text-[1.125rem]!" />
+          </button>
+        )}
+        {state && state.tabs.length > 1 && (
+          <button
+            className={small}
+            aria-label={t('view.tab.others')}
+            title={t('view.tab.others')}
+            disabled={!hand}
+            onClick={() => state.tabs.forEach(({ id }) => id !== state.tab && send({ type: 'close', id }))}
+          >
+            <Icon name="tab_close_right" className="text-[1.125rem]!" />
+          </button>
+        )}
+        <Select value={String(scale)} onValueChange={(next) => size(Number(next))}>
+          <SelectTrigger aria-label={t('view.scale')} title={t('view.scale')} className="h-7! min-w-0 gap-1 px-2 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" align="end">
+            {SCALES.map((one) => (
+              <SelectItem key={one} value={String(one)}>
+                {one * 100} %
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button
           size="sm"
           variant={hand ? 'default' : 'outline'}
@@ -181,6 +239,7 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
           <img
             alt={tab?.title || t('view.label')}
             src={picture}
+            decoding="async"
             draggable={false}
             className={cn('max-h-full max-w-full touch-none object-contain select-none', hand ? 'cursor-default' : 'cursor-not-allowed')}
             onPointerDown={point('down')}

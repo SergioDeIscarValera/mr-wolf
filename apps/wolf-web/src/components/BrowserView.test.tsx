@@ -102,3 +102,26 @@ test('a server that opens no browser says so and is not asked again', () => {
   expect(screen.getByText('This server opens no browser of its own.')).toBeTruthy()
   expect(api.browser).toHaveBeenCalledTimes(1)
 })
+
+test('tabs are closed from the view, this one or all the others, once the person has control', async () => {
+  render(<BrowserView />)
+  const tabs = [...STATE.tabs, { id: 't2', title: 'Oil', url: 'https://oil.example/' }, { id: 't3', title: '', url: 'about:blank' }]
+  tell({ tabs })
+  expect((screen.getByRole('button', { name: 'Close this tab' }) as HTMLButtonElement).disabled).toBe(true)
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Close the other tabs' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Close this tab' }))
+  expect(sent()).toEqual([
+    { type: 'close', id: 't2' },
+    { type: 'close', id: 't3' },
+    { type: 'close', id: 't1' },
+  ])
+})
+
+test('the size of the picture this viewer chose is asked for again by every connection', () => {
+  localStorage.setItem('wolf.view.scale', '0.5')
+  render(<BrowserView />)
+  ;(socket as unknown as { onopen: () => void }).onopen()
+  expect(sent()).toEqual([{ type: 'scale', scale: 0.5 }])
+  localStorage.clear()
+})
