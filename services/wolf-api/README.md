@@ -58,6 +58,7 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `WOLF_PERMISSIONS` | `auto` | `auto`: the engine judges each tool call, runs what it finds safe and asks about the rest. `ask`: every tool the settings do not allow waits for an answer in the chat |
 | `WOLF_BROWSERS` | unset | The browsers a session may be given: `server=<device id>,laptop=<device id>`, or `on` for any that is connected, unnamed. Unset or `off`, sessions have no browser |
 | `WOLF_BROWSER` | the first of them | The browser a session gets when it asks for none by name, and the one every job gets |
+| `WOLF_BROWSER_COMMAND` | unset | How the browser of this machine is started, as `brave` or `brave-browser`. Set, the API opens it for the sessions that drive it and closes it when nobody does |
 | `WOLF_IDLE_SECONDS` | `900` | How long a session sits untouched before its engine process is let go. Its next prompt starts another, which resumes it |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
@@ -74,6 +75,7 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `registry` | `SessionRegistry`: the one in memory and the one that also keeps journals |
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
 | `runs` | What makes a job happen: a new session for each run that is due |
+| `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
 | `auth` | The password hash, the signed token and the limit on wrong attempts |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
@@ -124,6 +126,22 @@ job whose project is gone opens nothing. Either way the run is noted and the
 job waits for its next moment. A job missed while the service was down runs
 once when it is back. With `WOLF_DATA_DIR` set the jobs are kept in
 `jobs.json` beside the sessions; without it they go with the process.
+
+## The browser of this machine
+
+With `WOLF_BROWSER_COMMAND` set, the browser named by `WOLF_BROWSER` is the
+API's to open and close. Before each turn of a session that drives it, it is
+started if it is not up: on a profile of its own, under the data directory,
+with the DevTools protocol on a local port. Two minutes after the last turn
+that needed it, with nobody watching it, it is asked to close and then made
+to. A browser that will not start does not stop the turn: the agent finds no
+browser and says so.
+
+The profile is its own because a browser only opens that port away from its
+usual profile. So the Claude extension is installed and signed in to once in
+this one. The port takes no password: it listens on this machine only.
+
+It needs the desktop of somebody logged in. A locked screen is no obstacle.
 
 ## Login
 

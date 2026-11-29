@@ -155,6 +155,8 @@ class LiveSession:
         self.project, self.spec = project, spec
         # The job that opened it, by name, and where the jobs are once it is among the sessions.
         self.job = job
+        # Awaited before each turn: whatever the session needs up before it starts.
+        self.waking: Callable[[LiveSession], Awaitable[None]] | None = None
         # Called when what the session says of itself changes, and what it last said.
         self.changed: Callable[[], None] | None = None
         self._told: SessionInfo | None = None
@@ -321,6 +323,8 @@ class LiveSession:
                 raise ApiError(409, "turn_running", "A turn is already running in this session.")
             self.state = "busy"
             try:
+                if self.waking is not None:
+                    await self.waking(self)
                 if self._session is None:
                     await self.connect()
             except BaseException:

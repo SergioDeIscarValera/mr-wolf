@@ -2,17 +2,22 @@
 
 import asyncio
 import logging
+import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
 from wolf_api import errors, routes, runs, stream
+from wolf_api.browser import ManagedBrowser
 from wolf_api.changes import Changes
 from wolf_api.context import Context
+from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.registry import DiskRegistry, MemoryRegistry, SessionRegistry
+from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -32,6 +37,7 @@ def create_app(
     settings: Settings,
     registry: SessionRegistry | None = None,
     jobs: Jobs | None = None,
+    browser: ManagedBrowser | None = None,
 ) -> FastAPI:
     data = settings.data_dir
     if registry is None and data is not None:
@@ -40,19 +46,42 @@ def create_app(
     registry.jobs = jobs or Jobs(data / "jobs.json" if data else None)
     registry.changes = changes = Changes()
     registry.jobs.changed = lambda: changes.tell("jobs")
-    context = Context(engine, settings, registry, registry.jobs, changes)
+    if browser is None and settings.browser_command:
+        profile = (data or Path(tempfile.gettempdir()) / "mr-wolf") / "browser"
+        browser = ManagedBrowser(settings.browser_command, profile)
+    context = Context(engine, settings, registry, registry.jobs, changes, browser)
+    sessions = registry
+
+    def mine(session: LiveSession) -> bool:
+        """Whether a session drives the browser this machine opens."""
+        return bool(session.info.browser) and session.info.browser == settings.default_browser
+
+    async def wake(session: LiveSession) -> None:
+        if browser is not None and mine(session):
+            try:
+                await browser.open()
+            except ApiError as error:
+                # The turn goes on: the agent finds no browser and says so.
+                log.warning("session %s starts with no browser: %s", session.id, error)
+
+    registry.waking = wake
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await context.registry.restore()
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
         resting = asyncio.create_task(_rest(context.registry, settings.idle_seconds))
-        running = asyncio.create_task(runs.watch(context))
+        tasks = [watch, resting, asyncio.create_task(runs.watch(context))]
+        if browser is not None:
+            at_work = lambda: any(s.state == "busy" and mine(s) for s in sessions.all())  # noqa: E731
+            tasks.append(asyncio.create_task(browser.tend(at_work)))
         yield
-        for task in (watch, resting, running):
+        for task in tasks:
             task.cancel()
         for session in context.registry.all():
             await session.close()
+        if browser is not None:
+            await browser.close()
 
     app = FastAPI(title="Mr. Wolf", lifespan=lifespan)
     app.state.context = context

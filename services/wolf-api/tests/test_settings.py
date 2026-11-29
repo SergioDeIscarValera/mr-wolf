@@ -82,3 +82,12 @@ def test_the_browser_of_the_deployment_is_one_of_those_it_names(tmp_path: Path) 
     assert Settings.from_env({"WOLF_PROJECTS_ROOT": str(tmp_path)}).default_browser == ""
     with pytest.raises(ValueError, match="WOLF_BROWSERS does not name"):
         Settings.from_env(env | {"WOLF_BROWSER": "tablet"})
+
+
+def test_how_the_browser_of_this_machine_starts_is_a_command_with_its_arguments(
+    tmp_path: Path,
+) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path)}
+    assert Settings.from_env(env).browser_command == ()
+    started = Settings.from_env(env | {"WOLF_BROWSER_COMMAND": "brave --incognito"})
+    assert started.browser_command == ("brave", "--incognito")

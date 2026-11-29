@@ -1,6 +1,7 @@
 """What a deployment sets, read from its environment."""
 
 import os
+import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,8 @@ class Settings:
     browsers: Mapping[str, str] | None = None
     # The one a session gets when it asks for none by name. Unset: the first of them.
     browser: str = ""
+    # How the browser of this machine is started, for the API to open, show and close it.
+    browser_command: tuple[str, ...] = ()
     password_hash: str | None = None
     secret: str | None = None
 
@@ -60,6 +63,7 @@ class Settings:
             idle_seconds=float(env.get("WOLF_IDLE_SECONDS") or 900),
             browsers=_named(env.get("WOLF_BROWSERS", "")),
             browser=env.get("WOLF_BROWSER", "").strip(),
+            browser_command=tuple(shlex.split(env.get("WOLF_BROWSER_COMMAND", ""))),
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
             data_dir=Path(data).expanduser().resolve()

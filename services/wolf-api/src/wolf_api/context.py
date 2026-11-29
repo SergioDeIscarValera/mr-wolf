@@ -8,6 +8,7 @@ from starlette.requests import HTTPConnection
 
 from wolf_agent.guarded import GuardedEngine
 from wolf_api import auth
+from wolf_api.browser import ManagedBrowser
 from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
@@ -22,6 +23,8 @@ class Context:
     registry: SessionRegistry
     jobs: Jobs
     changes: Changes
+    # The browser of this machine, when the deployment says how to start one.
+    browser: ManagedBrowser | None = None
     attempts: auth.Attempts = field(default_factory=auth.Attempts)
 
 

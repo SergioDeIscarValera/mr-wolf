@@ -1,6 +1,7 @@
 """Where the API keeps its sessions: in memory, or in memory and on disk."""
 
 import logging
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Protocol
 
@@ -20,6 +21,8 @@ class SessionRegistry(Protocol):
     jobs: Jobs | None
     # Who is told when a session comes, goes or changes.
     changes: Changes | None
+    # What every session awaits before a turn.
+    waking: Callable[[LiveSession], Awaitable[None]] | None
 
     def add(self, session: LiveSession) -> None: ...
 
@@ -37,11 +40,13 @@ class MemoryRegistry(SessionRegistry):
         self._sessions: dict[str, LiveSession] = {}
         self.jobs: Jobs | None = None
         self.changes: Changes | None = None
+        self.waking: Callable[[LiveSession], Awaitable[None]] | None = None
 
     def add(self, session: LiveSession) -> None:
         self._sessions[session.id] = session
         # From here on it can find the others, and they it.
         session.board, session.jobs, session.changed = self, self.jobs, self._tell
+        session.waking = self.waking
         self._tell()
 
     def get(self, session_id: str) -> LiveSession:
