@@ -66,3 +66,19 @@ test('a failure of the engine is said, and the models arrive once it works again
   unmount()
   vi.useRealTimers()
 })
+
+test('the projects and sessions are put away on a wide screen, and stay away the next time', async () => {
+  localStorage.clear()
+  const user = userEvent.setup()
+  const first = render(<App />)
+  const side = () => screen.getByRole('navigation', { name: 'Projects and sessions' })
+  expect(side().className).not.toContain('md:hidden')
+  await user.click(screen.getByRole('button', { name: 'Hide projects and sessions' }))
+  expect(side().className).toContain('md:hidden')
+  first.unmount()
+
+  render(<App />)
+  expect(side().className).toContain('md:hidden')
+  await user.click(screen.getByRole('button', { name: 'Show projects and sessions' }))
+  expect(side().className).not.toContain('md:hidden')
+})

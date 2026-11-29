@@ -6,6 +6,8 @@
 const en = {
   'app.menu': 'Projects and sessions',
   'app.menu.close': 'Close the menu',
+  'app.fold': 'Hide projects and sessions',
+  'app.unfold': 'Show projects and sessions',
   'app.logout': 'Log out',
   'app.tagline': 'I solve problems.',
   'app.empty': 'Pick the project with the problem, and tell me what it is.',
@@ -173,6 +175,8 @@ export type Key = keyof typeof en
 const es: Record<Key, string> = {
   'app.menu': 'Proyectos y sesiones',
   'app.menu.close': 'Cerrar el menú',
+  'app.fold': 'Ocultar proyectos y sesiones',
+  'app.unfold': 'Mostrar proyectos y sesiones',
   'app.logout': 'Cerrar sesión',
   'app.tagline': 'Soluciono problemas.',
   'app.empty': 'Elija el proyecto que tiene el problema y dígame cuál es.',

@@ -8,6 +8,7 @@ import { Sidebar } from '@/components/Sidebar'
 import { UsageBar } from '@/components/UsageBar'
 import type { SessionChange } from '@/contracts.gen'
 import { useChoice } from '@/hooks/useChoice'
+import { useKept } from '@/hooks/useKept'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
@@ -23,6 +24,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const [failure, setFailure] = useState<string>()
   // On a narrow screen the sessions and projects are a drawer: whether it is out.
   const [menu, setMenu] = useState(false)
+  // On a wide one they stand beside the chat, until put away.
+  const [folded, setFolded] = useKept('wolf.sidebar.folded')
   const watch = useCallback(() => {
     setWatching(true)
     setListing(false)
@@ -86,6 +89,15 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
         >
           <Icon name={menu ? 'close' : 'menu'} className="text-[1.375rem]!" />
         </button>
+        <button
+          aria-label={t(folded ? 'app.unfold' : 'app.fold')}
+          title={t(folded ? 'app.unfold' : 'app.fold')}
+          aria-expanded={!folded}
+          className="hidden size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:grid"
+          onClick={() => setFolded(!folded)}
+        >
+          <Icon name={folded ? 'left_panel_open' : 'left_panel_close'} className="text-[1.25rem]!" />
+        </button>
         <Logo className="size-7" />
         <h1 className="text-[1.0625rem]">
           <Wordmark />
@@ -122,6 +134,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
         )}
         <Sidebar
           open={menu}
+          folded={folded}
           projects={projects}
           sessions={sessions}
           selected={listing ? undefined : selected}

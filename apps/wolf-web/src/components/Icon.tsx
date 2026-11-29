@@ -24,6 +24,8 @@ import help from '@material-symbols/svg-400/outlined/help.svg?raw'
 import keyboard_arrow_down from '@material-symbols/svg-400/outlined/keyboard_arrow_down.svg?raw'
 import keyboard_arrow_up from '@material-symbols/svg-400/outlined/keyboard_arrow_up.svg?raw'
 import language from '@material-symbols/svg-400/outlined/language.svg?raw'
+import left_panel_close from '@material-symbols/svg-400/outlined/left_panel_close.svg?raw'
+import left_panel_open from '@material-symbols/svg-400/outlined/left_panel_open.svg?raw'
 import logout from '@material-symbols/svg-400/outlined/logout.svg?raw'
 import pause from '@material-symbols/svg-400/outlined/pause.svg?raw'
 import play_arrow from '@material-symbols/svg-400/outlined/play_arrow.svg?raw'
@@ -39,7 +41,7 @@ import stop_circle from '@material-symbols/svg-400/outlined/stop_circle.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, arrow_back, arrow_forward, arrow_upward, attach_file, block, check, check_circle, chevron_right, close, delete: delete_, draft, edit, error, folder, forum, help, keyboard_arrow_down, keyboard_arrow_up, language, logout, menu, more_horiz, pause, play_arrow, refresh, right_panel_close, right_panel_open, schedule, search, shield, shield_question, stop, stop_circle, terminal, touch_app, tune, visibility }
+const SYMBOLS = { add, arrow_back, arrow_forward, arrow_upward, attach_file, block, check, check_circle, chevron_right, close, delete: delete_, draft, edit, error, folder, forum, help, keyboard_arrow_down, keyboard_arrow_up, language, left_panel_close, left_panel_open, logout, menu, more_horiz, pause, play_arrow, refresh, right_panel_close, right_panel_open, schedule, search, shield, shield_question, stop, stop_circle, terminal, touch_app, tune, visibility }
 
 /**
  * A Material Symbol by its name: https://fonts.google.com/icons
