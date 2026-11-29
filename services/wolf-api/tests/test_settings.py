@@ -73,3 +73,12 @@ def test_the_week_is_paced_unless_the_deployment_says_which_windows_are(tmp_path
         "five_hour",
         "seven_day",
     }
+
+
+def test_the_browser_of_the_deployment_is_one_of_those_it_names(tmp_path: Path) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path), "WOLF_BROWSERS": "laptop=40cc,server=072d"}
+    assert Settings.from_env(env).default_browser == "laptop"
+    assert Settings.from_env(env | {"WOLF_BROWSER": "server"}).default_browser == "server"
+    assert Settings.from_env({"WOLF_PROJECTS_ROOT": str(tmp_path)}).default_browser == ""
+    with pytest.raises(ValueError, match="WOLF_BROWSERS does not name"):
+        Settings.from_env(env | {"WOLF_BROWSER": "tablet"})

@@ -13,14 +13,23 @@ type Permissions = Literal["ask", "auto"]
 
 
 @dataclass(frozen=True)
+class Browser:
+    """A browser a session may drive: the name a person calls it and the id of its device.
+    With no device it is any browser that is connected."""
+
+    name: str = ""
+    device: str = ""
+
+
+@dataclass(frozen=True)
 class SessionSpec:
     cwd: Path
     resume: str | None = None
     instructions: str = ""
     model: str | None = None
     effort: Effort | None = None
-    # Whether the session may drive a web browser, where the engine can.
-    browser: bool = False
+    # The one browser the session may drive, where the engine can. None: it has no browser.
+    browser: Browser | None = None
     permissions: Permissions = "ask"
 
 

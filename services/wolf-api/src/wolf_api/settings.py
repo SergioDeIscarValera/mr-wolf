@@ -27,12 +27,20 @@ class Settings:
     idle_seconds: float = 900
     # Browsers a session may drive, by the name a person calls each: empty, none at all.
     browsers: Mapping[str, str] | None = None
+    # The one a session gets when it asks for none by name. Unset: the first of them.
+    browser: str = ""
     password_hash: str | None = None
     secret: str | None = None
 
     def __post_init__(self) -> None:
+        if self.browser and self.browser not in (self.browsers or {}):
+            raise ValueError(f"WOLF_BROWSER is {self.browser}, which WOLF_BROWSERS does not name")
         if bool(self.password_hash) != bool(self.secret):
             raise ValueError("WOLF_PASSWORD_HASH and WOLF_SECRET go together: set both or neither")
+
+    @property
+    def default_browser(self) -> str:
+        return self.browser or next(iter(self.browsers or {}), "")
 
     @property
     def login(self) -> bool:
@@ -51,6 +59,7 @@ class Settings:
             permissions=_permissions(env.get("WOLF_PERMISSIONS") or "auto"),
             idle_seconds=float(env.get("WOLF_IDLE_SECONDS") or 900),
             browsers=_named(env.get("WOLF_BROWSERS", "")),
+            browser=env.get("WOLF_BROWSER", "").strip(),
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
             data_dir=Path(data).expanduser().resolve()

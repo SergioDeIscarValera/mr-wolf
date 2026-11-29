@@ -1,9 +1,10 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from wolf_agent.engine import SessionSpec
+from wolf_agent.engine import Browser, SessionSpec
 from wolf_agent.fake import FakeEngine, FakeSession
 from wolf_agent.persona import WOLFE
 from wolf_api.errors import ApiError
@@ -93,15 +94,29 @@ def test_a_session_gets_a_browser_and_its_rules_only_when_the_deployment_names_o
     (tmp_path / "car").mkdir()
     request = SessionRequest(project="car")
     plain = spec_for(Settings(projects_root=tmp_path), request)
-    assert (plain.browser, plain.instructions) == (False, WOLFE)
+    assert (plain.browser, plain.instructions) == (None, WOLFE)
     assert plain.permissions == "auto"
     asking = Settings(projects_root=tmp_path, permissions="ask")
     assert spec_for(asking, request).permissions == "ask"
 
-    browsing = spec_for(Settings(projects_root=tmp_path, browsers={"laptop": "40cc"}), request)
-    assert browsing.browser
+    named = Settings(
+        projects_root=tmp_path, browsers={"laptop": "40cc", "server": "072d"}, browser="server"
+    )
+    browsing = spec_for(named, request)
+    # Asking for none by name, a session gets the one of the deployment.
+    assert browsing.browser == Browser("server", "072d")
     assert browsing.instructions.startswith(WOLFE)
-    assert 'The browser called "laptop" has the device id 40cc.' in browsing.instructions
+    assert 'Your browser is the one called "server", device id 072d.' in browsing.instructions
+    other = spec_for(named, SessionRequest(project="car", browser="laptop"))
+    assert other.browser == Browser("laptop", "40cc")
+    without = spec_for(named, SessionRequest(project="car", browser=""))
+    assert (without.browser, without.instructions) == (None, WOLFE)
+    with pytest.raises(ApiError, match="No browser tablet"):
+        spec_for(named, SessionRequest(project="car", browser="tablet"))
+    # Turned on with none named: any that is connected, and the first one when one is.
+    assert spec_for(Settings(projects_root=tmp_path, browsers={}), request).browser == Browser()
+    first = Settings(projects_root=tmp_path, browsers={"laptop": "40cc", "server": "072d"})
+    assert spec_for(first, request).browser == Browser("laptop", "40cc")
 
 
 async def test_an_idle_session_lets_go_of_its_engine_and_takes_it_back_on_a_prompt() -> None:
@@ -155,14 +170,15 @@ async def test_a_session_changes_what_it_runs_on_between_turns_and_keeps_its_con
     frames = session.frames()
     await anext(frames)
 
-    await session.change("opus", None)
+    await session.change(replace(spec, model="opus", browser=Browser("server", "072d")))
     assert (session.info.model, session.info.effort, session.info.state) == ("opus", "low", "idle")
+    assert session.info.browser == "server"
     await session.send(PROMPT)
     started = engine.opened[-1][0]
     assert (started.model, started.effort, started.resume) == ("opus", "low", "engine-1")
 
     with pytest.raises(ApiError, match="Wait for the turn"):
-        await session.change(None, "high")
+        await session.change(replace(spec, effort="high"))
     assert session.info.effort == "low"
 
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 from uuid import uuid4
 
-from wolf_agent.engine import EngineError, Session, SessionSpec
+from wolf_agent.engine import Browser, EngineError, Session, SessionSpec
 from wolf_agent.persona import WOLFE, browser_note
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
@@ -22,7 +22,6 @@ from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
 from wolf_contracts.engine import (
     Command,
-    Effort,
     Event,
     Job,
     JobOrder,
@@ -58,18 +57,35 @@ def projects(settings: Settings) -> dict[str, Path]:
     return {path.name: path for path in children if path.is_dir() and path.name[0] != "."}
 
 
+def browser_for(settings: Settings, name: str | None) -> Browser | None:
+    """The browser a session gets: the one named, the one of the deployment when none is, or
+    none when it asks for none or the deployment has no browser."""
+    known = settings.browsers
+    if known is None or name == "":
+        return None
+    if not known:
+        # Browsers are on and none is named: any that is connected.
+        return Browser()
+    wanted = name or settings.default_browser
+    if wanted not in known:
+        raise ApiError(
+            422, "unknown_browser", f"No browser {wanted}. There are: {', '.join(known)}."
+        )
+    return Browser(wanted, known[wanted])
+
+
 def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
     directory = projects(settings).get(request.project)
     if directory is None:
         raise ApiError(404, "project_not_found", f"No project {request.project}.")
-    browsers = settings.browsers
+    browser = browser_for(settings, request.browser)
     return SessionSpec(
         cwd=directory,
         resume=request.resume,
-        instructions=WOLFE if browsers is None else WOLFE + browser_note(browsers),
+        instructions=WOLFE + browser_note(browser) if browser else WOLFE,
         model=request.model or settings.model,
         effort=request.effort or settings.effort,
-        browser=browsers is not None,
+        browser=browser,
         permissions=settings.permissions,
     )
 
@@ -261,6 +277,7 @@ class LiveSession:
             effort=self.spec.effort,
             title=self.title,
             active_at=self.active_at,
+            browser=self.spec.browser.name if self.spec.browser else "",
             job=self.job,
             # With a stream open, what was just recorded is on its way to somebody.
             unread=len(self._frames) > self._seen and self.readers == 0,
@@ -332,8 +349,8 @@ class LiveSession:
                 yield frame
             after += len(ready)
 
-    async def change(self, model: str | None, effort: Effort | None) -> None:
-        """Sets what the session runs on from its next turn. What is not named stays.
+    async def change(self, spec: SessionSpec) -> None:
+        """Sets what the session runs on and may drive from its next turn.
 
         The engine is let go: the next prompt starts one on the new settings, which resumes
         this conversation.
@@ -342,9 +359,7 @@ class LiveSession:
             raise ApiError(409, "session_closed", "This session is closed.")
         if self.state == "busy":
             raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
-        self.spec = replace(
-            self.spec, model=model or self.spec.model, effort=effort or self.spec.effort
-        )
+        self.spec = replace(spec, resume=self.spec.resume)
         if self.journal is not None:
             self.journal.describe(self.info)
         await self.rest(after=0, quiet=False)

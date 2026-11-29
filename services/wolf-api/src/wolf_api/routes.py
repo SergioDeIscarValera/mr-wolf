@@ -125,7 +125,14 @@ async def session(session_id: str, wolf: Wolf) -> SessionInfo:
 @router.patch("/sessions/{session_id}")
 async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> SessionInfo:
     session = wolf.registry.get(session_id)
-    await session.change(change.model, change.effort)
+    # What is not named stays as the session has it.
+    wanted = SessionRequest(
+        project=session.project,
+        model=change.model or session.spec.model,
+        effort=change.effort or session.spec.effort,
+        browser=session.info.browser if change.browser is None else change.browser,
+    )
+    await session.change(spec_for(wolf.settings, wanted))
     return session.info
 
 
@@ -205,4 +212,6 @@ async def options(wolf: Wolf) -> Options:
         effort=wolf.settings.effort,
         # A level only stands where the login has its model and that model takes its effort.
         levels=[level for level in LEVELS if level.effort in offered.get(level.model, [])],
+        browsers=list(wolf.settings.browsers or {}),
+        browser=wolf.settings.default_browser,
     )

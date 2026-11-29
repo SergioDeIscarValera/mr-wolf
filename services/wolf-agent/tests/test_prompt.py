@@ -2,6 +2,7 @@
 
 import re
 
+from wolf_agent.engine import Browser
 from wolf_agent.persona import BROWSER, RULES, WOLFE, browser_note
 from wolf_agent.persona import LINES as FILM
 
@@ -46,8 +47,9 @@ def test_a_session_is_told_the_rules_and_then_the_lines() -> None:
     assert WOLFE.index("Use at most one line in a reply.") < WOLFE.index("- When:")
 
 
-def test_a_session_with_a_browser_is_told_which_browser_is_which() -> None:
-    note = browser_note({"server": "072d", "laptop": "40cc"})
-    assert 'The browser called "laptop" has the device id 40cc.\n' in note
-    assert "Never type a password" in note
-    assert browser_note({}).rstrip().endswith("without a clear yes.")
+def test_a_session_with_a_browser_is_told_which_one_is_its_own() -> None:
+    note = browser_note(Browser("laptop", "40cc"))
+    assert 'Your browser is the one called "laptop", device id 40cc.\n' in note
+    assert "Never type a password" in note and "You cannot drive any other browser" in note
+    # Browsers turned on with none named: the person says which.
+    assert "use the one the person names" in browser_note(Browser())
