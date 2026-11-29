@@ -63,6 +63,30 @@ With `WOLF_AUTO_UPDATE=daily` a timer of the user runs it once a day. The
 server asks; nothing reaches into it. What it installs is whatever was
 released, unread: leave it empty on a machine where that is not acceptable.
 
+## The browser
+
+A session can drive a web browser through the Claude extension. Which one is
+set by name: `WOLF_BROWSERS=server=<device id>,laptop=<device id>`. Each
+session holds one of them, picked in its chat, and cannot touch another.
+
+For the server to have a browser of its own, opened when a session needs it
+and closed after:
+
+1. Set `WOLF_BROWSER_COMMAND` to what starts it, `brave` or `chromium`, and
+   run `./wolf up`. The desktop of the machine must have somebody logged in; a
+   locked screen is fine.
+2. In the web, open "The browser of the server" from the sidebar and take
+   control. It is a browser on a profile of its own, empty.
+3. In it, install the Claude extension and sign in to the same account as
+   Claude Code. This is done once.
+4. Ask a session with any browser to list the connected browsers. The new one
+   is there with its device id: name it in `WOLF_BROWSERS`, set `WOLF_BROWSER`
+   to that name, and run `./wolf up` again.
+
+From then on a session that holds that browser has it opened for its turns,
+jobs included, and anybody logged in can watch it and take it over when the
+agent is not at work on it.
+
 ## Settings
 
 `infra/.env`, copied from [`.env.example`](.env.example) and never committed.
@@ -85,6 +109,9 @@ than `data/` in the checkout.
   installed later in a new directory needs another `./wolf up`.
 - It runs the checkout it was started from. Moving the directory needs another
   `./wolf up`.
+- Whoever can log in to the web can drive the browser of the server, with
+  whatever it is signed in to. Do not sign it in to anything a person with the
+  password should not reach.
 - Linux only: it needs systemd, and the container needs the host network of
   Docker.
 - Changing `WOLF_WEB` from `container` to `built` leaves the container running:
