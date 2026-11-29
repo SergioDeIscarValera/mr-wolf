@@ -42,7 +42,8 @@ pytestmark = [
 ]
 
 # With no window: it runs the same on a server, and opens nothing on a desk.
-HEADLESS = ("--headless=new", "--window-size=1400,900", "--lang=en-US")
+# In English, whatever the machine speaks: the scenarios find things by what they say.
+HEADLESS = ("--headless=new", "--window-size=1400,900", "--lang=en-US", "--accept-lang=en-US")
 USAGE = wire.UsageReported(windows={"five_hour": wire.Window(used=0.3)})
 # What every look at the page starts with: a thing of that kind with that name, as a person
 # would find it; the middle of a thing, to press it; and how far a box is from its end.
