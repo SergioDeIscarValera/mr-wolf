@@ -2,8 +2,13 @@ import pytest
 from pydantic import ValidationError
 
 from wolf_contracts.api import (
+    BROWSER_INPUT,
+    BrowserState,
+    BrowserTab,
     Frame,
     JobChange,
+    Key,
+    Pointer,
     ProjectRequest,
     SessionChange,
     SessionInfo,
@@ -96,3 +101,19 @@ def test_a_session_names_the_one_browser_it_may_drive_or_none() -> None:
     # Left out, it stays as it is. Empty, the session has none.
     assert SessionChange(browser="").model_dump(exclude_none=True) == {"browser": ""}
     assert SessionChange(model="opus").browser is None
+
+
+def test_a_viewer_is_told_what_the_browser_shows_and_says_what_to_do_with_it() -> None:
+    state = BrowserState(
+        tabs=[BrowserTab(id="t1", title="Wolf")], tab="t1", width=1280, height=800, control=False
+    )
+    assert BrowserState.model_validate_json(state.model_dump_json()) == state
+    click = BROWSER_INPUT.validate_python({"type": "pointer", "kind": "down", "x": 0.5, "y": 0.25})
+    assert click == Pointer(kind="down", x=0.5, y=0.25)
+    assert BROWSER_INPUT.validate_python(
+        {"type": "key", "kind": "down", "key": "a", "text": "a"}
+    ) == (Key(kind="down", key="a", text="a"))
+    # The pointer is somewhere on the picture, never off it.
+    with pytest.raises(ValidationError):
+        BROWSER_INPUT.validate_python({"type": "pointer", "kind": "move", "x": 1.2, "y": 0})
+    assert {"BrowserState", "BrowserInput", "Pointer"} <= schema()["$defs"].keys()
