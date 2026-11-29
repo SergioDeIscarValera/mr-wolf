@@ -24,6 +24,8 @@ interface Props {
 }
 
 const NEAR_PX = 80
+// How long after the reader moved the chat a move of it is still theirs: a flick keeps going.
+const HAND_MS = 1000
 // A long session is drawn from its end: the rest comes when asked for.
 const PAGE = 150
 
@@ -36,6 +38,13 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   const [error, setError] = useState<string>()
   const scroller = useRef<HTMLDivElement>(null)
   const following = useRef(true)
+  // How far down the chat was when it last moved, and when the reader last had a hand on it.
+  const was = useRef(0)
+  const touched = useRef(-Infinity)
+  const held = useRef(false)
+  const touch = () => {
+    touched.current = performance.now()
+  }
   const web = useMemo(() => browsing(items), [items])
   // Only what was said, without the tools it took: for whoever wants the answer, not the work.
   const [quiet, setQuiet] = useKept('wolf.quiet')
@@ -131,7 +140,23 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         ref={scroller}
         className="min-h-0 flex-1 overflow-y-auto"
         onScroll={({ currentTarget: box }) => {
-          following.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX
+          // Only a reader who goes up stops it following. Being short of the end is no reason,
+          // nor is moving up: what was said grows and shrinks under the chat as it loads.
+          const reading = held.current || performance.now() - touched.current < HAND_MS
+          if (box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX) following.current = true
+          else if (reading && box.scrollTop < was.current) following.current = false
+          was.current = box.scrollTop
+        }}
+        onWheel={touch}
+        onTouchMove={touch}
+        onKeyDown={touch}
+        // The bar at its side, dragged.
+        onPointerDown={() => {
+          held.current = true
+        }}
+        onPointerUp={() => {
+          held.current = false
+          touch()
         }}
       >
         <div ref={said} className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
