@@ -118,6 +118,18 @@ class ShowTab(Message):
     id: str
 
 
+class CloseTab(Message):
+    type: Literal["close"] = "close"
+    id: str
+
+
+class Scale(Message):
+    """How big the picture comes, against the page: smaller arrives sooner."""
+
+    type: Literal["scale"] = "scale"
+    scale: float = Field(ge=0.25, le=1)
+
+
 class Pointer(Message):
     """The pointer over the picture. `x` and `y` go from 0 to 1 across it."""
 
@@ -166,7 +178,8 @@ class Go(Message):
 
 
 type BrowserInput = Annotated[
-    ShowTab | Pointer | Wheel | Key | TypeText | Go, Field(discriminator="type")
+    ShowTab | CloseTab | Scale | Pointer | Wheel | Key | TypeText | Go,
+    Field(discriminator="type"),
 ]
 
 

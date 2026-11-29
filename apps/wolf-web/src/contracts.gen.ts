@@ -43,7 +43,7 @@ export type Command =
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "BrowserInput".
  */
-export type BrowserInput = ShowTab | Pointer | Wheel | Key | TypeText | Go;
+export type BrowserInput = ShowTab | CloseTab | Scale | Pointer | Wheel | Key | TypeText | Go;
 
 export interface MrWolfApiV1 {
   [k: string]: unknown;
@@ -549,6 +549,14 @@ export interface PermissionAnswer {
   reason?: string | null;
 }
 /**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CloseTab".
+ */
+export interface CloseTab {
+  type?: "close";
+  id: string;
+}
+/**
  * Where the tab shown goes: an address, or back, forward or again along its history.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -587,6 +595,16 @@ export interface Pointer {
   y: number;
   button?: "left" | "middle" | "right";
   clicks?: number;
+}
+/**
+ * How big the picture comes, against the page: smaller arrives sooner.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Scale".
+ */
+export interface Scale {
+  type?: "scale";
+  scale: number;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
