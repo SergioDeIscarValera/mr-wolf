@@ -75,6 +75,12 @@ export const api = {
     call<Media>('POST', `/sessions/${id}/media?name=${encodeURIComponent(file.name)}`, file),
   /** Where the bytes of a media of a session are: an address an image or a link can point at. */
   media: (id: string, media: string) => `/api/sessions/${id}/media/${media}`,
+  /** The browser of the server: its state as text, its picture as bytes, and a hand on it. */
+  browser: () => {
+    const socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/browser`)
+    socket.binaryType = 'blob'
+    return socket
+  },
   /** Says which list changed, each time one does. */
   changes: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/changes`),
   stream: (id: string, after: number) => {
