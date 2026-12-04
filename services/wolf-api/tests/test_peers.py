@@ -49,6 +49,27 @@ def test_a_session_is_told_which_others_there_are(client: TestClient, engine: Fa
     )
 
 
+def test_the_name_a_person_gave_a_session_is_how_the_others_know_it(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    asker, asking, other, answering = two(client, engine)
+    client.post(
+        f"/sessions/{asker['id']}/commands", json={"type": "prompt", "text": "Fix the tap."}
+    )
+    client.patch(f"/sessions/{asker['id']}", json={"title": "Plumbing"})
+    client.patch(f"/sessions/{other['id']}", json={"title": "Chevy Nova"})
+
+    asking.queue.put_nowait(PeersRequest(request_id="p1"))
+    (peer,) = received(client, asking, PeersAnswer).peers
+    assert peer.title == "Chevy Nova"
+
+    asking.queue.put_nowait(PeerMessage(request_id="p2", to=other["id"], text="Is it clean?"))
+    received(client, asking, PeerReply)
+    (read,) = prompts(answering)
+    assert read.sender == "Plumbing"
+    assert read.text.startswith("[Message from the session “Plumbing”")
+
+
 def prompts(session: FakeSession) -> list[Prompt]:
     return [command for command in session.received if isinstance(command, Prompt)]
 

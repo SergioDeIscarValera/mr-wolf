@@ -206,6 +206,27 @@ def test_sessions_are_listed_with_the_last_one_touched_first(client: TestClient)
     assert listed[0]["title"] == "Clean it."
 
 
+def test_a_session_takes_the_name_a_person_gives_it_even_in_the_middle_of_a_turn(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    opened = client.post("/sessions", json={"project": "car"}).json()
+    named = client.patch(f"/sessions/{opened['id']}", json={"title": " The Bonnie situation "})
+    assert named.json()["title"] == "The Bonnie situation"
+
+    # Its first prompt no longer names it, and a turn in progress is no obstacle.
+    client.post(f"/sessions/{opened['id']}/commands", json={"type": "prompt", "text": "Clean it."})
+    assert client.get(f"/sessions/{opened['id']}").json()["title"] == "The Bonnie situation"
+    again = client.patch(f"/sessions/{opened['id']}", json={"title": "Chevy Nova"}).json()
+    assert (again["title"], again["state"]) == ("Chevy Nova", "busy")
+    # A name is not what a session runs on: its engine is the one it had.
+    assert len(engine.opened) == 1
+
+    for refused in ("   ", "x" * 61):
+        answer = client.patch(f"/sessions/{opened['id']}", json={"title": refused})
+        assert answer.status_code == 422
+    assert client.get(f"/sessions/{opened['id']}").json()["title"] == "Chevy Nova"
+
+
 async def test_an_agent_working_with_nobody_asking_is_busy_until_that_turn_ends() -> None:
     session, inner = await live()
     frames = session.frames()

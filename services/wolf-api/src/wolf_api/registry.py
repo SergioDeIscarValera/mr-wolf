@@ -109,6 +109,7 @@ class DiskRegistry(MemoryRegistry):
                 journal.written_at(),
                 info.job,
                 journal.marked(),
+                info.title,
             )
             session.journal = journal
             await session.interrupted()

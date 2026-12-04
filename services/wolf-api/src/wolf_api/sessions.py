@@ -150,6 +150,7 @@ class LiveSession:
         active_at: float | None = None,
         job: str | None = None,
         read: int = 0,
+        title: str | None = None,
     ) -> None:
         self.id = session_id or uuid4().hex
         self.project, self.spec = project, spec
@@ -197,7 +198,8 @@ class LiveSession:
             if media.id
         }
         prompts = (frame.event.text for frame in self._frames if isinstance(frame.event, Prompt))
-        self.title = _title(next(prompts, None))
+        # The name a person gave it, or else how its first prompt starts.
+        self.title = title or _title(next(prompts, None))
 
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
@@ -285,6 +287,14 @@ class LiveSession:
             unread=len(self._frames) > self._seen and self.readers == 0,
             waiting=bool(self._waits),
         )
+
+    def rename(self, title: str) -> None:
+        """Takes the name a person gives it: what it is listed by, and what the other
+        sessions know it by."""
+        self.title = title
+        if self.journal is not None:
+            self.journal.describe(self.info)
+        self.tell()
 
     def read(self, seq: int) -> None:
         """Notes that a person was shown the transcript up to that frame."""

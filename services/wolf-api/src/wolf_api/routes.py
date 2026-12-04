@@ -125,14 +125,18 @@ async def session(session_id: str, wolf: Wolf) -> SessionInfo:
 @router.patch("/sessions/{session_id}")
 async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> SessionInfo:
     session = wolf.registry.get(session_id)
-    # What is not named stays as the session has it.
-    wanted = SessionRequest(
-        project=session.project,
-        model=change.model or session.spec.model,
-        effort=change.effort or session.spec.effort,
-        browser=session.info.browser if change.browser is None else change.browser,
-    )
-    await session.change(spec_for(wolf.settings, wanted))
+    if change.title is not None:
+        session.rename(change.title)
+    # A name is only a name: the engine is let go for what the session runs on, and nothing else.
+    if change.model or change.effort or change.browser is not None:
+        # What is not named stays as the session has it.
+        wanted = SessionRequest(
+            project=session.project,
+            model=change.model or session.spec.model,
+            effort=change.effort or session.spec.effort,
+            browser=session.info.browser if change.browser is None else change.browser,
+        )
+        await session.change(spec_for(wolf.settings, wanted))
     return session.info
 
 
