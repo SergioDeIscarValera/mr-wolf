@@ -74,6 +74,17 @@ With `WOLF_AUTO_UPDATE=daily` a timer of the user runs it once a day. The
 server asks; nothing reaches into it. What it installs is whatever was
 released, unread: leave it empty on a machine where that is not acceptable.
 
+## Two on one machine
+
+A second checkout runs beside the first when its `infra/.env` gives it a
+`WOLF_NAME` and ports of its own: its units are `<name>-api.service` and
+`<name>-update`, and its sessions are kept in its own `data/`. `./wolf up`
+refuses to start a checkout under the name another one already runs.
+
+That is how a change is tried before it is released: the branch runs under
+another name and port, on the machine the released one keeps serving. Leave
+`WOLF_BROWSER_PROFILE` empty in the second: one profile takes one browser.
+
 ## The browser
 
 A session can drive a web browser through the Claude extension. Which one is
