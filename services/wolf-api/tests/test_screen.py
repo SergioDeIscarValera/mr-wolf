@@ -291,6 +291,25 @@ async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_a
         assert await screen.js(gap) <= 2
 
 
+async def test_screen_a_folded_project_is_still_folded_when_the_page_is_opened_again(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        project, session = "by('nav button', 'car')", "by('nav button', 'Fill the basket.')"
+        await screen.until(f"!!{session}")
+        await screen.press(project)
+        await screen.until(f"!{session}")
+
+        await screen.page.call("Page.reload")
+        # Folded, it says how many sessions it holds: by then they have all arrived.
+        await screen.until(f"{project}?.textContent.endsWith('1')")
+        assert await screen.js(f"{project}.getAttribute('aria-expanded')") == "false"
+        assert not await screen.js(f"!!{session}")
+
+
 async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_shows(
     tmp_path: Path,
 ) -> None:
