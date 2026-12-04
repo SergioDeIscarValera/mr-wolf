@@ -59,6 +59,11 @@ already holds that release, a branch ahead of it for instance, is left alone.
 It also leaves alone a checkout with changes of its own, and a deployment where
 a session is in the middle of a turn.
 
+A release that does not answer within a minute of starting is not kept: the
+checkout goes back to where it was and that is started again. `./wolf status`
+says what the last update did, and a release that did not start is not tried
+again until `./wolf update --force`.
+
 With `WOLF_AUTO_UPDATE=daily` a timer of the user runs it once a day. The
 server asks; nothing reaches into it. What it installs is whatever was
 released, unread: leave it empty on a machine where that is not acceptable.
