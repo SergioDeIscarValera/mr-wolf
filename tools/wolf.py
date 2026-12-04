@@ -22,8 +22,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 ENV = REPO / "infra" / ".env"
-SERVICE = "wolf-api.service"
-UPDATE = "wolf-update"
+# What a deployment is called where the machine has one: its units carry the name.
+NAME = "wolf"
 RELEASE = re.compile(r"refs/tags/v(\d+)\.(\d+)\.(\d+)$")
 COMPOSE = ("docker", "compose", "--env-file", str(ENV), "-f", str(REPO / "infra" / "compose.yaml"))
 PORTS = ("WOLF_WEB_PORT", "WOLF_API_PORT")
@@ -55,6 +55,8 @@ def problems(env: dict[str, str]) -> list[str]:
     for name in PORTS:
         if not env.get(name, "").isdigit():
             found.append(f"{name} is not a port: {env.get(name, '')!r}")
+    if not re.fullmatch(r"[a-z][a-z0-9-]*", name := env.get("WOLF_NAME") or NAME):
+        found.append(f"WOLF_NAME is {name!r}, not lower case letters, digits and hyphens")
     if env.get("WOLF_AUTO_UPDATE", "") not in ("", "daily"):
         found.append(f"WOLF_AUTO_UPDATE is {env['WOLF_AUTO_UPDATE']!r}, not empty or 'daily'")
     host = env.get("WOLF_WEB_HOST") or LOCAL
@@ -113,7 +115,25 @@ WantedBy=default.target
 """
 
 
-def update_units(repo: Path, path: str) -> dict[str, str]:
+def names(env: dict[str, str]) -> tuple[str, str]:
+    """The unit of the API of this deployment, and the one its updates go by."""
+    name = env.get("WOLF_NAME") or NAME
+    return f"{name}-api.service", f"{name}-update"
+
+
+def compose(env: dict[str, str]) -> tuple[str, ...]:
+    """Compose on this deployment: one with a name of its own is a project of its own."""
+    name = env.get("WOLF_NAME")
+    return (*COMPOSE, "--project-name", name) if name else COMPOSE
+
+
+def home(text: str) -> str:
+    """The checkout a unit of the API runs, as the unit says it. A `%` is doubled in it."""
+    found = re.search(r"^WorkingDirectory=(.*)$", text, re.MULTILINE)
+    return found.group(1).replace("%%", "%") if found else ""
+
+
+def update_units(repo: Path, path: str, update: str = f"{NAME}-update") -> dict[str, str]:
     """The service that moves the checkout to the latest release, and the timer that runs it."""
     here = str(repo).replace("%", "%%")
     service = f"""\
@@ -140,7 +160,7 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 """
-    return {f"{UPDATE}.service": service, f"{UPDATE}.timer": timer}
+    return {f"{update}.service": service, f"{update}.timer": timer}
 
 
 def latest(refs: str) -> str | None:
@@ -194,26 +214,33 @@ def lingers() -> bool:
 
 def up() -> None:
     env = settings()
+    service, update = names(env)
+    units = Path.home() / ".config" / "systemd" / "user"
+    if (units / service).exists() and home((units / service).read_text()) != str(REPO):
+        # Two checkouts under one name would take the service from each other.
+        sys.exit(
+            f"{service} runs {home((units / service).read_text())}, not this checkout. "
+            "Give this one a WOLF_NAME of its own in infra/.env."
+        )
     run("uv", "sync", "--frozen", "--all-packages")
     if built(env):
         run("pnpm", "install", "--frozen-lockfile", cwd=WEB)
         run("pnpm", "build", cwd=WEB)
-    units = Path.home() / ".config" / "systemd" / "user"
     units.mkdir(parents=True, exist_ok=True)
     host = env.get("WOLF_WEB_HOST") or LOCAL
     path = os.environ["PATH"]
     for name, text in {
-        SERVICE: unit(REPO, path, built(env), host),
-        **update_units(REPO, path),
+        service: unit(REPO, path, built(env), host),
+        **update_units(REPO, path, update),
     }.items():
         (units / name).write_text(text)
     run("systemctl", "--user", "daemon-reload")
-    run("systemctl", "--user", "enable", "--quiet", SERVICE)
-    run("systemctl", "--user", "restart", SERVICE)
+    run("systemctl", "--user", "enable", "--quiet", service)
+    run("systemctl", "--user", "restart", service)
     daily = "enable" if env.get("WOLF_AUTO_UPDATE") else "disable"
-    run("systemctl", "--user", daily, "--now", "--quiet", f"{UPDATE}.timer")
+    run("systemctl", "--user", daily, "--now", "--quiet", f"{update}.timer")
     if not built(env):
-        run(*COMPOSE, "up", "--detach", "--build", "--quiet-pull")
+        run(*compose(env), "up", "--detach", "--build", "--quiet-pull")
     web = f"http://{reach(env)}:{env['WOLF_WEB_PORT']}"
     if not healthy(f"{web}/api/health", 60):
         sys.exit("It did not answer in a minute. Look at `./wolf status` and `./wolf logs`.")
@@ -287,8 +314,7 @@ def free(busy: Callable[[], bool], patience: float, pause: Callable[[], None]) -
 def later() -> None:
     """Leaves the update to the service of this user: it outlives the restart it causes,
     which a command run from a session of the deployment would not."""
-    settings()
-    run("systemctl", "--user", "start", "--no-block", f"{UPDATE}.service")
+    run("systemctl", "--user", "start", "--no-block", f"{names(settings())[1]}.service")
     print("It moves to the latest release once no session is working: `./wolf status`.")
 
 
@@ -363,10 +389,11 @@ def password() -> None:
 
 def down() -> None:
     env = settings()
-    for name in (SERVICE, f"{UPDATE}.timer"):
+    service, update = names(env)
+    for name in (service, f"{update}.timer"):
         subprocess.run(("systemctl", "--user", "disable", "--now", "--quiet", name), cwd=REPO)
     if not built(env):
-        run(*COMPOSE, "down")
+        run(*compose(env), "down")
 
 
 def status() -> None:
@@ -386,9 +413,10 @@ def status() -> None:
 
 
 def logs(part: str) -> None:
-    journal = ("journalctl", "--user", "--unit", SERVICE, "--follow", "--lines", "50")
-    one = part == "api" or built(settings())
-    command = journal if one else (*COMPOSE, "logs", "--follow", "--tail", "50")
+    env = settings()
+    journal = ("journalctl", "--user", "--unit", names(env)[0], "--follow", "--lines", "50")
+    one = part == "api" or built(env)
+    command = journal if one else (*compose(env), "logs", "--follow", "--tail", "50")
     with contextlib.suppress(KeyboardInterrupt):
         subprocess.run(command, cwd=REPO)
 

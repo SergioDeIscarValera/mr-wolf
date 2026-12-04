@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wolf
 from wolf import free, last_update, latest, move, problems, read_env, set_env, unit, update_units
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "infra" / ".env.example"
@@ -87,6 +88,22 @@ class WolfTest(unittest.TestCase):
 
     def test_an_update_does_not_wait_for_ever(self) -> None:
         self.assertFalse(free(lambda: True, 0, lambda: None))
+
+    def test_a_deployment_with_a_name_has_units_and_a_project_of_its_own(self) -> None:
+        self.assertEqual(wolf.names({}), ("wolf-api.service", "wolf-update"))
+        self.assertEqual(wolf.names({"WOLF_NAME": "trial"}), ("trial-api.service", "trial-update"))
+        self.assertIn(
+            "trial-update.timer", update_units(Path("/srv/t"), "/usr/bin", "trial-update")
+        )
+        self.assertEqual(wolf.compose({}), wolf.COMPOSE)
+        self.assertEqual(wolf.compose({"WOLF_NAME": "trial"})[-2:], ("--project-name", "trial"))
+        self.assertIn("WOLF_NAME is 'My Wolf'", "\n".join(problems({"WOLF_NAME": "My Wolf"})))
+
+    def test_the_checkout_a_unit_runs_is_read_back_from_it(self) -> None:
+        self.assertEqual(
+            wolf.home(unit(Path("/srv/my wolf/100%"), "/usr/bin")), "/srv/my wolf/100%"
+        )
+        self.assertEqual(wolf.home("[Unit]\n"), "")
 
     def test_the_update_runs_daily_from_the_checkout(self) -> None:
         units = update_units(Path("/srv/my wolf"), "/usr/bin")
