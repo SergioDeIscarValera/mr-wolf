@@ -28,7 +28,7 @@ user can run, or Node 24 with pnpm for `WOLF_WEB=built`.
 | --- | --- |
 | `./wolf up` | Starts it, or restarts it on the settings of `infra/.env`. Run it after a `git pull` too |
 | `./wolf down` | Stops it and keeps it stopped across a reboot |
-| `./wolf status` | Says which part is up, and whether it survives a logout |
+| `./wolf status` | Says which part is up, whether it survives a logout, and the `WOLF_NAME` of a deployment that has one |
 | `./wolf update` | Moves the checkout to the latest release and restarts on it. `--force` even while a session works, `--wait` once none does, `--later` the same without staying |
 | `./wolf password` | Sets the password that opens it, and a new key for the session cookie |
 | `./wolf logs [api\|web]` | Follows the logs of one part |

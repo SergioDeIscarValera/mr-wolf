@@ -2,7 +2,10 @@ import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 import wolf
 from wolf import free, last_update, latest, move, problems, read_env, set_env, unit, update_units
@@ -98,6 +101,27 @@ class WolfTest(unittest.TestCase):
         self.assertEqual(wolf.compose({}), wolf.COMPOSE)
         self.assertEqual(wolf.compose({"WOLF_NAME": "trial"})[-2:], ("--project-name", "trial"))
         self.assertIn("WOLF_NAME is 'My Wolf'", "\n".join(problems({"WOLF_NAME": "My Wolf"})))
+
+    def test_status_names_a_deployment_that_has_a_name(self) -> None:
+        def said(env: dict[str, str]) -> str:
+            out = StringIO()
+            with (
+                mock.patch.multiple(
+                    wolf,
+                    settings=lambda: env,
+                    healthy=lambda url, seconds: True,
+                    lingers=lambda: True,
+                    git=lambda *arguments: "v1.0.0",
+                    last_update=lambda env: {},
+                ),
+                redirect_stdout(out),
+            ):
+                wolf.status()
+            return out.getvalue()
+
+        ports = {"WOLF_WEB_PORT": "8090", "WOLF_API_PORT": "8000"}
+        self.assertTrue(said({**ports, "WOLF_NAME": "trial"}).startswith("deployment: trial\n"))
+        self.assertNotIn("deployment:", said(ports))
 
     def test_the_checkout_a_unit_runs_is_read_back_from_it(self) -> None:
         self.assertEqual(

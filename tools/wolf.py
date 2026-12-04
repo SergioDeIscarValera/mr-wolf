@@ -398,6 +398,8 @@ def down() -> None:
 
 def status() -> None:
     env = settings()
+    if name := env.get("WOLF_NAME"):
+        print(f"deployment: {name}")
     api = ("api", reach(env), "WOLF_WEB_PORT", "/api/health")
     if not built(env):
         api = ("api", LOCAL, "WOLF_API_PORT", "/health")
