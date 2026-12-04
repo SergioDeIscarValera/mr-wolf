@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from wolf import last_update, latest, move, problems, read_env, set_env, unit, update_units
+from wolf import free, last_update, latest, move, problems, read_env, set_env, unit, update_units
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "infra" / ".env.example"
 
@@ -79,9 +79,18 @@ class WolfTest(unittest.TestCase):
             (Path(data) / "update.json").write_text("half a fi")
             self.assertEqual(last_update(env), {})
 
+    def test_an_update_waits_for_the_sessions_to_be_done(self) -> None:
+        asked = iter([True, True, False])
+        pauses: list[int] = []
+        self.assertTrue(free(lambda: next(asked), 60, lambda: pauses.append(1)))
+        self.assertEqual(len(pauses), 2)
+
+    def test_an_update_does_not_wait_for_ever(self) -> None:
+        self.assertFalse(free(lambda: True, 0, lambda: None))
+
     def test_the_update_runs_daily_from_the_checkout(self) -> None:
         units = update_units(Path("/srv/my wolf"), "/usr/bin")
-        self.assertIn('ExecStart="/srv/my wolf/wolf" update\n', units["wolf-update.service"])
+        self.assertIn('ExecStart="/srv/my wolf/wolf" update --wait\n', units["wolf-update.service"])
         self.assertIn("Type=oneshot\n", units["wolf-update.service"])
         self.assertIn("OnCalendar=daily\n", units["wolf-update.timer"])
         self.assertIn("Persistent=true\n", units["wolf-update.timer"])

@@ -32,6 +32,8 @@ WEB = REPO / "apps" / "wolf-web"
 MODES = ("container", "built")
 LOCAL = "127.0.0.1"
 SHORTEST = 12
+# How long an update waits for the sessions to be done, and how often it looks.
+PATIENCE, LOOKS_EVERY = 6 * 3600, 30
 
 
 def read_env(text: str) -> dict[str, str]:
@@ -122,7 +124,8 @@ Description=Mr. Wolf moves to the latest release
 Type=oneshot
 WorkingDirectory={here}
 Environment="PATH={path.replace("%", "%%")}"
-ExecStart="{here}/wolf" update
+# It waits for the sessions to be done: a turn is never cut short by a release.
+ExecStart="{here}/wolf" update --wait
 """
     timer = """\
 [Unit]
@@ -271,7 +274,25 @@ def move(tag: str, before: str, switch: Callable[[str], None], start: Callable[[
     return True
 
 
-def update(force: bool = False) -> None:
+def free(busy: Callable[[], bool], patience: float, pause: Callable[[], None]) -> bool:
+    """Waits until no session is working. Whether that came before patience ran out."""
+    deadline = time.monotonic() + patience
+    while busy():
+        if time.monotonic() >= deadline:
+            return False
+        pause()
+    return True
+
+
+def later() -> None:
+    """Leaves the update to the service of this user: it outlives the restart it causes,
+    which a command run from a session of the deployment would not."""
+    settings()
+    run("systemctl", "--user", "start", "--no-block", f"{UPDATE}.service")
+    print("It moves to the latest release once no session is working: `./wolf status`.")
+
+
+def update(force: bool = False, wait: bool = False) -> None:
     """Moves the checkout to the latest release and restarts on it. Never backwards."""
     env = settings()
     tag = latest(git("ls-remote", "--tags", "--refs", "origin", "v*"))
@@ -289,10 +310,11 @@ def update(force: bool = False) -> None:
         print(f"{tag} did not start here on {last['on']}. Not again: `./wolf update --force`.")
         return
     if not force and working(env):
-        print(
-            f"{tag} is out, and a session is working. Not now: `./wolf update --force` if it must."
-        )
-        return
+        if not wait:
+            print(f"{tag} is out, and a session is working. Not now: `./wolf update --later`.")
+            return
+        if not free(lambda: working(env), PATIENCE, lambda: time.sleep(LOOKS_EVERY)):
+            sys.exit(f"{tag} is out, and the sessions never stopped working. Not this time.")
     # The command that starts a release is the one that release ships.
     started = move(
         tag,
@@ -378,8 +400,12 @@ def main() -> None:
     commands.add_parser("down", help="stop it and keep it stopped")
     commands.add_parser("status", help="say what is up")
     commands.add_parser("password", help="set the password that opens it")
-    commands.add_parser("update", help="move to the latest release").add_argument(
-        "--force", action="store_true", help="even while a session is working"
+    moving = commands.add_parser("update", help="move to the latest release")
+    how = moving.add_mutually_exclusive_group()
+    how.add_argument("--force", action="store_true", help="even while a session is working")
+    how.add_argument("--wait", action="store_true", help="once no session is working")
+    how.add_argument(
+        "--later", action="store_true", help="the same, without staying: from a session of it"
     )
     commands.add_parser("logs", help="follow the logs").add_argument(
         "part", nargs="?", default="api", choices=("api", "web")
@@ -389,7 +415,7 @@ def main() -> None:
         if args.command == "logs":
             logs(args.part)
         elif args.command == "update":
-            update(args.force)
+            later() if args.later else update(args.force, args.wait)
         else:
             {"up": up, "down": down, "status": status, "password": password}[args.command]()
     except subprocess.CalledProcessError as failed:
