@@ -84,6 +84,13 @@ def test_a_session_change_names_only_what_changes() -> None:
     assert {"SessionChange", "Level"} <= schema()["$defs"].keys()
 
 
+def test_the_name_given_to_a_session_is_one_short_line_that_says_something() -> None:
+    assert SessionChange(title="  The Bonnie situation ").title == "The Bonnie situation"
+    for refused in ("", "   ", "x" * 61):
+        with pytest.raises(ValidationError):
+            SessionChange(title=refused)
+
+
 def test_a_session_says_what_opened_it_and_what_it_holds_for_a_person() -> None:
     plain = SessionInfo(id="a1", project="car", state="idle")
     assert (plain.job, plain.unread, plain.waiting) == (None, False, False)
