@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { More } from '@/components/More'
 import { Name } from '@/components/Name'
 import { Pin } from '@/components/Pin'
 import { actions, row, small } from '@/components/row'
@@ -24,6 +25,7 @@ interface Props {
   onClose: (session: SessionInfo) => void
   onPin: () => void
   onPinSession: (id: string) => void
+  onRenameSession: (id: string, title: string) => void
   onRename: (next: string) => void
   onDelete: () => void
 }
@@ -74,7 +76,6 @@ export function ProjectGroup(props: Props) {
               <button aria-label={t('side.session.new.in', { name })} title={t('side.session.new')} className={small} onClick={onOpen}>
                 <Icon name="add" className="text-[1.125rem]!" />
               </button>
-              {/* Under a finger three buttons leave no room for the name: two wait behind a third. */}
               <span className={cn('contents', !more && 'pointer-coarse:hidden')}>
                 <button aria-label={t('side.project.rename.of', { name })} title={t('side.project.rename')} className={small} onClick={() => setRenaming(true)}>
                   <Icon name="edit" className="text-[1rem]!" />
@@ -83,14 +84,7 @@ export function ProjectGroup(props: Props) {
                   <Icon name="delete" className="text-[1rem]!" />
                 </button>
               </span>
-              <button
-                aria-label={t('side.project.more', { name })}
-                aria-expanded={more}
-                className={cn(small, 'hidden pointer-coarse:grid')}
-                onClick={() => setMore(!more)}
-              >
-                <Icon name="more_horiz" className="text-[1.125rem]!" />
-              </button>
+              <More label={t('side.project.more', { name })} open={more} onToggle={() => setMore(!more)} />
             </span>
             {/* Under a finger it waits with the others, unless it has something to say. */}
             <Pin
@@ -113,6 +107,7 @@ export function ProjectGroup(props: Props) {
               onSelect={() => onSelect(session.id)}
               onClose={() => onClose(session)}
               onPin={() => props.onPinSession(session.id)}
+              onRename={(title) => props.onRenameSession(session.id, title)}
             />
           ))}
           <li>

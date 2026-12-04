@@ -32,6 +32,7 @@ const handlers = () => ({
   onRename: vi.fn(async () => true),
   onDelete: vi.fn(),
   onJobs: vi.fn(),
+  onRenameSession: vi.fn(),
 })
 
 function sidebar() {
@@ -126,6 +127,25 @@ test('a session is picked by its title and started from its project', async () =
   expect(onSelect).toHaveBeenCalledWith('s3')
   await user.click(screen.getByRole('button', { name: 'New session in garage' }))
   expect(onOpen).toHaveBeenCalledWith('garage')
+})
+
+test('a session is renamed in place, and keeps its name when nothing new is typed', async () => {
+  const user = userEvent.setup()
+  const { onRenameSession } = sidebar()
+  await user.click(screen.getByRole('button', { name: 'Rename Clean the seats' }))
+  const field = screen.getByLabelText('New name for Clean the seats') as HTMLInputElement
+  expect([field.value, field.maxLength]).toEqual(['Clean the seats', 60])
+  await user.keyboard('{Enter}')
+  await user.click(screen.getByRole('button', { name: 'Rename Clean the seats' }))
+  await user.keyboard('Something else{Escape}')
+  expect(onRenameSession).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole('button', { name: 'Rename Clean the seats' }))
+  await user.keyboard(' The Bonnie situation {Enter}')
+  expect(onRenameSession).toHaveBeenCalledWith('s2', 'The Bonnie situation')
+  // One that has no prompt yet starts from an empty field.
+  await user.click(screen.getByRole('button', { name: 'Rename New session' }))
+  expect((screen.getByLabelText('New name for New session') as HTMLInputElement).value).toBe('')
 })
 
 test('closing a session asks first, in a window, and Escape keeps it', async () => {

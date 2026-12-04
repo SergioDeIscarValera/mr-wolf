@@ -29,6 +29,7 @@ interface Props {
   /** Says whether the project took the name. */
   onRename: (name: string, next: string) => Promise<boolean>
   onDelete: (name: string) => void
+  onRenameSession: (id: string, title: string) => void
 }
 
 // As a person reads names: "beta" before "Car", "v2" before "v10".
@@ -132,6 +133,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
             selected={selected}
             onPin={() => toggle('projects', name)}
             onPinSession={(id) => toggle('sessions', id)}
+            onRenameSession={on.onRenameSession}
             onToggle={() => setToggled((held) => ({ ...held, [name]: !(held[name] ?? sessions.length > 0) }))}
             onSelect={onSelect}
             onOpen={() => {
