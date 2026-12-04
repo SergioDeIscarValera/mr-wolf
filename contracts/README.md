@@ -38,13 +38,14 @@ commands and stream its events, so the two contracts share their messages.
 | --- | --- | --- |
 | `Project` | `GET /projects` | A directory sessions may work in |
 | `ProjectRequest` | `POST /projects`, `PATCH /projects/{name}` | The name of a new project, or the new name of one: a single visible path segment |
-| `Options` | `GET /options` | The models and efforts a session can run on, the defaults, and the levels: a model and an effort under one name |
-| `SessionRequest` | `POST /sessions` | The project to open, the engine session to resume, and the model and effort if chosen |
-| `SessionChange` | `PATCH /sessions/{id}` | The model and the effort an open session runs on from its next turn |
+| `Options` | `GET /options` | The models and efforts a session can run on, the defaults, the levels: a model and an effort under one name, and the browsers a session can be given |
+| `SessionRequest` | `POST /sessions` | The project to open, the engine session to resume, and the model, effort and browser if chosen |
+| `SessionChange` | `PATCH /sessions/{id}` | The model, the effort and the browser an open session has from its next turn |
 | `SessionInfo` | `/sessions` | A session: whether it is `idle`, `busy` or `closed`, its title, taken from its first prompt, when it was last active, the `job` that opened it if one did, and whether it holds something `unread` or is `waiting` for an answer |
 | `Job` | `GET /jobs` | A prompt that runs by itself on a `schedule`, each time in a new session of its project: when it runs next, when it last ran and in which session |
 | `JobChange` | `PATCH /jobs/{id}` | Whether the job is paused, and the model and the effort its runs get |
 | `Change` | `WS /changes` | Which list changed: `projects`, `sessions` or `jobs`. The reader asks for that list again |
+| `BrowserState`, `BrowserInput` | `WS /browser` | The browser of the machine for a viewer: its tabs, the one shown and whether the viewer may drive it, as text beside the picture, which comes as bytes. Back go the tab to show, the pointer, the wheel, keys, text and where to go |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
 | `Access` | `GET /access` | Whether the deployment asks for a login, and whether the caller is logged in |

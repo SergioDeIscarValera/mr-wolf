@@ -9,6 +9,8 @@ import { t } from '@/lib/i18n'
 interface Props {
   /** On a narrow screen it is a drawer: whether it is out. A wide one always shows it. */
   open: boolean
+  /** Put away on a wide screen, where it otherwise always stands. */
+  folded?: boolean
   projects: Project[]
   /** Every open session, the last one touched first. */
   sessions: SessionInfo[]
@@ -26,7 +28,7 @@ interface Props {
 }
 
 /** The projects, each with the sessions working in it: where a job is found or started. */
-export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, onClose, ...on }: Props) {
+export function Sidebar({ open, folded, projects, sessions, selected, onSelect, onOpen, onClose, ...on }: Props) {
   const { jobs, listing, onJobs } = on
   const [filter, setFilter] = useState('')
   const [making, setMaking] = useState(false)
@@ -51,6 +53,7 @@ export function Sidebar({ open, projects, sessions, selected, onSelect, onOpen, 
       className={cn(
         'absolute inset-y-0 left-0 z-40 flex w-[min(20rem,86vw)] shrink-0 flex-col gap-2 border-r bg-card pt-3 transition-transform duration-200 md:static md:w-72 md:translate-x-0',
         !open && '-translate-x-full',
+        folded && 'md:hidden',
       )}
     >
       <label className="mx-2 flex h-8 items-center gap-1.5 rounded-lg border border-input px-2 focus-within:border-ring/60 dark:bg-input/30">

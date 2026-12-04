@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import claude_agent_sdk as sdk
 
+from wolf_agent.claude_browser import pinned
 from wolf_agent.claude_events import QUESTION, models, translate, usage
 from wolf_agent.claude_files import LIMIT, Inbox, message, sender
 from wolf_agent.claude_jobs import job_tools
@@ -98,6 +99,8 @@ class ClaudeSession(Session):
                 stderr=self._stderr.append,
                 # The CLI has a flag for its browser extension and the SDK no option of its own.
                 extra_args={"chrome": None} if spec.browser else {},
+                # Held to its own browser, when it was given one by its device.
+                hooks=pinned(spec.browser) if spec.browser and spec.browser.device else None,
                 mcp_servers={"wolf": self._tools(spec.cwd)},
                 disallowed_tools=NATIVE,
                 # One message of the CLI carries a whole file when a tool reads one: the megabyte

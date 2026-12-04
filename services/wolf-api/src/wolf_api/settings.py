@@ -1,6 +1,7 @@
 """What a deployment sets, read from its environment."""
 
 import os
+import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,12 +28,24 @@ class Settings:
     idle_seconds: float = 900
     # Browsers a session may drive, by the name a person calls each: empty, none at all.
     browsers: Mapping[str, str] | None = None
+    # The one a session gets when it asks for none by name. Unset: the first of them.
+    browser: str = ""
+    # How the browser of this machine is started, for the API to open, show and close it.
+    browser_command: tuple[str, ...] = ()
+    # The profile it runs on. Unset: one of its own, empty, under the data directory.
+    browser_profile: Path | None = None
     password_hash: str | None = None
     secret: str | None = None
 
     def __post_init__(self) -> None:
+        if self.browser and self.browser not in (self.browsers or {}):
+            raise ValueError(f"WOLF_BROWSER is {self.browser}, which WOLF_BROWSERS does not name")
         if bool(self.password_hash) != bool(self.secret):
             raise ValueError("WOLF_PASSWORD_HASH and WOLF_SECRET go together: set both or neither")
+
+    @property
+    def default_browser(self) -> str:
+        return self.browser or next(iter(self.browsers or {}), "")
 
     @property
     def login(self) -> bool:
@@ -51,6 +64,12 @@ class Settings:
             permissions=_permissions(env.get("WOLF_PERMISSIONS") or "auto"),
             idle_seconds=float(env.get("WOLF_IDLE_SECONDS") or 900),
             browsers=_named(env.get("WOLF_BROWSERS", "")),
+            browser=env.get("WOLF_BROWSER", "").strip(),
+            browser_command=tuple(shlex.split(env.get("WOLF_BROWSER_COMMAND", ""))),
+            # Not resolved: a browser may know its profile by a link that moves with its version.
+            browser_profile=Path(profile).expanduser()
+            if (profile := env.get("WOLF_BROWSER_PROFILE"))
+            else None,
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
             data_dir=Path(data).expanduser().resolve()

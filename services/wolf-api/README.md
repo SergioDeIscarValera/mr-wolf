@@ -22,7 +22,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /options` | Lists the models and efforts a session can run on, the defaults, and the levels: Low, Medium, High and Ultra, each a model and an effort the login offers |
 | `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
 | `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title taken from its first prompt; reads one |
-| `PATCH /sessions/{id}` | Sets the model, the effort or both of a session that is not in a turn, from its next prompt |
+| `PATCH /sessions/{id}` | Sets the model, the effort or the browser of a session that is not in a turn, from its next prompt |
 | `DELETE /sessions/{id}` | Closes a session and forgets it |
 | `POST /sessions/{id}/media?name=` | Takes one file, as the body, typed by `content-type`, and returns it as a `Media` with an `id` to attach to a prompt |
 | `GET /sessions/{id}/media/{media}` | Serves a media of the session by the `id` in its frame: attached by the person, brought back by a tool or handed over by the agent |
@@ -31,6 +31,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /jobs` | Lists the scheduled jobs, by name |
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
+| `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys and where to go |
 | `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /health` | Says the service is up |
@@ -56,7 +57,10 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `WOLF_MODEL` | the login's default | The model every session runs on |
 | `WOLF_PASSWORD_HASH`, `WOLF_SECRET` | unset | The hash of the password and the key that signs the session cookie. Set both and every route asks for the cookie, except `/health`, `/access`, `/login` and `/logout`. `./wolf password` writes them |
 | `WOLF_PERMISSIONS` | `auto` | `auto`: the engine judges each tool call, runs what it finds safe and asks about the rest. `ask`: every tool the settings do not allow waits for an answer in the chat |
-| `WOLF_BROWSERS` | unset | The browsers sessions may drive: `server=<device id>,laptop=<device id>`, or `on` for any, unnamed. Unset or `off`, sessions have no browser |
+| `WOLF_BROWSERS` | unset | The browsers a session may be given: `server=<device id>,laptop=<device id>`, or `on` for any that is connected, unnamed. Unset or `off`, sessions have no browser |
+| `WOLF_BROWSER` | the first of them | The browser a session gets when it asks for none by name, and the one every job gets |
+| `WOLF_BROWSER_COMMAND` | unset | How the browser of this machine is started, as `brave` or `brave-browser`. Set, the API opens it for the sessions that drive it and closes it when nobody does |
+| `WOLF_BROWSER_PROFILE` | one of its own | The directory of the profile that browser runs on. Set to the profile the browser already uses, it comes with its extension and its logins, and nothing else may have that profile open |
 | `WOLF_IDLE_SECONDS` | `900` | How long a session sits untouched before its engine process is let go. Its next prompt starts another, which resumes it |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
@@ -73,6 +77,9 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `registry` | `SessionRegistry`: the one in memory and the one that also keeps journals |
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
 | `runs` | What makes a job happen: a new session for each run that is due |
+| `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
+| `view` | The browser in a chat: its picture going out when it changes, a hand on it coming in |
+| `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
 | `auth` | The password hash, the signed token and the limit on wrong attempts |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
@@ -124,6 +131,30 @@ job waits for its next moment. A job missed while the service was down runs
 once when it is back. With `WOLF_DATA_DIR` set the jobs are kept in
 `jobs.json` beside the sessions; without it they go with the process.
 
+## The browser of this machine
+
+With `WOLF_BROWSER_COMMAND` set, the browser named by `WOLF_BROWSER` is the
+API's to open and close. Before each turn of a session that drives it, it is
+started if it is not up: on a profile of its own, under the data directory,
+with the DevTools protocol on a local port. Two minutes after the last turn
+that needed it, with nobody watching it, it is asked to close and then made
+to. A browser that will not start does not stop the turn: the agent finds no
+browser and says so.
+
+The profile is its own because a browser only opens that port away from its
+usual profile. So the Claude extension is installed and signed in to once in
+this one. The port takes no password: it listens on this machine only.
+
+It needs the desktop of somebody logged in. A locked screen is no obstacle.
+
+`WS /browser` shows it. Watching opens it and keeps it open. The picture of
+the tab shown is taken ten times a second and sent only when it differs from
+the last one sent; a stream of frames is not used because a browser behind a
+locked screen draws none, while it still answers a request for a picture.
+What the viewer does on the picture, pointer and keys, is done on the page,
+but only while no session is at work on the browser: it is the agent's until
+its turn ends or it stops to ask. Looking at another tab is always allowed.
+
 ## Login
 
 One password, for one user. It is kept as an scrypt hash. A right password
@@ -159,6 +190,7 @@ minute, with `too_many_attempts` (429).
 ```bash
 uv run --frozen pytest services/wolf-api/tests           # the gate, no model
 uv run --frozen pytest services/wolf-api/tests -m live   # the whole service, real turns
+uv run --frozen pytest services/wolf-api/tests -m screen # the built web, in a real browser
 ```
 
 The gate runs on the scripted engine of `wolf_agent.fake`. No model is called.
@@ -171,3 +203,12 @@ sessions that message each other, a stopped turn, a file each way, a job
 the agent schedules and that runs by itself. It takes about three minutes and spends usage of the local login, under the
 `WOLF_LIMITS` of the environment. A behaviour that only shows with the real
 engine gets its scenario here.
+
+The screen lane, `test_screen.py`, serves the built web from the service on a
+scripted engine and opens it in a browser with no window, the one
+`WOLF_BROWSER_COMMAND` names; a second one is the browser of the server. It
+looks at the page and presses it as a person would: a long session that must
+open at its end while its pictures still arrive, and the view of the browser,
+which must fill its room, never go blank, and take a press where its picture
+shows it. It spends nothing and takes under a minute. A behaviour that only
+shows in a real browser, layout and timing above all, gets its scenario here.

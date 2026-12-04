@@ -40,7 +40,7 @@ test('a session opens from a project, takes a prompt and asks before using a too
   // The options say what a new session starts on: wait for them.
   await waitFor(() => expect(vi.mocked(api.options).mock.results[0]?.type).toBe('return'))
   await user.click(await screen.findByRole('button', { name: 'New session in car' }))
-  expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium' })
+  expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium', browser: undefined })
   await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
   expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.', media: [] })
 
@@ -65,4 +65,20 @@ test('a failure of the engine is said, and the models arrive once it works again
   expect(api.options).toHaveBeenCalledTimes(2)
   unmount()
   vi.useRealTimers()
+})
+
+test('the projects and sessions are put away on a wide screen, and stay away the next time', async () => {
+  localStorage.clear()
+  const user = userEvent.setup()
+  const first = render(<App />)
+  const side = () => screen.getByRole('navigation', { name: 'Projects and sessions' })
+  expect(side().className).not.toContain('md:hidden')
+  await user.click(screen.getByRole('button', { name: 'Hide projects and sessions' }))
+  expect(side().className).toContain('md:hidden')
+  first.unmount()
+
+  render(<App />)
+  expect(side().className).toContain('md:hidden')
+  await user.click(screen.getByRole('button', { name: 'Show projects and sessions' }))
+  expect(side().className).not.toContain('md:hidden')
 })

@@ -67,13 +67,19 @@ What the trial on a real server found, with Brave from a snap on Ubuntu:
   same account and organisation as Claude Code. A locked screen is no
   obstacle, and the browser can be opened by a command when it is closed.
 
-- [ ] A session drives the browser of the server through the Claude extension,
-      each action behind the same permission prompt
-- [ ] A session picks its browser: the one of the server, or the one of the
+- The DevTools port only opens on a profile that is not the usual one, so the
+  browser Mr. Wolf opens has its own, and the extension is signed in to there
+  once.
+- Behind a locked screen a browser draws no stream of frames, but it answers a
+  request for a picture some twenty times a second. The view asks.
+
+- [x] A session holds one browser by its device, and no tool reaches another
+- [x] A session picks its browser: the one of the server, or the one of the
       person talking to it, on their own machine
-- [ ] The server opens its browser by itself when a session needs it
-- [ ] A live view of the agent's tab from the chat
-- [ ] Taking control of that tab
+- [x] The server opens its browser by itself when a session needs it, and
+      closes it after
+- [x] A live view of the agent's tab from the chat
+- [x] Taking control of that tab, when the agent is not at work on it
 
 ## After
 
@@ -82,6 +88,7 @@ Not ordered, not promised.
 - What a job may do without asking, and how much of the account it may spend
 - A notice when a job ends or a session waits for an answer, without the
   page open
+- A browser added from the web, without writing its device id in a file
 - Many sessions and projects side by side
 - Web search wired into every session
 - A second engine behind the same contract

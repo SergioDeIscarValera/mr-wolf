@@ -39,9 +39,15 @@ and only what it will not decide alone reaches the person.
 `SessionSpec.browser` starts the session with the browser tools of the Claude
 extension. Every browser action is a tool call, so it asks for permission like
 any other. The extension is linked through the account: the session sees every
-browser signed in to it, on whatever machine. `persona.browser_note` tells the
-session which is which, and sets the rules: its own tab, no passwords or card
-numbers typed, nothing paid or sent without a clear yes.
+browser signed in to it, on whatever machine.
+
+So a session is given one `Browser`, a name and the id of its device, and is
+held to it. `persona.browser_note` tells it which one is its own and sets the
+rules: its own tab, no passwords or card numbers typed, nothing paid or sent
+without a clear yes. `claude_browser.pinned` enforces it with hooks of the
+CLI: no browser tool runs before that device is selected, no other device can
+be, and a selection that fails leaves the session with no browser. A `Browser`
+with no device is any that is connected, and nothing holds the session.
 
 ## Files
 

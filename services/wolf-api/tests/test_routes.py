@@ -26,6 +26,7 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
             "effort": "medium",
             "title": None,
             "active_at": info["active_at"],
+            "browser": "",
             "job": None,
             "unread": False,
             "waiting": False,
@@ -95,6 +96,9 @@ def test_options_are_the_models_of_the_engine_and_the_defaults(client: TestClien
         "effort": "medium",
         # The other levels name models this engine does not offer.
         "levels": [{"name": "Low", "model": "haiku", "effort": "medium"}],
+        "browsers": [],
+        "browser": "",
+        "watchable": False,
     }
 
 

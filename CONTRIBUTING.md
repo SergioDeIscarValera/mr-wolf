@@ -102,11 +102,13 @@ git switch -c release/v0.1.0 && git push -u origin release/v0.1.0
 ```
 
 Run the live lanes on the release branch, on a machine with a Claude Code
-login. They are not part of the gate, and they are what tells a release that
-works from one that passes:
+login, and the screen lane on one with a browser and the web built. They are
+not part of the gate, and they are what tells a release that works from one
+that passes:
 
 ```bash
 uv run --frozen pytest services -m live
+WOLF_BROWSER_COMMAND=chromium uv run --frozen pytest services -m screen
 ```
 
 Update `CHANGELOG.md`, open the pull request into `main` and merge it. The
