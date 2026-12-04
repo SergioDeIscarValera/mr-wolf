@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Name } from '@/components/Name'
+import { Pin } from '@/components/Pin'
 import { actions, row, small } from '@/components/row'
 import { SessionRow } from '@/components/SessionRow'
 import type { SessionInfo } from '@/contracts.gen'
@@ -10,14 +11,19 @@ import { t } from '@/lib/i18n'
 
 interface Props {
   name: string
-  /** The sessions open in it, the last one touched first. */
+  /** The sessions open in it, in the order they are listed. */
   sessions: SessionInfo[]
   open: boolean
+  pinned: boolean
+  /** The sessions kept at the top of the list, by id. */
+  pinnedSessions: string[]
   selected?: string
   onToggle: () => void
   onSelect: (id: string) => void
   onOpen: () => void
   onClose: (session: SessionInfo) => void
+  onPin: () => void
+  onPinSession: (id: string) => void
   onRename: (next: string) => void
   onDelete: () => void
 }
@@ -64,7 +70,7 @@ export function ProjectGroup(props: Props) {
                 </span>
               )}
             </button>
-            <span className={actions}>
+            <span className={cn(actions, 'mr-0.5')}>
               <button aria-label={t('side.session.new.in', { name })} title={t('side.session.new')} className={small} onClick={onOpen}>
                 <Icon name="add" className="text-[1.125rem]!" />
               </button>
@@ -86,6 +92,13 @@ export function ProjectGroup(props: Props) {
                 <Icon name="more_horiz" className="text-[1.125rem]!" />
               </button>
             </span>
+            {/* Under a finger it waits with the others, unless it has something to say. */}
+            <Pin
+              pinned={props.pinned}
+              name={name}
+              className={cn(!more && !props.pinned && 'pointer-coarse:hidden')}
+              onToggle={props.onPin}
+            />
           </>
         )}
       </div>
@@ -96,8 +109,10 @@ export function ProjectGroup(props: Props) {
               key={session.id}
               session={session}
               selected={session.id === selected}
+              pinned={props.pinnedSessions.includes(session.id)}
               onSelect={() => onSelect(session.id)}
               onClose={() => onClose(session)}
+              onPin={() => props.onPinSession(session.id)}
             />
           ))}
           <li>

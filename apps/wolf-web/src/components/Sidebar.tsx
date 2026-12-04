@@ -4,6 +4,7 @@ import { Icon } from '@/components/Icon'
 import { Name } from '@/components/Name'
 import { ProjectGroup } from '@/components/ProjectGroup'
 import type { Project, SessionInfo } from '@/contracts.gen'
+import { pinnedFirst, usePins } from '@/hooks/usePins'
 import { useStored } from '@/hooks/useStored'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -14,7 +15,7 @@ interface Props {
   /** Put away on a wide screen, where it otherwise always stands. */
   folded?: boolean
   projects: Project[]
-  /** Every open session, the last one touched first. */
+  /** Every open session, the last one touched first: pinned ones aside, how a project lists them. */
   sessions: SessionInfo[]
   selected?: string
   /** How many jobs are scheduled, and whether their list is what is being looked at. */
@@ -25,12 +26,15 @@ interface Props {
   onOpen: (project: string) => void
   onClose: (id: string) => void
   onCreate: (name: string) => void
-  onRename: (name: string, next: string) => void
+  /** Says whether the project took the name. */
+  onRename: (name: string, next: string) => Promise<boolean>
   onDelete: (name: string) => void
 }
 
 // As a person reads names: "beta" before "Car", "v2" before "v10".
 const alphabet = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
+const pinnedProjectsFirst = pinnedFirst(({ pinned }: { pinned: boolean }) => pinned)
 
 /** The projects, each with the sessions working in it: where a job is found or started. */
 export function Sidebar({ open, folded, projects, sessions, selected, onSelect, onOpen, onClose, ...on }: Props) {
@@ -40,16 +44,29 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   // A project shows its sessions unless it was folded, and hides an empty list unless unfolded.
   const [toggled, setToggled] = useStored<Record<string, boolean>>('wolf.sidebar.projects', {})
   const [asking, setAsking] = useState<Asking>()
+  const { pins, toggle, rename: repin } = usePins()
+  /** What this browser keeps of a project goes by its name, so it follows it to the new one. */
+  const rename = async (name: string, next: string) => {
+    if (!(await on.onRename(name, next))) return
+    repin(name, next)
+    setToggled(({ [name]: was, ...rest }) => (was === undefined ? rest : { ...rest, [next]: was }))
+  }
 
   const wanted = filter.trim().toLowerCase()
   const groups = projects
-    .map(({ name }) => ({ name, sessions: sessions.filter(({ project }) => project === name) }))
+    .map(({ name }) => ({
+      name,
+      pinned: pins.projects.includes(name),
+      sessions: sessions
+        .filter(({ project }) => project === name)
+        .sort(pinnedFirst(({ id }) => pins.sessions.includes(id))),
+    }))
     .filter(
       ({ name, sessions }) =>
         name.toLowerCase().includes(wanted) ||
         sessions.some(({ title }) => title?.toLowerCase().includes(wanted)),
     )
-    .sort((one, other) => alphabet.compare(one.name, other.name))
+    .sort((one, other) => pinnedProjectsFirst(one, other) || alphabet.compare(one.name, other.name))
 
   return (
     <nav
@@ -104,13 +121,17 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
             </button>
           )}
         </li>
-        {groups.map(({ name, sessions }) => (
+        {groups.map(({ name, pinned, sessions }) => (
           <ProjectGroup
             key={name}
             name={name}
             sessions={sessions}
             open={wanted ? true : (toggled[name] ?? sessions.length > 0)}
+            pinned={pinned}
+            pinnedSessions={pins.sessions}
             selected={selected}
+            onPin={() => toggle('projects', name)}
+            onPinSession={(id) => toggle('sessions', id)}
             onToggle={() => setToggled((held) => ({ ...held, [name]: !(held[name] ?? sessions.length > 0) }))}
             onSelect={onSelect}
             onOpen={() => {
@@ -128,7 +149,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
                 onConfirm: () => onClose(session.id),
               })
             }
-            onRename={(next) => on.onRename(name, next)}
+            onRename={(next) => void rename(name, next)}
             onDelete={() =>
               setAsking({
                 title: t('confirm.bin.title', { name }),

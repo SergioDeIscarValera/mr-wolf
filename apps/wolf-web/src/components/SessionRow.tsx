@@ -1,4 +1,5 @@
 import { Icon } from '@/components/Icon'
+import { Pin } from '@/components/Pin'
 import { actions, row, small } from '@/components/row'
 import { Spinner } from '@/components/Spinner'
 import type { SessionInfo } from '@/contracts.gen'
@@ -9,12 +10,14 @@ import { cn } from '@/lib/utils'
 interface Props {
   session: SessionInfo
   selected: boolean
+  pinned: boolean
   onSelect: () => void
   onClose: () => void
+  onPin: () => void
 }
 
 /** A session under its project: what it is doing, its name, and what can be done with it. */
-export function SessionRow({ session, selected, onSelect, onClose }: Props) {
+export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin }: Props) {
   const title = session.title ?? t('side.session.new')
   const news = unread(session, selected)
   return (
@@ -35,7 +38,7 @@ export function SessionRow({ session, selected, onSelect, onClose }: Props) {
           </span>
         )}
       </button>
-      <span className={actions}>
+      <span className={cn(actions, 'mr-0.5')}>
         <button
           aria-label={t('side.session.close.of', { title })}
           title={t('side.session.close')}
@@ -45,6 +48,7 @@ export function SessionRow({ session, selected, onSelect, onClose }: Props) {
           <Icon name="close" className="text-[1rem]!" />
         </button>
       </span>
+      <Pin pinned={pinned} name={title} onToggle={onPin} />
     </li>
   )
 }

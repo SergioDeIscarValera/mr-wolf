@@ -41,10 +41,17 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   // What the last session was set to is what the next one starts on.
   const { model, effort, browser, choose } = useChoice(options)
 
+  /** Says whether it was done: what failed is shown, and nothing more follows from it. */
   const run = (action: () => Promise<void>) =>
     action().then(
-      () => setFailure(undefined),
-      (thrown: Error) => setFailure(thrown.message),
+      () => {
+        setFailure(undefined)
+        return true
+      },
+      (thrown: Error) => {
+        setFailure(thrown.message)
+        return false
+      },
     )
   const open = (project: string) =>
     run(async () => {
@@ -152,7 +159,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           }}
           onClose={(id) => void close(id)}
           onCreate={(name) => void shelve(() => api.createProject(name))}
-          onRename={(name, next) => void shelve(() => api.renameProject(name, next))}
+          onRename={(name, next) => shelve(() => api.renameProject(name, next))}
           onDelete={(name) => void shelve(() => api.deleteProject(name))}
         />
         {listing ? (

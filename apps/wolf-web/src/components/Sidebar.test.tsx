@@ -29,7 +29,7 @@ const handlers = () => ({
   onOpen: vi.fn(),
   onClose: vi.fn(),
   onCreate: vi.fn(),
-  onRename: vi.fn(),
+  onRename: vi.fn(async () => true),
   onDelete: vi.fn(),
   onJobs: vi.fn(),
 })
@@ -74,6 +74,49 @@ test('what was folded and unfolded is how the projects stand when the page is op
   const open = (name: string) =>
     screen.getByRole('button', { name: new RegExp(`^${name}`) }).getAttribute('aria-expanded')
   expect([open('car'), open('garage'), open('house')]).toEqual(['false', 'true', 'true'])
+})
+
+test('a pinned project goes first, stays there when the page is opened again, and goes back', async () => {
+  const user = userEvent.setup()
+  sidebar()
+  await user.click(screen.getByRole('button', { name: 'Pin house' }))
+  expect(listed()).toEqual(['house', 'car', 'garage'])
+  cleanup()
+
+  sidebar()
+  expect(listed()).toEqual(['house', 'car', 'garage'])
+  await user.click(screen.getByRole('button', { name: 'Unpin house', pressed: true }))
+  expect(listed()).toEqual(['car', 'garage', 'house'])
+})
+
+test('a project renamed keeps its pin and how it was folded', async () => {
+  const user = userEvent.setup()
+  const on = handlers()
+  const draw = (projects: typeof PROJECTS) => (
+    <Sidebar open projects={projects} sessions={[]} jobs={0} listing={false} {...on} />
+  )
+  const { rerender } = render(draw(PROJECTS))
+  await user.click(screen.getByRole('button', { name: 'Pin house' }))
+  await user.click(screen.getByRole('button', { name: 'house' }))
+  await user.click(screen.getByRole('button', { name: 'Rename house' }))
+  await user.clear(screen.getByLabelText('New name for house'))
+  await user.keyboard('villa{Enter}')
+  rerender(draw([{ name: 'car' }, { name: 'garage' }, { name: 'villa' }]))
+
+  expect(listed()).toEqual(['villa', 'car', 'garage'])
+  expect(screen.getByRole('button', { name: 'villa' }).getAttribute('aria-expanded')).toBe('true')
+})
+
+test('a pinned session goes first in its project, whatever was touched last', async () => {
+  const user = userEvent.setup()
+  sidebar()
+  const car = screen.getByRole('button', { name: 'car' }).closest('li') as HTMLElement
+  // Its sessions, then the row that starts one more.
+  const rows = () => within(car).getAllByRole('listitem').map((row) => row.querySelector('button')?.textContent)
+  expect(rows()).toEqual(['Clean the seats', 'New session', 'New session'])
+  await user.click(within(car).getByRole('button', { name: 'Pin New session' }))
+  expect(rows()).toEqual(['New session', 'Clean the seats', 'New session'])
+  expect(within(car).getByRole('button', { name: 'Unpin New session' })).toBeTruthy()
 })
 
 test('a session is picked by its title and started from its project', async () => {
