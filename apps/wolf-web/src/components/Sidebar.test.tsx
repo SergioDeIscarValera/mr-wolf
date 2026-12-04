@@ -4,7 +4,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { Sidebar } from '@/components/Sidebar'
 import type { SessionInfo } from '@/contracts.gen'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 const PROJECTS = [{ name: 'car' }, { name: 'garage' }, { name: 'house' }]
 const session = (id: string, project: string, title: string | null, active_at: number): SessionInfo => ({
@@ -57,6 +60,20 @@ test('the names are ordered as a person reads them, whatever their case or their
   const projects = ['v10', 'Zeta', 'alpha', 'v2', 'Beta'].map((name) => ({ name }))
   render(<Sidebar open projects={projects} sessions={[]} jobs={0} listing={false} {...handlers()} />)
   expect(listed()).toEqual(['alpha', 'Beta', 'v2', 'v10', 'Zeta'])
+})
+
+test('what was folded and unfolded is how the projects stand when the page is opened again', async () => {
+  const user = userEvent.setup()
+  sidebar()
+  await user.click(screen.getByRole('button', { name: 'car' }))
+  await user.click(screen.getByRole('button', { name: 'garage' }))
+  cleanup()
+
+  sidebar()
+  // Folded, a project says after its name how many sessions it holds.
+  const open = (name: string) =>
+    screen.getByRole('button', { name: new RegExp(`^${name}`) }).getAttribute('aria-expanded')
+  expect([open('car'), open('garage'), open('house')]).toEqual(['false', 'true', 'true'])
 })
 
 test('a session is picked by its title and started from its project', async () => {

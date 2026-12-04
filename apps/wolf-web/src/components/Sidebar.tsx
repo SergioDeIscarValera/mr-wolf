@@ -3,6 +3,7 @@ import { type Asking, Confirm } from '@/components/Confirm'
 import { Icon } from '@/components/Icon'
 import { Name, ProjectGroup } from '@/components/ProjectGroup'
 import type { Project, SessionInfo } from '@/contracts.gen'
+import { useStored } from '@/hooks/useStored'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
@@ -36,7 +37,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   const [filter, setFilter] = useState('')
   const [making, setMaking] = useState(false)
   // A project shows its sessions unless it was folded, and hides an empty list unless unfolded.
-  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  const [toggled, setToggled] = useStored<Record<string, boolean>>('wolf.sidebar.projects', {})
   const [asking, setAsking] = useState<Asking>()
 
   const wanted = filter.trim().toLowerCase()
