@@ -1,8 +1,10 @@
+import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from wolf import latest, problems, read_env, set_env, unit, update_units
+from wolf import last_update, latest, move, problems, read_env, set_env, unit, update_units
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "infra" / ".env.example"
 
@@ -50,6 +52,32 @@ class WolfTest(unittest.TestCase):
         )
         self.assertEqual(latest(refs), "v0.10.0")
         self.assertIsNone(latest("eee\trefs/tags/nightly\n"))
+
+    def test_a_release_that_starts_is_where_it_stays(self) -> None:
+        went: list[str] = []
+        self.assertTrue(move("v2", "abc", went.append, lambda: went.append("up")))
+        self.assertEqual(went, ["v2", "up"])
+
+    def test_a_release_that_does_not_start_is_left_for_where_it_was(self) -> None:
+        went: list[str] = []
+
+        def start() -> None:
+            went.append("up")
+            if went[-2] == "v2":
+                raise subprocess.CalledProcessError(1, "wolf up")
+
+        self.assertFalse(move("v2", "abc", went.append, start))
+        self.assertEqual(went, ["v2", "up", "abc", "up"])
+
+    def test_what_the_last_update_did_is_read_from_beside_the_sessions(self) -> None:
+        with tempfile.TemporaryDirectory() as data:
+            env = {"WOLF_DATA_DIR": data}
+            self.assertEqual(last_update(env), {})
+            said = {"tag": "v2", "started": "no", "on": "2026-01-01"}
+            (Path(data) / "update.json").write_text(json.dumps(said))
+            self.assertEqual(last_update(env), said)
+            (Path(data) / "update.json").write_text("half a fi")
+            self.assertEqual(last_update(env), {})
 
     def test_the_update_runs_daily_from_the_checkout(self) -> None:
         units = update_units(Path("/srv/my wolf"), "/usr/bin")

@@ -16,6 +16,8 @@ import subprocess
 import sys
 import time
 import urllib.request
+from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -245,6 +247,30 @@ def working(env: dict[str, str]) -> bool:
         return False
 
 
+def kept(env: dict[str, str]) -> Path:
+    """Where what the last update did is written down, beside the sessions."""
+    return Path(env.get("WOLF_DATA_DIR") or REPO / "data").expanduser() / "update.json"
+
+
+def last_update(env: dict[str, str]) -> dict[str, str]:
+    try:
+        return dict(json.loads(kept(env).read_text()))
+    except (OSError, ValueError):
+        return {}
+
+
+def move(tag: str, before: str, switch: Callable[[str], None], start: Callable[[], None]) -> bool:
+    """Goes to a release and starts it. One that does not start is left for where it was."""
+    switch(tag)
+    try:
+        start()
+    except subprocess.CalledProcessError:
+        switch(before)
+        start()
+        return False
+    return True
+
+
 def update(force: bool = False) -> None:
     """Moves the checkout to the latest release and restarts on it. Never backwards."""
     env = settings()
@@ -258,14 +284,27 @@ def update(force: bool = False) -> None:
         return
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit("The checkout has changes of its own. Nothing was touched.")
+    last = last_update(env)
+    if not force and last.get("tag") == tag and last.get("started") == "no":
+        print(f"{tag} did not start here on {last['on']}. Not again: `./wolf update --force`.")
+        return
     if not force and working(env):
         print(
             f"{tag} is out, and a session is working. Not now: `./wolf update --force` if it must."
         )
         return
-    git("switch", "--quiet", "--detach", tag)
-    # The command that starts the release is the one the release ships.
-    run(str(REPO / "wolf"), "up")
+    # The command that starts a release is the one that release ships.
+    started = move(
+        tag,
+        git("rev-parse", "HEAD"),
+        lambda where: run("git", "switch", "--quiet", "--detach", where),
+        lambda: run(str(REPO / "wolf"), "up"),
+    )
+    kept(env).parent.mkdir(parents=True, exist_ok=True)
+    said = {"tag": tag, "started": "yes" if started else "no", "on": date.today().isoformat()}
+    kept(env).write_text(json.dumps(said))
+    if not started:
+        sys.exit(f"{tag} did not start. Back on {git('describe', '--tags', '--always')}.")
     print(f"Now on {tag}.")
 
 
@@ -319,6 +358,9 @@ def status() -> None:
     print(f"survives a logout: {'yes' if lingers() else 'no (loginctl enable-linger)'}")
     print(f"version: {git('describe', '--tags', '--always')}")
     print(f"looks for a release: {env.get('WOLF_AUTO_UPDATE') or 'only when told (./wolf update)'}")
+    if last := last_update(env):
+        went = "moved to" if last["started"] == "yes" else "went back from"
+        print(f"last update: {went} {last['tag']} on {last['on']}")
 
 
 def logs(part: str) -> None:
