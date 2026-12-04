@@ -27,6 +27,9 @@ interface Props {
   onDelete: (name: string) => void
 }
 
+// As a person reads names: "beta" before "Car", "v2" before "v10".
+const alphabet = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
 /** The projects, each with the sessions working in it: where a job is found or started. */
 export function Sidebar({ open, folded, projects, sessions, selected, onSelect, onOpen, onClose, ...on }: Props) {
   const { jobs, listing, onJobs } = on
@@ -44,8 +47,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
         name.toLowerCase().includes(wanted) ||
         sessions.some(({ title }) => title?.toLowerCase().includes(wanted)),
     )
-    // The projects somebody is working in first, by their newest session; the rest by name.
-    .sort((one, other) => (other.sessions[0]?.active_at ?? 0) - (one.sessions[0]?.active_at ?? 0))
+    .sort((one, other) => alphabet.compare(one.name, other.name))
 
   return (
     <nav

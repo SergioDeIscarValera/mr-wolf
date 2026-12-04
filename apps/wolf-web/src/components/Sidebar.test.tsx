@@ -21,29 +21,42 @@ const SESSIONS = [
   session('s1', 'car', null, 10),
 ]
 
+const handlers = () => ({
+  onSelect: vi.fn(),
+  onOpen: vi.fn(),
+  onClose: vi.fn(),
+  onCreate: vi.fn(),
+  onRename: vi.fn(),
+  onDelete: vi.fn(),
+  onJobs: vi.fn(),
+})
+
 function sidebar() {
-  const on = {
-    onSelect: vi.fn(),
-    onOpen: vi.fn(),
-    onClose: vi.fn(),
-    onCreate: vi.fn(),
-    onRename: vi.fn(),
-    onDelete: vi.fn(),
-    onJobs: vi.fn(),
-  }
+  const on = handlers()
   render(<Sidebar open projects={PROJECTS} sessions={SESSIONS} selected="s2" jobs={2} listing={false} {...on} />)
   return on
 }
 
-test('sessions sit under their project, and the projects in work come first', () => {
+const listed = () =>
+  screen
+    .getAllByRole('button')
+    .filter((row) => row.hasAttribute('aria-expanded') && !row.hasAttribute('aria-label'))
+    .map((row) => row.textContent)
+
+test('sessions sit under their project, and the projects go by name', () => {
   sidebar()
-  const projects = screen.getAllByRole('button', { expanded: true }).map((row) => row.textContent)
-  expect(projects).toEqual(['house', 'car'])
+  expect(listed()).toEqual(['car', 'garage', 'house'])
   const car = screen.getByRole('button', { name: 'car' }).closest('li') as HTMLElement
   expect(within(car).getByText('Clean the seats')).toBeTruthy()
   expect(within(car).getAllByText('New session')).toHaveLength(2)
-  // A project nobody works in is folded, and last.
+  // A project nobody works in is folded.
   expect(screen.getByRole('button', { name: 'garage' }).getAttribute('aria-expanded')).toBe('false')
+})
+
+test('the names are ordered as a person reads them, whatever their case or their numbers', () => {
+  const projects = ['v10', 'Zeta', 'alpha', 'v2', 'Beta'].map((name) => ({ name }))
+  render(<Sidebar open projects={projects} sessions={[]} jobs={0} listing={false} {...handlers()} />)
+  expect(listed()).toEqual(['alpha', 'Beta', 'v2', 'v10', 'Zeta'])
 })
 
 test('a session is picked by its title and started from its project', async () => {
@@ -105,8 +118,7 @@ test('a session says before its name that it waits or holds something unread', (
     { ...session('s2', 'car', 'Clean the seats', 20), unread: true },
     { ...session('s1', 'car', 'Check the oil', 10), unread: true, job: 'Morning' },
   ]
-  const on = { onSelect: vi.fn(), onOpen: vi.fn(), onClose: vi.fn(), onCreate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), onJobs: vi.fn() }
-  render(<Sidebar open projects={PROJECTS} sessions={sessions} selected="s2" jobs={0} listing={false} {...on} />)
+  render(<Sidebar open projects={PROJECTS} sessions={sessions} selected="s2" jobs={0} listing={false} {...handlers()} />)
   const row = (title: string) => screen.getByText(title).closest('li') as HTMLElement
   expect(within(row('Order the parts')).getByText('Waiting for your answer')).toBeTruthy()
   expect(within(row('Check the oil')).getByText('Not read yet')).toBeTruthy()
