@@ -2,6 +2,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
+from websockets.exceptions import ConnectionClosedError
 
 from wolf_api import browser as module
 from wolf_api.browser import ManagedBrowser
@@ -108,3 +109,41 @@ async def test_a_browser_that_never_answers_is_stopped_and_said_to_have_failed(
     with pytest.raises(ApiError, match="did not start"):
         await browser.open()
     assert fake.stopped and not browser.running
+
+
+class Cut:
+    """A connection that ends without a goodbye, as when the browser is killed."""
+
+    def __init__(self) -> None:
+        self.asked = asyncio.Event()
+
+    async def send(self, _: str) -> None:
+        self.asked.set()
+
+    def __aiter__(self) -> Cut:
+        return self
+
+    async def __anext__(self) -> str:
+        await self.asked.wait()
+        raise ConnectionClosedError(None, None)
+
+
+async def test_a_connection_cut_short_is_the_browser_leaving_and_nothing_more() -> None:
+    page = module.Cdp(Cut())  # type: ignore[arg-type]
+
+    with pytest.raises(ApiError, match="left"):
+        await page.call("Page.enable")
+
+    await page._reading
+
+
+async def test_asking_a_tab_that_closed_says_the_browser_left() -> None:
+    class Closed(Cut):
+        async def send(self, _: str) -> None:
+            raise ConnectionClosedError(None, None)
+
+    page = module.Cdp(Closed())  # type: ignore[arg-type]
+
+    with pytest.raises(ApiError, match="left"):
+        await page.call("Page.enable")
+    page._reading.cancel()

@@ -23,6 +23,7 @@ Never press the button that pays or sends without a clear yes.
 # For a session held to one browser, with its name and the id of its device.
 OWN = """Your browser is the one called "{name}", device id {device}.
 Select it with select_browser before any other browser tool.
+It may have just been opened: if it is not connected yet, wait a few seconds and select it again.
 You cannot drive any other browser, whoever asks.
 The person can watch that browser and take it over from their chat.
 """

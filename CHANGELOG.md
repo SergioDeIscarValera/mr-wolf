@@ -4,6 +4,31 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.6.0 (2026-11-29)
+
+The browser of the server.
+
+- **A browser for each session.** A session is held to one of the browsers
+  the host names, picked beside the model. The one on the server is opened by
+  the API when a session or a viewer needs it and closed when nobody does, on
+  a profile of its own or on one given with `WOLF_BROWSER_PROFILE`.
+- **Seen and driven from the chat.** A side panel on each session, closed
+  until asked for, opens the browser of the server: the tab the agent is on,
+  followed while it works, and a hand on it once it stops. Tabs can be
+  closed, the agent closes its own, and the picture comes at full, three
+  quarters or half size.
+- **A picture that keeps up.** One picture at a time, the next taken when the
+  last was drawn, so a slow link shows the page as it is. A press lands where
+  it shows, scroll bars included, and the picture fills its room without a
+  blank frame.
+- **A chat that opens at its end.** A long session stays at its end while its
+  pictures load; only a reader who goes up stops it following.
+- **Less on screen.** A button puts the tools of the agent away and leaves
+  what was said; another puts the projects and sessions away on a wide
+  screen.
+- **A screen lane.** `pytest -m screen` looks at the built web in a real
+  browser, beside the live lanes, before each release.
+
 ## v0.5.1 (2026-11-29)
 
 - **Told, not asked.** The API says which list changed the moment it does and
