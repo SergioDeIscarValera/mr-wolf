@@ -333,6 +333,30 @@ async def test_screen_a_pinned_project_goes_first_and_is_still_first_when_opened
         assert await screen.js("!!by('nav button', 'Unpin car')")
 
 
+async def test_screen_a_session_renamed_in_its_row_is_listed_under_its_new_name(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session()
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        row = "by('nav button', 'Fill the basket.')"
+        await screen.until(f"!!{row}")
+        # Its buttons show under the pointer, or while the row holds the focus.
+        await screen.js(f"({row}.focus(), true)")
+        await screen.press("by('nav button', 'Rename Fill the basket.')")
+        # The field opens with the old name selected: what is typed takes its place.
+        await screen.until("document.activeElement?.value === 'Fill the basket.'")
+        await screen.page.call("Input.insertText", text="The Bonnie situation")
+        await screen.page.call(
+            "Input.dispatchKeyEvent", type="keyDown", key="Enter", windowsVirtualKeyCode=13
+        )
+
+        await screen.until("!!by('nav button', 'The Bonnie situation')")
+        named = (await stage.http.get(f"/api/sessions/{session}")).json()
+        assert named["title"] == "The Bonnie situation"
+
+
 async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_shows(
     tmp_path: Path,
 ) -> None:
