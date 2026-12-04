@@ -310,6 +310,29 @@ async def test_screen_a_folded_project_is_still_folded_when_the_page_is_opened_a
         assert not await screen.js(f"!!{session}")
 
 
+async def test_screen_a_pinned_project_goes_first_and_is_still_first_when_opened_again(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.http.post("/api/projects", json={"name": "alley"})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        listed = (
+            "[...document.querySelectorAll('nav button[aria-expanded]:not([aria-label])')]"
+            ".map((one) => one.textContent).join()"
+        )
+        await screen.until(f"{listed} === 'alley,car'")
+        # Its buttons show under the pointer, or while the row holds the focus.
+        await screen.js("(by('nav button', 'car').focus(), true)")
+        await screen.press("by('nav button', 'Pin car')")
+        await screen.until(f"{listed} === 'car,alley'")
+
+        await screen.page.call("Page.reload")
+        await screen.until(f"{listed}.includes('alley')")
+        assert await screen.js(listed) == "car,alley"
+        assert await screen.js("!!by('nav button', 'Unpin car')")
+
+
 async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_shows(
     tmp_path: Path,
 ) -> None:
