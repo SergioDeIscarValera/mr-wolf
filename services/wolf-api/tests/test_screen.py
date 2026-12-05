@@ -10,9 +10,11 @@ import hashlib
 import json
 import os
 import shlex
+import shutil
 import socket
 import statistics
 import struct
+import tempfile
 import zlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -201,8 +203,11 @@ async def staged(root: Path) -> AsyncIterator[Stage]:
     engine = FakeEngine(*[USAGE] * 50)
     settings = Settings(projects_root=root / "projects", browsers={"server": "x"}, web_dist=DIST)
     guarded = GuardedEngine(engine, UsageGuard(limits={"five_hour": 0.8}))
-    remote = ManagedBrowser([*COMMAND, *HEADLESS], root / "remote")
-    viewer = ManagedBrowser([*COMMAND, *HEADLESS], root / "viewer")
+    # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,
+    # and the profiles of every run would pile up in it. The home is the same for both.
+    profiles = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home()))
+    remote = ManagedBrowser([*COMMAND, *HEADLESS], profiles / "remote")
+    viewer = ManagedBrowser([*COMMAND, *HEADLESS], profiles / "viewer")
     site = Site(create_app(guarded, settings, browser=remote), DIST)
     with socket.socket() as listening:
         listening.bind(("127.0.0.1", 0))
@@ -218,6 +223,7 @@ async def staged(root: Path) -> AsyncIterator[Stage]:
             await viewer.close()
             server.should_exit = True
             await serving
+            shutil.rmtree(profiles, ignore_errors=True)
 
 
 @pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
