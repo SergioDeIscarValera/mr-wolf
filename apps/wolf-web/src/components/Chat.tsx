@@ -57,23 +57,21 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   const [panel, setPanel] = useState(false)
 
   // Follow the newest event, unless the reader scrolled up to read.
-  useEffect(() => {
+  const follow = useCallback(() => {
     const box = scroller.current
     if (box && following.current) box.scrollTop = box.scrollHeight
-  }, [last])
+  }, [])
+  useEffect(follow, [last, follow])
 
   // What is said grows after it is drawn too: a picture loads, a font arrives, the chat gets
   // narrower. The reader who was at the end stays at the end.
   const said = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!said.current || typeof ResizeObserver === 'undefined') return
-    const grown = new ResizeObserver(() => {
-      const box = scroller.current
-      if (box && following.current) box.scrollTop = box.scrollHeight
-    })
+    const grown = new ResizeObserver(follow)
     grown.observe(said.current)
     return () => grown.disconnect()
-  }, [])
+  }, [follow])
 
   // The list of sessions shows who is busy: tell it when that changes here.
   useEffect(() => {
@@ -106,8 +104,22 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
     <div className="relative flex min-w-0 flex-1">
     <section aria-label={t('chat.label', { project: session.project })} className="flex min-w-0 flex-1 flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-4">
-        <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
-        <h2 className="truncate font-medium">{session.project}</h2>
+        <nav aria-label={t('chat.path')} className="min-w-0">
+          <ol className="flex min-w-0 items-center gap-1.5">
+            <li className="flex max-w-[40%] min-w-0 shrink-0 items-center gap-2 text-muted-foreground">
+              <Icon name="folder" className="text-[1.125rem]!" />
+              <span className="truncate">{session.project}</span>
+            </li>
+            <li aria-hidden className="flex text-muted-foreground">
+              <Icon name="chevron_right" className="text-[1rem]!" />
+            </li>
+            <li className="min-w-0" aria-current="page">
+              <h2 className={cn('truncate font-medium', !session.title && 'text-muted-foreground')}>
+                {session.title ?? t('side.session.new')}
+              </h2>
+            </li>
+          </ol>
+        </nav>
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
           {!connected && (
             <span className="flex items-center gap-1.5 text-warning">
@@ -231,7 +243,12 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             </div>
           }
           onAttach={(file) => api.attach(session.id, file)}
-          onPrompt={(text, media) => void send({ type: 'prompt', text, media })}
+          onPrompt={(text, media) => {
+            // Whoever writes is done reading: what they said, and its answer, is at the end.
+            following.current = true
+            follow()
+            void send({ type: 'prompt', text, media })
+          }}
           onStop={() => void send({ type: 'cancel' })}
         />
       </div>

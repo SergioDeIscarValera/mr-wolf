@@ -221,6 +221,16 @@ class Stage:
         await self.screen.press("by('nav button', 'Fill the basket.')")
         await self.screen.until("!!by('section', 'Session in car')")
 
+    async def go(self, path: str) -> None:
+        """The person, with the browser of the server in their hand and no tab open in it,
+        writes an address of this server."""
+        await self.screen.until("!!by('div', 'No tab is open. Take control')")
+        await self.screen.press("by('button', 'Take control')")
+        await self.screen.press("by('input', 'Address')")
+        await self.screen.page.call("Input.insertText", text=str(self.http.base_url.join(path)))
+        await self.screen.enter()
+        await self.screen.until(f"{PICTURE} && {PICTURE}.width > 0")
+
 
 @asynccontextmanager
 async def staged(root: Path) -> AsyncIterator[Stage]:
@@ -242,7 +252,7 @@ async def staged(root: Path) -> AsyncIterator[Stage]:
         serving = asyncio.create_task(server.serve(sockets=[listening]))
         try:
             await viewer.open()
-            page = await viewer.attach((await viewer.tabs())[0]["id"])
+            page = await viewer.attach(await viewer.visit("about:blank"))
             async with httpx.AsyncClient(base_url=address) as http:
                 yield Stage(Screen(page), remote, engine, http)
         finally:
@@ -303,8 +313,11 @@ async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_a
         )
         await screen.until(f"{gap} > 500")
         await settled()
-        # What they are reading is what was under the pointer: where it is, is where they are.
-        await screen.js(f"(window.reading = document.elementFromPoint({x}, {y}), true)")
+        # What they are reading is the first thing said that reaches the middle of the chat:
+        # where it is, is where they are.
+        items = f"[...{box}.firstElementChild.children]"
+        first = f"{items}.find((one) => one.getBoundingClientRect().bottom > {y})"
+        await screen.js(f"(window.reading = {first}, true)")
         reading = await screen.js("reading.getBoundingClientRect().top")
         await stage.say(session, wire.Text(text="One more thing.\n\n" + "- and another\n" * 30))
         await screen.until("!!by('p', 'One more thing.')")
@@ -399,13 +412,17 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
         await stage.open()
         await screen.press("by('button', 'Show the panel of this session')")
         await screen.press("by('button', 'Watch the browser')")
-        await screen.until(f"{PICTURE} && {PICTURE}.width > 0")
+        await stage.go("health")
 
         tab = (await stage.remote.tabs())[0]["id"]
         remote = await stage.remote.attach(tab)
+        loaded = "document.readyState === 'complete' && location.pathname === '/health'"
+        for _ in range(200):
+            if (await remote.call("Runtime.evaluate", expression=loaded))["result"]["value"]:
+                break
+            await asyncio.sleep(0.05)
         await remote.call("Runtime.evaluate", expression=REMOTE)
         await screen.js(PROBE)
-        await screen.press("by('button', 'Take control')")
 
         # Where the picture is, and the room it was given.
         shape = (
@@ -528,3 +545,138 @@ async def test_screen_a_command_handed_over_waits_at_the_prompt_for_the_key_of_t
         await asyncio.sleep(0.3)
         await screen.press("by('button', 'Open in the terminal')")
         await screen.until("!!by('[role=alert]', 'A program is open in the terminal')")
+
+
+async def test_screen_a_session_given_the_browser_later_shows_it_and_hands_it_over(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        made = await stage.http.post("/api/sessions", json={"project": "car", "browser": ""})
+        session = str(made.json()["id"])
+        await stage.say(session)
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+
+        await screen.press("by('button', 'Browser of this session')")
+        await screen.press("by('[role=option]', 'server')")
+        await screen.until("by('button', 'Browser of this session').textContent.includes('server')")
+        # The list it was picked from lets go of the page once it is gone.
+        await screen.until("getComputedStyle(document.body).pointerEvents !== 'none'")
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await stage.go("health")
+        assert await screen.js("!!by('button', 'Just watch')")
+
+
+async def test_screen_a_browser_an_earlier_run_left_open_is_taken_over_with_its_tabs() -> None:
+    profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "left"
+    first = ManagedBrowser([*COMMAND, *HEADLESS], profile)
+    try:
+        await first.open()
+        # Started with no page of its own: none is there until somebody goes somewhere.
+        assert await first.tabs() == []
+        await first.visit("https://example.com/")
+        # The API restarts: the browser, in a group of its own, does not go with it.
+        again = ManagedBrowser([*COMMAND, *HEADLESS], profile)
+        await again.open()
+        assert [tab["url"] for tab in await again.tabs()] == ["https://example.com/"]
+        await again.close()
+        assert not first.running
+    finally:
+        await first.close()
+        shutil.rmtree(profile.parent, ignore_errors=True)
+
+
+async def test_screen_the_head_of_a_chat_names_project_and_session_and_never_spills(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session()
+        title = "Clean the trunk, the seats and the floor mats before the boss arrives"
+        await stage.http.patch(f"/api/sessions/{session}", json={"title": title[:60]})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Clean the trunk')")
+        path = "by('nav', 'Where this session is')"
+        await screen.until(f"{path} && {path}.textContent === 'car' + {title[:60]!r}")
+
+        await screen.page.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=360,
+            height=740,
+            deviceScaleFactor=1,
+            mobile=True,
+        )
+        fits = (
+            f"(({{ right }}, room) => right <= room.right + 0.5)({path}.getBoundingClientRect(), "
+            f"{path}.closest('header').getBoundingClientRect())"
+        )
+        assert await screen.until(fits)
+        # The session gives way, the short name of the project does not.
+        name, project = f"{path}.querySelector('h2')", f"{path}.querySelector('li span.truncate')"
+        assert await screen.js(f"{name}.scrollWidth > {name}.clientWidth")
+        assert await screen.js(f"{project}.scrollWidth <= {project}.clientWidth")
+        panel = "by('button', 'Show the panel').getBoundingClientRect().left"
+        assert await screen.js(f"{path}.getBoundingClientRect().right <= {panel}")
+
+
+async def test_screen_a_message_sent_takes_the_chat_to_its_end_from_wherever_it_was_read(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        said = [wire.Text(text=f"Step {turn}.\n\n" + "- a line\n" * 12) for turn in range(20)]
+        await stage.session(*said)
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        box = "document.querySelector('section .overflow-y-auto')"
+        await screen.until(f"{box}.scrollHeight > {box}.clientHeight * 3 && gap({box}) <= 2")
+
+        x, y = await screen.js(f"middle({box})")
+        await screen.page.call(
+            "Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y, deltaX=0, deltaY=-1500
+        )
+        await screen.until(f"gap({box}) > 1000")
+        await asyncio.sleep(1.2)
+        await screen.press("by('textarea', '')")
+        await screen.page.call("Input.insertText", text="Now the tyres.")
+        await screen.press("by('button', 'Send')")
+        await screen.until("!!by('p', 'Now the tyres.')")
+        await screen.until(f"gap({box}) <= 2", seconds=3)
+
+
+async def test_screen_nothing_said_in_a_chat_is_wider_than_a_phone(tmp_path: Path) -> None:
+    async with staged(tmp_path) as stage:
+        link = "https://example.com/" + "a-very-long-path-segment/" * 8
+        table = "| Licence | Stars | Last commit | Verdict |\n| --- | --- | --- | --- |\n" + (
+            "| MIT | 12000 | two weeks ago | **Yes**, the first choice for this project |\n" * 3
+        )
+        call = "c1"
+        await stage.session(
+            wire.ToolCall(
+                call_id=call,
+                tool="mcp__claude-in-chrome__a_tool_with_a_name_longer_than_any_phone_is_wide",
+                input={"command": "ls " + "/very/long/path" * 10},
+            ),
+            wire.ToolResult(call_id=call, output="x" * 400),
+            wire.Text(text=f"Read {link} and `{'src/' * 30}main.py`.\n\n{table}"),
+        )
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await stage.screen.until("!!by('td', 'two weeks ago')")
+        await screen.page.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=360,
+            height=740,
+            deviceScaleFactor=1,
+            mobile=True,
+        )
+        await screen.js(
+            "(document.querySelectorAll('details').forEach((one) => one.open = true), 1)"
+        )
+        box = "document.querySelector('section .overflow-y-auto')"
+        await screen.until(f"!!{box}.querySelector('details[open] pre')")
+        await asyncio.sleep(0.5)
+        assert await screen.js(f"{box}.scrollWidth - {box}.clientWidth") == 0

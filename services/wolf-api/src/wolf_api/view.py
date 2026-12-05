@@ -47,6 +47,12 @@ POINTER = {"move": "mouseMoved", "down": "mousePressed", "up": "mouseReleased"}
 HISTORY = {"back": "history.back()", "forward": "history.forward()"}
 
 
+def address(typed: str) -> str:
+    """Where what was typed in the address bar goes: the web, unless it names its scheme."""
+    url = typed.strip()
+    return url if "://" in url else f"https://{url}"
+
+
 def free(wolf: Context) -> bool:
     """Whether a person may drive the browser: not while a session is at work on it. One that
     stopped to ask something is not at work."""
@@ -187,6 +193,9 @@ class Viewing:
             await self._browser.shut(asked.id)
             return
         if not self.tab:
+            # With no page open, going somewhere opens one.
+            if isinstance(asked, Go) and asked.to == "address":
+                await self.show(await self._browser.visit(address(asked.url)))
             return
         page, (width, height) = await self.page(), self.size
         match asked:
@@ -227,8 +236,7 @@ class Viewing:
             case TypeText():
                 await page.call("Input.insertText", text=asked.text)
             case Go(to="address"):
-                url = asked.url.strip()
-                await page.call("Page.navigate", url=url if "://" in url else f"https://{url}")
+                await page.call("Page.navigate", url=address(asked.url))
             case Go(to="reload"):
                 await page.call("Page.reload")
             case Go():
