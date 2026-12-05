@@ -169,6 +169,18 @@ def test_a_viewer_closes_a_tab_when_the_browser_is_theirs(
         assert [page["id"] for page in fake.pages] == ["t1"]
 
 
+def test_a_viewer_of_a_browser_with_no_page_opens_one_by_going_somewhere(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    fake.pages = []
+    with client.websocket_connect("/browser") as viewing:
+        assert viewing.receive_json()["tab"] == ""
+        viewing.send_json({"type": "go", "to": "address", "url": "oil.example"})
+        shown = viewing.receive_json()
+        assert shown["tabs"] == [{"id": "n1", "title": "", "url": "https://oil.example"}]
+        assert shown["tab"] == "n1"
+
+
 def test_a_picture_is_asked_for_the_fast_way_and_smaller_when_the_viewer_says_so(
     client: TestClient, fake: FakeBrowser, engine: FakeEngine
 ) -> None:

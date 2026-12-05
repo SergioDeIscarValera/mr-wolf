@@ -3,6 +3,8 @@
 import asyncio
 import base64
 import json
+import os
+import socket
 from collections.abc import Sequence
 from http import HTTPStatus
 from pathlib import Path
@@ -11,11 +13,21 @@ from typing import Any
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.http11 import Request, Response
 
+from wolf_api.browser import LOCK, PORT_FILE
+
+
+def _hold(profile: Path) -> None:
+    profile.mkdir(parents=True, exist_ok=True)
+    # A lock left by a browser that is gone is taken, as a real one takes it.
+    (profile / LOCK).unlink(missing_ok=True)
+    (profile / LOCK).symlink_to(f"{socket.gethostname()}-{os.getpid()}")
+
 
 class FakeBrowser:
     """What a browser answers on its debugging port: its pages, and calls on each of them.
 
-    `start` has the shape of what starts a real one, so a `ManagedBrowser` takes it as is.
+    `start` has the shape of what starts a real one, so a `ManagedBrowser` takes it as is. It
+    holds its profile, as a real one does, while it is open.
     """
 
     def __init__(self) -> None:
@@ -33,13 +45,19 @@ class FakeBrowser:
         self.pictures: dict[str, bytes] = {"t1": b"first"}
         self._server: Server | None = None
         self._port = 0
+        self._profile: Path | None = None
+        self._opened = 0
 
-    async def start(self, command: Sequence[str], profile: Path, port: int) -> FakeBrowser:
+    async def start(self, command: Sequence[str], profile: Path) -> FakeBrowser:
         self.started.append((command, profile))
-        self.returncode, self._port = None, port
+        self.returncode, self._profile = None, profile
         self._gone.clear()
+        await asyncio.to_thread(_hold, profile)
         if not self.silent:
-            self._server = await serve(self._talk, "127.0.0.1", port, process_request=self._serve)
+            self._server = await serve(self._talk, "127.0.0.1", 0, process_request=self._serve)
+            self._port = self._server.sockets[0].getsockname()[1]
+            said = f"{self._port}\n/devtools/browser\n"
+            await asyncio.to_thread((profile / PORT_FILE).write_text, said)
         return self
 
     def _serve(self, connection: ServerConnection, request: Request) -> Response | None:
@@ -57,7 +75,12 @@ class FakeBrowser:
             return None
         return connection.respond(HTTPStatus.OK, json.dumps(answers[request.path]))
 
-    def _answer(self, page: str, method: str) -> dict[str, Any]:
+    def _answer(self, page: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        if method == "Target.createTarget":
+            self._opened += 1
+            tab = f"n{self._opened}"
+            self.pages.insert(0, {"id": tab, "title": "", "url": params["url"]})
+            return {"targetId": tab}
         if method == "Page.captureScreenshot":
             if self.blind:
                 return {}
@@ -74,7 +97,7 @@ class FakeBrowser:
         async for raw in connection:
             call = json.loads(raw)
             self.calls.append((call["method"], call.get("params", {})))
-            result = self._answer(page, call["method"])
+            result = self._answer(page, call["method"], call.get("params", {}))
             await connection.send(json.dumps({"id": call["id"], "result": result}))
             if call["method"] == "Page.close":
                 self.pages = [one for one in self.pages if one["id"] != page]
@@ -84,6 +107,8 @@ class FakeBrowser:
     def _leave(self) -> None:
         self.returncode = 0
         self._gone.set()
+        if self._profile is not None:
+            (self._profile / LOCK).unlink(missing_ok=True)
 
     async def wait(self) -> int:
         await self._gone.wait()

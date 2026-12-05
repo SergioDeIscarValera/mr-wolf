@@ -1,4 +1,7 @@
 import asyncio
+import os
+import socket
+import sys
 from pathlib import Path
 
 import pytest
@@ -37,35 +40,98 @@ async def test_it_is_started_once_on_its_own_profile_and_lists_its_pages(
     await browser.close()
 
 
-async def test_a_page_is_closed_and_the_last_one_only_emptied(
+async def test_a_page_is_closed_and_the_last_one_too_with_the_browser_left_open(
     fake: FakeBrowser, tmp_path: Path
 ) -> None:
     browser = managed(fake, tmp_path)
     fake.pages.append({"id": "t2", "title": "Oil", "url": "https://oil.example/"})
     await browser.open()
     await browser.shut("t1")
-    assert [tab["id"] for tab in await browser.tabs()] == ["t2"]
     await browser.shut("t2")
-    assert [tab["id"] for tab in await browser.tabs()] == ["t2"]
-    assert fake.calls[-1] == ("Page.navigate", {"url": "about:blank"})
+    assert await browser.tabs() == []
+    assert browser.running
     await browser.close()
 
 
-async def test_closing_takes_the_empty_pages_with_it_so_they_do_not_come_back(
+async def test_a_page_is_opened_where_somebody_goes(fake: FakeBrowser, tmp_path: Path) -> None:
+    browser = managed(fake, tmp_path)
+    fake.pages = []
+    await browser.open()
+    tab = await browser.visit("https://oil.example/")
+    assert [(page["id"], page["url"]) for page in await browser.tabs()] == [
+        (tab, "https://oil.example/")
+    ]
+    await browser.close()
+
+
+async def test_the_empty_pages_it_comes_up_with_are_closed_every_one(
     fake: FakeBrowser, tmp_path: Path
 ) -> None:
     browser = managed(fake, tmp_path)
     blank = {"title": "", "url": "about:blank"}
-    fake.pages += [blank | {"id": "b1"}, blank | {"id": "b2"}]
+    fake.pages += [blank | {"id": "b1"}, {"id": "b2", "title": "", "url": "chrome://newtab/"}]
     await browser.open()
+    assert [page["id"] for page in await browser.tabs()] == ["t1"]
     await browser.close()
-    assert [page["id"] for page in fake.pages] == ["t1"]
 
-    # With nothing else open, one of them stays: a browser needs a page.
-    fake.pages = [blank | {"id": "b1"}, blank | {"id": "b2"}]
+    fake.pages = [blank | {"id": "b1"}]
     await browser.open()
+    assert await browser.tabs() == []
     await browser.close()
-    assert [page["id"] for page in fake.pages] == ["b1"]
+
+
+async def test_a_browser_an_earlier_run_left_open_is_taken_over_and_not_started_again(
+    fake: FakeBrowser, tmp_path: Path
+) -> None:
+    await managed(fake, tmp_path).open()
+    again = FakeBrowser()
+    browser = managed(again, tmp_path)
+    await browser.open()
+    assert again.started == [] and browser.running
+    assert [tab["id"] for tab in await browser.tabs()] == ["t1"]
+
+    await browser.close()
+    assert ("Browser.close", {}) in fake.calls and not browser.running
+
+
+async def test_nothing_is_started_over_a_profile_a_window_of_this_machine_holds(
+    fake: FakeBrowser, tmp_path: Path
+) -> None:
+    profile = tmp_path / "browser"
+    profile.mkdir()
+    # The person's own browser, on the same profile, with no port to drive it by: one more
+    # started over it would only open a window in it.
+    (profile / module.LOCK).symlink_to(f"{socket.gethostname()}-{os.getpid()}")
+    with pytest.raises(ApiError, match="open in a window") as raised:
+        await managed(fake, tmp_path).open()
+    assert raised.value.problem.code == "browser_busy" and fake.started == []
+
+
+async def test_a_lock_left_by_a_browser_that_is_gone_does_not_hold_the_profile(
+    fake: FakeBrowser, tmp_path: Path
+) -> None:
+    profile = tmp_path / "browser"
+    profile.mkdir()
+    (profile / module.LOCK).symlink_to(f"{socket.gethostname()}-{2**22 + 1}")
+    (profile / module.PORT_FILE).write_text("1\n/devtools/browser/gone\n")
+    browser = managed(fake, tmp_path)
+    await browser.open()
+    assert len(fake.started) == 1 and await browser.tabs()
+    await browser.close()
+
+
+async def test_it_starts_on_a_port_of_its_choosing_and_with_no_page_of_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(module, "_screen", dict)
+    said = tmp_path / "said"
+    record = f"import sys; open({str(said)!r}, 'w').write('\\n'.join(sys.argv[1:]))"
+    started = await module.start([sys.executable, "-c", record], tmp_path / "browser")
+    await started.wait()
+    given = said.read_text().splitlines()
+    assert "--remote-debugging-port=0" in given and "--no-startup-window" in given
+    # Any address given to it opens a page: in a browser already on the profile, one more.
+    assert [one for one in given if not one.startswith("--")] == []
 
 
 async def test_it_is_asked_to_close_and_then_made_to(fake: FakeBrowser, tmp_path: Path) -> None:
