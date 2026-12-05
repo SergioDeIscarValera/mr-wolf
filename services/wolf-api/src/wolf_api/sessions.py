@@ -541,9 +541,11 @@ class LiveSession:
             if isinstance(event, JobOrder):
                 await session.send(self._ordered(event))
                 continue
-            if isinstance(event, Text) and self._owes is not None:
+            # What a sub-agent says is said to its agent, in a turn of its own or after one.
+            own = isinstance(event, Text | ToolCall) and event.parent is None
+            if own and isinstance(event, Text) and self._owes is not None:
                 self._said.append(event.text)
-            if isinstance(event, Text | ToolCall) and self.state == "idle":
+            if own and self.state == "idle":
                 # The agent works with nobody asking: a task it left running came back to it.
                 self.state = "busy"
             if isinstance(event, TurnFinished):

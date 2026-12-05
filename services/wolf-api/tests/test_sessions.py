@@ -20,6 +20,7 @@ from wolf_contracts.engine import (
     QuestionAnswer,
     QuestionRequest,
     SessionStarted,
+    TaskFinished,
     Text,
     TurnFinished,
 )
@@ -355,3 +356,15 @@ async def test_a_session_being_closed_reads_no_message_that_arrives_meanwhile() 
     assert session.state == "closed"
     assert inner.received == [PROMPT]
     assert [error.problem.code for error in refused] == ["session_closed"]
+
+
+async def test_a_sub_agent_left_working_after_the_turn_does_not_make_its_session_busy() -> None:
+    session, inner = await live()
+    frames = session.frames()
+    await session.send(PROMPT)
+    inner.queue.put_nowait(DONE)
+    inner.queue.put_nowait(Text(text="Counting the files.", parent="c2"))
+    inner.queue.put_nowait(TaskFinished(task_id="a1", outcome="completed", summary="Two files."))
+    for _ in range(4):
+        await anext(frames)
+    assert session.info.state == "idle"
