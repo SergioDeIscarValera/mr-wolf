@@ -4,6 +4,22 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.8.0 (2026-12-05)
+
+A sidebar that stays as it was left.
+
+- **Projects by name.** The sidebar lists the projects by name, case aside and
+  with numbers counted as numbers, instead of by their newest session: a
+  project is found where it was a minute before.
+- **Folds that are remembered.** Which projects are folded and which are
+  unfolded is kept by the browser, and is how they stand on the next visit.
+- **Pins.** A project or a session is pinned from its row and goes to the top
+  of its list, with its pin in sight to undo it. The browser keeps the pins,
+  and a renamed project takes its pin and its fold to the new name.
+- **A name for a session.** A session is renamed from its row. The API keeps
+  the name through a restart, and it is the one the other sessions see when
+  they list it or get a message from it.
+
 ## v0.7.0 (2026-12-05)
 
 A deployment that works on itself.
