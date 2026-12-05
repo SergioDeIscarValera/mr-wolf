@@ -11,10 +11,6 @@
 
 </div>
 
-https://github.com/user-attachments/assets/51fa2224-a7a2-4009-9e1a-fffbe1a3c595
-
-<p align="center"><sub>Music: <a href="https://commons.wikimedia.org/w/index.php?curid=153668876">"Outlaws (Vintage Surf Rock, Tarantino Style)"</a> by MokkaMusic, under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub></p>
-
 ---
 
 Let's look at the situation.
@@ -25,9 +21,9 @@ I am a control room for remote agent work, and I live on your server. You reach 
 
 I run on your own hardware. The agent is a service of the machine itself, so it works with your tools and your login; the web sits beside it. Your projects, your sessions and their history stay on that machine. Claude Code is the first engine. The engine sits behind a contract, so another one can be added later without touching the rest.
 
-<div align="center">
-<img src="docs/readme/control-room.svg" width="100%" alt="The control room: five sessions on five projects. One works, one waits for Allow or Deny, one drives its browser live, one is scheduled for weekdays at 08:00, one is done. A bar shows the usage of the five-hour window, which stops at 80%.">
-</div>
+https://github.com/user-attachments/assets/51fa2224-a7a2-4009-9e1a-fffbe1a3c595
+
+<p align="center"><sub>Music: <a href="https://commons.wikimedia.org/w/index.php?curid=153668876">"Outlaws (Vintage Surf Rock, Tarantino Style)"</a> by MokkaMusic, under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub></p>
 
 ## What you get
 
@@ -41,6 +37,14 @@ I run on your own hardware. The agent is a service of the machine itself, so it 
 - **Sessions that talk.** One session lists the others and sends one a message; the answer comes back as a message of its own.
 - **A limit on what it spends.** It stops before a set share of the account's five-hour and weekly allowance is gone.
 - **It keeps itself.** Sessions survive a restart, and a job that eats the memory ends alone, not the whole deployment. `./wolf update` moves to the latest release, and goes back by itself if that release does not start.
+
+## The control room
+
+Every session at once: which one works, which one waits for you, which one is done, and how much of the account is spent.
+
+<div align="center">
+<img src="docs/readme/control-room.svg" width="100%" alt="The control room: five sessions on five projects. One works, one waits for Allow or Deny, one drives its browser live, one is scheduled for weekdays at 08:00, one is done. A bar shows the usage of the five-hour window, which stops at 80%.">
+</div>
 
 ## What you do
 
