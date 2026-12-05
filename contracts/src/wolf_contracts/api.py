@@ -48,13 +48,21 @@ class SessionRequest(Message):
     browser: str | None = None
 
 
+# What a person calls a session: one line, short enough for a row of a list.
+type SessionName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
+]
+
+
 class SessionChange(Message):
-    """What an open session runs on from its next turn. A field left out stays as it is."""
+    """What an open session runs on from its next turn, and what it is called from now on.
+    A field left out stays as it is."""
 
     model: str | None = None
     effort: Effort | None = None
     # A browser by name, or empty for none.
     browser: str | None = None
+    title: SessionName | None = None
 
 
 class SessionInfo(Message):
@@ -63,7 +71,7 @@ class SessionInfo(Message):
     state: Literal["idle", "busy", "closed"]
     model: str | None = None
     effort: Effort | None = None
-    # What it is about: the start of its first prompt, until it has one.
+    # The name a person gave it. Until then, the start of its first prompt, once it has one.
     title: str | None = None
     # When it last said or was told something, in seconds since 1970. Sessions list newest first.
     active_at: float = 0

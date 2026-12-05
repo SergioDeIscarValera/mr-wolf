@@ -23,7 +23,8 @@ def peer_tools(ask: Asker) -> list[sdk.SdkMcpTool[Any]]:
     @sdk.tool(
         LIST,
         "List the other sessions of this control room: each has an id, the project it works "
-        "in, a title taken from its first prompt, and whether it is idle or busy.",
+        "in, its name, which is the one a person gave it or else the start of its first prompt, "
+        "and whether it is idle or busy.",
         {"type": "object", "properties": {}},
     )
     async def list_sessions(_arguments: dict[str, Any]) -> dict[str, Any]:

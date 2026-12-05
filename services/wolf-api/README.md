@@ -21,8 +21,8 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `DELETE /projects/{name}` | Moves it to `.trash` under the root, with the time in its name: no file is erased. Its sessions are closed and its jobs deleted |
 | `GET /options` | Lists the models and efforts a session can run on, the defaults, and the levels: Low, Medium, High and Ultra, each a model and an effort the login offers |
 | `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
-| `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title taken from its first prompt; reads one |
-| `PATCH /sessions/{id}` | Sets the model, the effort or the browser of a session that is not in a turn, from its next prompt |
+| `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title: the name a person gave it, or else the start of its first prompt; reads one |
+| `PATCH /sessions/{id}` | Sets the model, the effort or the browser of a session that is not in a turn, from its next prompt. Sets its `title` at any time: the name it is listed by, and the one the other sessions know it by |
 | `DELETE /sessions/{id}` | Closes a session and forgets it |
 | `POST /sessions/{id}/media?name=` | Takes one file, as the body, typed by `content-type`, and returns it as a `Media` with an `id` to attach to a prompt |
 | `GET /sessions/{id}/media/{media}` | Serves a media of the session by the `id` in its frame: attached by the person, brought back by a tool or handed over by the agent |
@@ -90,8 +90,8 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 
 With `WOLF_DATA_DIR` set, each session has a directory under `sessions/`, named
 by its id, readable by its owner only. `frames.jsonl` holds every frame, one a
-line, only ever added to; `meta.json` holds its project, model and effort, and
-the job that opened it if one did; `read` holds how far a person has read.
+line, only ever added to; `meta.json` holds its project, model and effort, the
+job that opened it if one did and the name a person gave it; `read` holds how far a person has read.
 
 A session says two things for whoever is not looking at it. It is `unread`
 while its transcript is longer than what a stream has carried to somebody:

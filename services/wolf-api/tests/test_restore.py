@@ -131,6 +131,20 @@ def test_a_changed_session_comes_back_on_what_it_was_changed_to(tmp_path: Path) 
         assert [session | {"active_at": 0} for session in second.get("/sessions").json()] == [kept]
 
 
+def test_a_named_session_comes_back_under_its_name(tmp_path: Path) -> None:
+    first, engine = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car"}).json()
+        first.post(f"/sessions/{opened['id']}/commands", json=PROMPT)
+        engine.session.queue.put_nowait(TurnFinished(outcome="completed"))
+        assert len(frames(first, opened["id"], 2)) == 2
+        first.patch(f"/sessions/{opened['id']}", json={"title": "The Bonnie situation"})
+    second, _ = process(tmp_path)
+    with second:
+        (back,) = second.get("/sessions").json()
+        assert back["title"] == "The Bonnie situation"
+
+
 def test_what_a_person_had_read_is_still_read_after_a_restart(tmp_path: Path) -> None:
     first, engine = process(tmp_path)
     with first:
