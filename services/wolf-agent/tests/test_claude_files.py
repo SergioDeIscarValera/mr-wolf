@@ -12,8 +12,9 @@ def media(name: str, mime: str, data: bytes = PNG) -> wire.Media:
     return wire.Media(mime=mime, name=name, size=len(data), data=base64.b64encode(data).decode())
 
 
-async def test_a_prompt_without_files_is_the_plain_text() -> None:
-    assert message(wire.Prompt(text="Clean the car."), Inbox()) == "Clean the car."
+async def test_a_prompt_without_files_is_its_text_under_the_uuid_its_turn_will_name() -> None:
+    said = message(wire.Prompt(text="Clean the car."), Inbox(), "u1")
+    assert (said["uuid"], said["message"]["content"]) == ("u1", "Clean the car.")
 
 
 async def test_attached_files_are_written_down_named_and_images_shown() -> None:
@@ -22,8 +23,7 @@ async def test_attached_files_are_written_down_named_and_images_shown() -> None:
         text="What are these?",
         media=[media("shot.png", "image/png"), media("notes.pdf", "application/pdf", b"%PDF-1.7")],
     )
-    sent: Any = message(prompt, inbox)
-    (only,) = [one async for one in sent]
+    only: Any = message(prompt, inbox, "u1")
     text, *shown = only["message"]["content"]
     paths = [
         Path(line[2:].split(" (")[0]) for line in text["text"].splitlines() if line[:2] == "- "

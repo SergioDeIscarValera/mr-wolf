@@ -34,6 +34,7 @@ https://github.com/user-attachments/assets/51fa2224-a7a2-4009-9e1a-fffbe1a3c595
 - **Jobs for later.** Tell the agent "every weekday at 08:00" or "tomorrow at nine". Each run opens a session of its own, and the list in the web pauses or deletes one.
 - **A browser for each session.** The one on the server or the one on your own machine. Watch the agent's tab live from the chat, and take the wheel when it is not driving.
 - **A terminal beside the chat.** The server's shell, in the project of the session. When a step is yours alone, such as `sudo`, the agent hands you the command written at the prompt, and you press Enter.
+- **Sub-agents in sight.** The panel beside the chat lists the sub-agents and background commands of a session, with their model, their time and the context each has left; one opens to show all it does. The chat says how long the agent has worked, and how much context it has left before it compacts.
 - **Sessions that talk.** One session lists the others and sends one a message; the answer comes back as a message of its own.
 - **A limit on what it spends.** It stops before a set share of the account's five-hour and weekly allowance is gone.
 - **It keeps itself.** Sessions survive a restart, and a job that eats the memory ends alone, not the whole deployment. `./wolf update` moves to the latest release, and goes back by itself if that release does not start.

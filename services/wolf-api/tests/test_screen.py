@@ -7,6 +7,7 @@ and the built web. The engine is a scripted one, so it spends nothing.
 import asyncio
 import base64
 import hashlib
+import itertools
 import json
 import os
 import shlex
@@ -190,16 +191,29 @@ class Screen:
         await self.press_at(*await self.until(f"middle({element})"))
 
 
+class Offered(FakeEngine):
+    """An engine with the models every level names, as the login of a machine has."""
+
+    async def models(self) -> list[wire.ModelOption]:
+        return [
+            wire.ModelOption(id=model, name=model.title(), efforts=["medium", "high"])
+            for model in ("haiku", "sonnet", "opus")
+        ]
+
+
 @dataclass
 class Stage:
     screen: Screen
     remote: ManagedBrowser
     engine: FakeEngine
     http: httpx.AsyncClient
+    browser: str = "server"
 
     async def session(self, *events: wire.Event) -> str:
         """A session of the server browser, with one turn that said `events`."""
-        made = await self.http.post("/api/sessions", json={"project": "car", "browser": "server"})
+        made = await self.http.post(
+            "/api/sessions", json={"project": "car", "browser": self.browser}
+        )
         session = str(made.json()["id"])
         await self.say(session, *events)
         return session
@@ -233,10 +247,12 @@ class Stage:
 
 
 @asynccontextmanager
-async def staged(root: Path) -> AsyncIterator[Stage]:
+async def staged(
+    root: Path, engine: FakeEngine | None = None, browser: str = "server"
+) -> AsyncIterator[Stage]:
     (root / "projects" / "car").mkdir(parents=True)
-    engine = FakeEngine(*[USAGE] * 50)
-    settings = Settings(projects_root=root / "projects", browsers={"server": "x"}, web_dist=DIST)
+    engine = engine or FakeEngine(*[USAGE] * 50)
+    settings = Settings(projects_root=root / "projects", browsers={browser: "x"}, web_dist=DIST)
     guarded = GuardedEngine(engine, UsageGuard(limits={"five_hour": 0.8}))
     # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,
     # and the profiles of every run would pile up in it. The home is the same for both.
@@ -254,7 +270,7 @@ async def staged(root: Path) -> AsyncIterator[Stage]:
             await viewer.open()
             page = await viewer.attach(await viewer.visit("about:blank"))
             async with httpx.AsyncClient(base_url=address) as http:
-                yield Stage(Screen(page), remote, engine, http)
+                yield Stage(Screen(page), remote, engine, http, browser)
         finally:
             await viewer.close()
             server.should_exit = True
@@ -680,3 +696,93 @@ async def test_screen_nothing_said_in_a_chat_is_wider_than_a_phone(tmp_path: Pat
         await screen.until(f"!!{box}.querySelector('details[open] pre')")
         await asyncio.sleep(0.5)
         assert await screen.js(f"{box}.scrollWidth - {box}.clientWidth") == 0
+
+
+@pytest.mark.parametrize("width", [390, 320])
+async def test_screen_the_bar_under_the_message_is_one_row_on_a_phone(
+    tmp_path: Path, width: int
+) -> None:
+    async with staged(tmp_path, Offered(*[USAGE] * 50), "The browser of the server room") as stage:
+        await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('[role=radio]', 'High')")
+        await screen.page.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=width,
+            height=740,
+            deviceScaleFactor=1,
+            mobile=True,
+        )
+        bar = "document.querySelector('textarea').nextElementSibling"
+        await screen.until(f"{bar}.getBoundingClientRect().width < {width}")
+        rows = await screen.js(
+            f"""[...{bar}.querySelectorAll('button:not([role=radio])')].map((one) =>
+              (({{ top, bottom, left, right }}) => ({{ top, bottom, left, right,
+                name: one.getAttribute('aria-label') }}))(one.getBoundingClientRect()))"""
+        )
+        send = next(row for row in rows if row["name"] == "Send")
+        middle = (send["top"] + send["bottom"]) / 2
+        for row in rows:
+            assert abs((row["top"] + row["bottom"]) / 2 - middle) <= 0.5, row
+        # Nothing spills out of the bar or over its neighbour.
+        edge = await screen.js(f"{bar}.getBoundingClientRect().right")
+        assert send["right"] <= edge
+        for one, after in itertools.pairwise(rows):
+            assert one["right"] <= after["left"] + 0.5, (one, after)
+
+
+async def test_screen_the_chat_says_for_how_long_the_agent_has_been_working(tmp_path: Path) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        prompt = {"type": "prompt", "text": "Wash the car."}
+        await stage.http.post(f"/api/sessions/{session}/commands", json=prompt)
+        working = "by('p', 'Working')?.querySelector('time')?.textContent"
+        first = await screen.until(f"/^\\d+s$/.test({working} ?? '') && {working}")
+        await screen.until(f"{working} !== {first!r}", seconds=3)
+        stage.engine.session.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+        await screen.until("!by('p', 'Working')")
+
+
+async def test_screen_a_sub_agent_is_followed_in_the_panel_and_kept_out_of_the_chat(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        agent = {"description": "Compare the prices of the tyres", "prompt": "Find cheap tyres."}
+        await stage.session(
+            wire.ToolCall(call_id="c1", tool="Agent", input=agent),
+            wire.TaskStarted(
+                task_id="a1",
+                kind="agent",
+                description="Compare the prices of the tyres",
+                call_id="c1",
+                agent="general-purpose",
+            ),
+            wire.Text(text="Three shops found.", parent="c1"),
+            wire.ContextReported(used=50_000, limit=200_000, model="claude-haiku-4-5", parent="c1"),
+            wire.ContextReported(used=96_700, limit=967_000, model="claude-opus-5-5"),
+            wire.Text(text="It is on it."),
+        )
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('p', 'It is on it.')")
+        assert not await screen.js("!!by('section p', 'Three shops found.')")
+        meter = "document.querySelector('section > header [role=meter]')"
+        assert await screen.js(f"{meter}.getAttribute('aria-valuenow')") == "90"
+
+        await screen.press("by('button', 'Show the panel of this session')")
+        card = "by('aside li button', 'Compare the prices of the tyres')"
+        text = await screen.until(f"{card}?.textContent")
+        assert "Haiku 4.5 · general-purpose" in text
+        assert "75%" in text
+        title = f"{card}.querySelector('.truncate')"
+        assert await screen.js(f"{title}.scrollWidth <= {title}.clientWidth")
+        await screen.press(card)
+        await screen.until("!!by('aside p', 'Three shops found.')")
+        await screen.press("by('button', 'Back to the panel')")
+        await screen.until("!!by('aside h3', 'Sub-agents and tasks')")

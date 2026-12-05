@@ -22,6 +22,8 @@ class SessionStarted(Message):
 class Text(Message):
     type: Literal["text"] = "text"
     text: str
+    # The call that set going the sub-agent who says it. None: the agent itself.
+    parent: str | None = None
 
 
 class ToolCall(Message):
@@ -29,6 +31,8 @@ class ToolCall(Message):
     call_id: str
     tool: str
     input: dict[str, Any]
+    # The call that set going the sub-agent who says it. None: the agent itself.
+    parent: str | None = None
 
 
 class Media(Message):
@@ -51,6 +55,8 @@ class ToolResult(Message):
     output: str
     is_error: bool = False
     media: list[Media] = []
+    # The call that set going the sub-agent who says it. None: the agent itself.
+    parent: str | None = None
 
 
 class PermissionRequest(Message):
@@ -123,6 +129,48 @@ class QuestionRequest(Message):
     type: Literal["question.request"] = "question.request"
     request_id: str
     questions: list[Question]
+
+
+class TaskStarted(Message):
+    """Work the agent sets going beside its own turn: a sub-agent, or a command left running."""
+
+    type: Literal["task.started"] = "task.started"
+    task_id: str
+    kind: Literal["agent", "command", "other"]
+    description: str
+    # The tool call that set it going: the `parent` of all a sub-agent says.
+    call_id: str | None = None
+    # The kind of sub-agent, as the agent named it.
+    agent: str = ""
+
+
+class TaskProgress(Message):
+    """What a task is doing now, and what it has spent so far."""
+
+    type: Literal["task.progress"] = "task.progress"
+    task_id: str
+    activity: str = ""
+    tokens: int = Field(default=0, ge=0)
+    tools: int = Field(default=0, ge=0)
+
+
+class TaskFinished(Message):
+    type: Literal["task.finished"] = "task.finished"
+    task_id: str
+    outcome: Literal["completed", "failed", "stopped"]
+    summary: str = ""
+
+
+class ContextReported(Message):
+    """How many tokens fill the context of the agent, or of a sub-agent, against the count at
+    which it is compacted: the window of the model when it never is."""
+
+    type: Literal["context"] = "context"
+    used: int = Field(ge=0)
+    limit: int = Field(gt=0)
+    model: str
+    # The call that set going the sub-agent who says it. None: the agent itself.
+    parent: str | None = None
 
 
 class TurnFinished(Message):
@@ -272,6 +320,10 @@ type Event = Annotated[
     | JobsRequest
     | JobOrder
     | QuestionRequest
+    | TaskStarted
+    | TaskProgress
+    | TaskFinished
+    | ContextReported
     | TurnFinished
     | UsageReported,
     Field(discriminator="type"),

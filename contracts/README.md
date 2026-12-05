@@ -21,6 +21,8 @@ streamed updates, permission requests and cancellation.
 | Event | `permission.request` | The agent waits for a `permission.answer` |
 | Event | `question.request` | The agent asks, with choices, and waits for a `question.answer` |
 | Event | `turn.finished` | The turn ended: `completed`, `cancelled`, `failed` or `refused` |
+| Event | `task.started`, `task.progress`, `task.finished` | Work the agent set going beside its turn, by `task_id`: a sub-agent (`agent`, with the `call_id` of the call that set it going) or a command left running. Progress says what it does and what it has spent; the end is `completed`, `failed` or `stopped`, with a summary |
+| Event | `context` | How full the context of an agent is: the tokens `used` against the `limit` its CLI compacts it at, on its `model` |
 | Event | `usage` | How much of each allowance window is used, from 0 to 1, and when it resets if it has started |
 | Command | `prompt` | Start a turn, with the `media` attached to it if any, and its `sender` when another session or a job says it |
 | Command | `permission.answer` | Allow or deny a request, by `request_id` |
@@ -28,6 +30,9 @@ streamed updates, permission requests and cancellation.
 | Command | `peers.answer`, `peer.reply` | The other sessions there are; whether a message was delivered, waits, or could not be handed over. The answer of the other session is a later `prompt` |
 | Command | `jobs.answer`, `job.reply` | The jobs there are; what became of an order about one. A job that comes due is a `prompt` with `job` set, in a new session |
 | Command | `cancel` | Stop the turn in progress, with an optional reason |
+
+`text`, `tool.call`, `tool.result` and `context` carry `parent`: the `call_id`
+of the sub-agent that said or did it, and none for the agent of the session.
 
 ## API
 

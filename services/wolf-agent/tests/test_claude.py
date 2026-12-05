@@ -1,6 +1,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -8,12 +9,14 @@ import claude_agent_sdk as sdk
 import pytest
 
 from wolf_agent.claude import ClaudeEngine, ClaudeSession
+from wolf_agent.claude_context import Limits
 from wolf_agent.coauthor import git_env
 from wolf_agent.engine import Browser, Engine, EngineError, SessionSpec
 from wolf_contracts import engine as wire
 
 INIT = sdk.SystemMessage(subtype="init", data={"session_id": "s1", "model": "opus"})
 SPEC = SessionSpec(cwd=Path("/srv/project"), instructions="Be brief.", model="haiku", effort="low")
+# The end of a turn the CLI began on its own: it names no prompt.
 DONE = sdk.ResultMessage(
     subtype="result", duration_ms=1, duration_api_ms=1, is_error=False, num_turns=1, session_id="s1"
 )
@@ -33,6 +36,9 @@ class FakeClient:
         self.prompted = asyncio.Event()
         self.decision: Any = None
         self.gone: Exception | None = None
+        self.uuids: list[str] = []
+        self.asked = asyncio.Event()
+        self.context: Any = {"model": "opus", "isAutoCompactEnabled": False, "maxTokens": 10**6}
 
     async def connect(self) -> None:
         if self.script and isinstance(self.script[0], Exception):
@@ -43,10 +49,17 @@ class FakeClient:
     async def query(self, prompt: Any) -> None:
         if self.gone is not None:
             raise self.gone
+        self.uuids += [said["uuid"] async for said in prompt]
+        self.asked.set()
         self.prompted.set()
 
     async def interrupt(self) -> None:
         self.interrupted.set()
+
+    async def get_context_usage(self) -> dict[str, Any]:
+        if isinstance(self.context, Exception):
+            raise self.context
+        return self.context  # type: ignore[no-any-return]
 
     async def receive_messages(self) -> AsyncIterator[Any]:
         """Everything the CLI says: the script, once the first prompt is in, then silence."""
@@ -56,6 +69,12 @@ class FakeClient:
                 raise step
             yield await step(self) if callable(step) else step
         await asyncio.Event().wait()
+
+
+async def replied(client: FakeClient) -> sdk.ResultMessage:
+    """The end of the turn that answered the last prompt, which names it."""
+    await client.asked.wait()
+    return replace(DONE, user_message_uuids=[client.uuids[-1]])
 
 
 async def turn(
@@ -78,7 +97,7 @@ async def turn(
 
 
 async def test_a_prompt_runs_a_turn_in_the_directory_with_the_instructions() -> None:
-    seen, client = await turn([INIT, says("On it."), INIT, DONE])
+    seen, client = await turn([INIT, says("On it."), INIT, replied])
     assert seen == [
         wire.SessionStarted(session_id="s1", engine="claude", model="opus"),
         wire.Text(text="On it."),
@@ -160,7 +179,7 @@ async def test_a_denied_permission_reaches_the_agent_with_its_reason() -> None:
                 wire.PermissionAnswer(request_id=event.request_id, allow=False, reason="No.")
             )
 
-    _, client = await turn([ask, DONE], deny)
+    _, client = await turn([ask, replied], deny)
     assert client.decision == sdk.PermissionResultDeny(message="No.")
 
 
@@ -188,7 +207,7 @@ async def test_a_question_of_the_agent_reaches_the_person_and_its_answer_the_age
             choice = {event.questions[0].question: event.questions[0].options[0].label}
             await session.send(wire.QuestionAnswer(request_id=event.request_id, answers=choice))
 
-    seen, client = await turn([ask, DONE], answer)
+    seen, client = await turn([ask, replied], answer)
     question = next(event for event in seen if isinstance(event, wire.QuestionRequest))
     assert question.questions == [
         wire.Question(
@@ -216,7 +235,7 @@ async def test_a_turn_the_cli_begins_on_its_own_is_read_when_it_happens() -> Non
     session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
     client: FakeClient = session._client  # type: ignore[assignment]
     # The answer to the prompt, then, with nobody asking, what a background task left to say.
-    client.script = [INIT, says("Started."), DONE, INIT, says("The task ended."), DONE]
+    client.script = [INIT, says("Started."), replied, INIT, says("The task ended."), DONE]
     await session.connect()
     await session.send(wire.Prompt(text="Run it in the background."))
     events = session.events()
@@ -241,7 +260,7 @@ async def test_a_prompt_sent_while_the_cli_works_alone_ends_with_its_own_answer(
         await sent.wait()
         return DONE
 
-    client.script = [says("Checking the task."), prompted, says("Clean."), DONE]
+    client.script = [says("Checking the task."), prompted, says("Clean."), replied]
     await session.connect()
     client.prompted.set()
     events = session.events()
@@ -250,6 +269,142 @@ async def test_a_prompt_sent_while_the_cli_works_alone_ends_with_its_own_answer(
     sent.set()
     # One end of turn, after the answer: the end of the other is not mistaken for it.
     assert [await anext(events), await anext(events)] == [
+        wire.Text(text="Clean."),
+        wire.TurnFinished(outcome="completed"),
+    ]
+    await session.close()
+
+
+async def test_a_sub_agent_still_working_after_its_turn_takes_no_end_from_the_next_prompt() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    asked = asyncio.Event()
+
+    async def answered(_client: FakeClient) -> sdk.AssistantMessage:
+        await asked.wait()
+        return says("Clean.")
+
+    inside = sdk.AssistantMessage(
+        content=[sdk.TextBlock(text="Counting.")], model="haiku", parent_tool_use_id="c2"
+    )
+    client.script = [says("Started."), DONE, inside, answered, replied]
+    await session.connect()
+    client.prompted.set()
+    events = session.events()
+    assert [await anext(events) for _ in range(3)] == [
+        wire.Text(text="Started."),
+        wire.TurnFinished(outcome="completed"),
+        wire.Text(text="Counting.", parent="c2"),
+    ]
+    await session.send(wire.Prompt(text="Is the car clean?"))
+    asked.set()
+    # Its end is not taken for the end of a turn of the CLI that never began.
+    assert [await asyncio.wait_for(anext(events), 1) for _ in range(2)] == [
+        wire.Text(text="Clean."),
+        wire.TurnFinished(outcome="completed"),
+    ]
+    await session.close()
+
+
+def replies(model: str, tokens: int, parent: str | None = None) -> sdk.AssistantMessage:
+    return sdk.AssistantMessage(
+        content=[sdk.TextBlock(text="...")],
+        model=model,
+        parent_tool_use_id=parent,
+        usage={"input_tokens": 2, "cache_read_input_tokens": tokens - 12, "output_tokens": 10},
+    )
+
+
+async def test_each_agent_says_how_full_its_context_is_against_the_limit_of_its_model() -> None:
+    windows = {
+        "opus": {"isAutoCompactEnabled": True, "autoCompactThreshold": 967_000, "maxTokens": 10**6},
+        "haiku-4": {"isAutoCompactEnabled": False, "maxTokens": 200_000},
+    }
+    asked: list[str] = []
+
+    async def ask(model: str) -> dict[str, Any]:
+        asked.append(model)
+        await asyncio.sleep(0.01)
+        return windows[model]
+
+    session = ClaudeSession(SPEC, client=FakeClient, limits=Limits(ask))  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    client.context = {"model": "opus", **windows["opus"]}
+    client.script = [
+        replies("opus", 30_000),
+        replies("haiku-4", 20_000, parent="c2"),
+        # The same share of the same context again: nothing new to say.
+        replies("opus", 30_500),
+        replies("opus", 50_000),
+    ]
+    await session.connect()
+    client.prompted.set()
+    events = session.events()
+    told = [await asyncio.wait_for(anext(events), 1) for _ in range(7)]
+
+    def of(parent: str | None) -> list[wire.Event]:
+        return [
+            one for one in told if isinstance(one, wire.ContextReported) and one.parent == parent
+        ]
+
+    # Each agent in its own order: who is asked of the CLI first is not.
+    assert of(None) == [
+        wire.ContextReported(used=30_000, limit=967_000, model="opus"),
+        wire.ContextReported(used=50_000, limit=967_000, model="opus"),
+    ]
+    assert of("c2") == [
+        wire.ContextReported(used=20_000, limit=200_000, model="haiku-4", parent="c2")
+    ]
+    # The CLI of the session tells of its own model: only the model of the sub-agent starts one.
+    assert asked == ["haiku-4"]
+    await session.close()
+
+
+async def test_a_notice_the_cli_had_already_dealt_with_ends_no_turn() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+
+    async def answered(client: FakeClient) -> sdk.AssistantMessage:
+        await client.asked.wait()
+        return says("Clean.")
+
+    # As the CLI does when a sub-agent hands its report back and then its task ends: the
+    # report starts a turn, and the notice of the end, read with it, a turn that runs nothing.
+    empty = replace(DONE, num_turns=0, origin={"kind": "task-notification"})
+    client.script = [says("The report is read."), DONE, empty, answered, replied]
+    await session.connect()
+    client.prompted.set()
+    events = session.events()
+    assert [await anext(events) for _ in range(2)] == [
+        wire.Text(text="The report is read."),
+        wire.TurnFinished(outcome="completed"),
+    ]
+    await session.send(wire.Prompt(text="Is the car clean?"))
+    assert [await asyncio.wait_for(anext(events), 1) for _ in range(2)] == [
+        wire.Text(text="Clean."),
+        wire.TurnFinished(outcome="completed"),
+    ]
+    await session.close()
+
+
+async def test_a_prompt_answered_inside_a_turn_the_cli_began_alone_ends_with_it() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    sent = asyncio.Event()
+
+    async def taken_in(_client: FakeClient) -> sdk.AssistantMessage:
+        await sent.wait()
+        return says("Clean.")
+
+    # One turn, one result, for the notice it began with and the prompt it took in.
+    client.script = [says("Checking the task."), taken_in, replied]
+    await session.connect()
+    client.prompted.set()
+    events = session.events()
+    assert await anext(events) == wire.Text(text="Checking the task.")
+    await session.send(wire.Prompt(text="Is the car clean?"))
+    sent.set()
+    assert [await asyncio.wait_for(anext(events), 1) for _ in range(2)] == [
         wire.Text(text="Clean."),
         wire.TurnFinished(outcome="completed"),
     ]

@@ -20,12 +20,17 @@ from wolf_contracts.engine import (
     QuestionAnswer,
     QuestionRequest,
     SessionStarted,
+    TaskFinished,
     Text,
     TurnFinished,
 )
 
 PROMPT = Prompt(text="Clean the car.")
 DONE = TurnFinished(outcome="completed")
+
+
+def untimed(frame: Frame) -> Frame:
+    return frame.model_copy(update={"at": None})
 
 
 async def live() -> tuple[LiveSession, FakeSession]:
@@ -40,12 +45,16 @@ async def test_events_are_numbered_and_a_reader_resumes_after_the_last_it_saw() 
     for event in (Text(text="On it."), Text(text="Done."), DONE):
         inner.queue.put_nowait(event)
     await session.close()
-    assert [frame async for frame in session.frames()] == [
+    said = [frame async for frame in session.frames()]
+    assert [untimed(frame) for frame in said] == [
         Frame(seq=1, event=Text(text="On it.")),
         Frame(seq=2, event=Text(text="Done.")),
         Frame(seq=3, event=DONE),
     ]
     assert [frame.seq async for frame in session.frames(after=2)] == [3]
+    # Each one says when it was taken in, in the order it was.
+    times = [frame.at or 0 for frame in said]
+    assert times == sorted(times) and times[0] > 0
 
 
 async def test_a_session_is_busy_from_its_prompt_to_the_end_of_the_turn() -> None:
@@ -56,8 +65,8 @@ async def test_a_session_is_busy_from_its_prompt_to_the_end_of_the_turn() -> Non
         await session.send(PROMPT)
     inner.queue.put_nowait(DONE)
     frames = session.frames()
-    assert await anext(frames) == Frame(seq=1, event=PROMPT)
-    assert await anext(frames) == Frame(seq=2, event=DONE)
+    assert untimed(await anext(frames)) == Frame(seq=1, event=PROMPT)
+    assert untimed(await anext(frames)) == Frame(seq=2, event=DONE)
     assert session.info == SessionInfo(
         id=session.id,
         project="car",
@@ -156,7 +165,7 @@ async def test_an_idle_session_lets_go_of_its_engine_and_takes_it_back_on_a_prom
     assert engine.session is not first
     assert engine.opened[-1][0].resume == "engine-1"
     # The same reader goes on: the session never closed for it.
-    assert await anext(frames) == Frame(seq=2, event=PROMPT)
+    assert untimed(await anext(frames)) == Frame(seq=2, event=PROMPT)
 
 
 async def test_a_session_in_a_turn_is_never_put_to_rest() -> None:
@@ -171,7 +180,7 @@ async def test_the_answer_to_a_question_is_kept_in_the_transcript() -> None:
     answer = QuestionAnswer(request_id="q1", answers={"Cans or bottles?": "Cans"})
     await session.send(answer)
     frames = session.frames()
-    assert [await anext(frames), await anext(frames)] == [
+    assert [untimed(await anext(frames)), untimed(await anext(frames))] == [
         Frame(seq=1, event=PROMPT),
         Frame(seq=2, event=answer),
     ]
@@ -251,12 +260,12 @@ async def test_an_agent_working_with_nobody_asking_is_busy_until_that_turn_ends(
     frames = session.frames()
     # A task it left in the background came back to it: no prompt started this.
     inner.queue.put_nowait(Text(text="The render finished."))
-    assert await anext(frames) == Frame(seq=1, event=Text(text="The render finished."))
+    assert untimed(await anext(frames)) == Frame(seq=1, event=Text(text="The render finished."))
     working = session.info.state
     with pytest.raises(ApiError, match="already running"):
         await session.send(PROMPT)
     inner.queue.put_nowait(DONE)
-    assert await anext(frames) == Frame(seq=2, event=DONE)
+    assert untimed(await anext(frames)) == Frame(seq=2, event=DONE)
     assert (working, session.info.state) == ("busy", "idle")
 
 
@@ -347,3 +356,15 @@ async def test_a_session_being_closed_reads_no_message_that_arrives_meanwhile() 
     assert session.state == "closed"
     assert inner.received == [PROMPT]
     assert [error.problem.code for error in refused] == ["session_closed"]
+
+
+async def test_a_sub_agent_left_working_after_the_turn_does_not_make_its_session_busy() -> None:
+    session, inner = await live()
+    frames = session.frames()
+    await session.send(PROMPT)
+    inner.queue.put_nowait(DONE)
+    inner.queue.put_nowait(Text(text="Counting the files.", parent="c2"))
+    inner.queue.put_nowait(TaskFinished(task_id="a1", outcome="completed", summary="Two files."))
+    for _ in range(4):
+        await anext(frames)
+    assert session.info.state == "idle"

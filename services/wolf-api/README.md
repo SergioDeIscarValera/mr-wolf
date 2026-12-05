@@ -19,7 +19,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `POST /projects` | Makes an empty project |
 | `PATCH /projects/{name}` | Renames one that no session is open in. Its jobs follow it |
 | `DELETE /projects/{name}` | Moves it to `.trash` under the root, with the time in its name: no file is erased. Its sessions are closed and its jobs deleted |
-| `GET /options` | Lists the models and efforts a session can run on, the defaults, and the levels: Low, Medium, High and Ultra, each a model and an effort the login offers |
+| `GET /options` | Lists the models and efforts a session can run on, the defaults, and the levels: Low, Medium and High, each a model and an effort the login offers |
 | `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
 | `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title: the name a person gave it, or else the start of its first prompt; reads one |
 | `PATCH /sessions/{id}` | Sets the model, the effort or the browser of a session that is not in a turn, from its next prompt. Sets its `title` at any time: the name it is listed by, and the one the other sessions know it by |
@@ -46,6 +46,8 @@ a status and a `Problem`: `engine_failed` (502) carries what the engine said,
 Every event of a session gets a `seq`, starting at 1, and so does every prompt
 it is sent and every answer to a question: the stream is the whole transcript. A reader that drops
 reconnects with `after` set to the last `seq` it saw and misses nothing.
+Each frame also carries `at`, when the API took it in, in seconds since 1970:
+how long the agent has worked is counted from it.
 
 ## Settings
 

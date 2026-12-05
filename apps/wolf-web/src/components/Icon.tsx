@@ -12,6 +12,7 @@ import add from '@material-symbols/svg-400/outlined/add.svg?raw'
 import attach_file from '@material-symbols/svg-400/outlined/attach_file.svg?raw'
 import arrow_upward from '@material-symbols/svg-400/outlined/arrow_upward.svg?raw'
 import block from '@material-symbols/svg-400/outlined/block.svg?raw'
+import build from '@material-symbols/svg-400/outlined/build.svg?raw'
 import check from '@material-symbols/svg-400/outlined/check.svg?raw'
 import check_circle from '@material-symbols/svg-400/outlined/check_circle.svg?raw'
 import chevron_right from '@material-symbols/svg-400/outlined/chevron_right.svg?raw'
@@ -39,6 +40,7 @@ import more_horiz from '@material-symbols/svg-400/outlined/more_horiz.svg?raw'
 import search from '@material-symbols/svg-400/outlined/search.svg?raw'
 import shield from '@material-symbols/svg-400/outlined/shield.svg?raw'
 import shield_question from '@material-symbols/svg-400/outlined/shield_question.svg?raw'
+import smart_toy from '@material-symbols/svg-400/outlined/smart_toy.svg?raw'
 import tune from '@material-symbols/svg-400/outlined/tune.svg?raw'
 import stop from '@material-symbols/svg-400/outlined/stop.svg?raw'
 import stop_circle from '@material-symbols/svg-400/outlined/stop_circle.svg?raw'
@@ -50,7 +52,7 @@ import restart_alt from '@material-symbols/svg-400/outlined/restart_alt.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, check, check_circle, chevron_right, close, content_copy, delete: delete_, draft, edit, error, folder, forum, forward_to_inbox, help, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, logout, menu, more_horiz, pause, play_arrow, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, shield, shield_question, stop, stop_circle, tab_close, tab_close_right, terminal, touch_app, tune, visibility }
+const SYMBOLS = { add, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, check, check_circle, chevron_right, close, content_copy, delete: delete_, draft, edit, error, folder, forum, forward_to_inbox, help, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, logout, menu, more_horiz, pause, play_arrow, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, shield, shield_question, smart_toy, stop, stop_circle, tab_close, tab_close_right, terminal, touch_app, tune, visibility }
 
 /**
  * A Material Symbol by its name: https://fonts.google.com/icons

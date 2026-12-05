@@ -18,7 +18,9 @@ interface Props {
 }
 
 const KEY = 'wolf.thinking'
-const trigger = 'h-7! min-w-0 gap-1 border-transparent bg-transparent! px-2 text-xs hover:bg-accent!'
+// Narrow, a name is cut with an ellipsis and the arrow goes: the bar keeps to one row.
+const trigger =
+  'h-8! min-w-0 gap-1 border-transparent bg-transparent! px-2 text-xs hover:bg-accent! *:data-[slot=select-value]:block *:data-[slot=select-value]:truncate max-sm:px-1.5 max-sm:*:last:hidden'
 
 function remembered(of: string): boolean {
   try {
@@ -52,7 +54,7 @@ export function Thinking({ of, options, model, effort, disabled, onChange }: Pro
           aria-label={t('thinking.detail')}
           title={t(detail ? 'thinking.simple' : 'thinking.detail')}
           className={cn(
-            'grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+            'grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
             detail && 'text-foreground',
           )}
           onClick={() => show(!detail)}
@@ -79,7 +81,7 @@ export function Thinking({ of, options, model, effort, disabled, onChange }: Pro
             disabled={disabled || efforts.length === 0}
             onValueChange={(level) => onChange({ effort: level as Effort })}
           >
-            <SelectTrigger aria-label={t('thinking.effort')} className={trigger}>
+            <SelectTrigger aria-label={t('thinking.effort')} className={cn(trigger, 'shrink-0')}>
               <SelectValue placeholder={t('thinking.effort')} />
             </SelectTrigger>
             <SelectContent position="popper" align="start" side="top">
@@ -92,7 +94,7 @@ export function Thinking({ of, options, model, effort, disabled, onChange }: Pro
           </Select>
         </>
       ) : (
-        <div role="radiogroup" aria-label={t('thinking.label')} className="flex rounded-lg bg-muted/60 p-0.5">
+        <div role="radiogroup" aria-label={t('thinking.label')} className="flex h-8 shrink-0 rounded-lg bg-muted/60 p-0.5">
           {levels.map((level) => {
             const taken = level.model === model && level.effort === effort
             return (
@@ -107,7 +109,7 @@ export function Thinking({ of, options, model, effort, disabled, onChange }: Pro
                   effort: effortName(level.effort).toLowerCase(),
                 })}
                 className={cn(
-                  'rounded-md px-2.5 py-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60',
+                  'rounded-md px-2.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60',
                   taken && 'bg-background text-foreground shadow-sm',
                 )}
                 onClick={() => onChange({ model: level.model, effort: level.effort })}

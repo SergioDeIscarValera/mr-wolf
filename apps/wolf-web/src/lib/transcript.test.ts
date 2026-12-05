@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Frame } from '@/contracts.gen'
-import { transcript } from '@/lib/transcript'
+import { add, transcript } from '@/lib/transcript'
 
 const frames = (...events: Frame['event'][]): Frame[] =>
   events.map((event, index) => ({ seq: index + 1, event }))
@@ -22,6 +22,9 @@ test('a result folds into its call and a completed turn leaves no trace', () => 
     busy: false,
     model: 'haiku',
     last: 6,
+    inner: {},
+    tasks: [],
+    gauges: {},
     items: [
       { kind: 'prompt', seq: 1, text: 'List the files.', media: [], sender: '' },
       { kind: 'tool', seq: 3, call, result },
@@ -99,4 +102,92 @@ test('a command the agent hands over is an item of its own, even with the tools 
     ),
   )
   expect(seen.items[1]).toEqual({ kind: 'command', seq: 2, command: 'sudo apt install jq', note: 'It needs root.' })
+})
+
+test('the work is timed from what began it, through all it does, until its turn ends', () => {
+  const said: Frame[] = [
+    { seq: 1, at: 100, event: { type: 'prompt', text: 'Wash the car.' } },
+    { seq: 2, at: 130, event: { type: 'tool.call', call_id: 'c1', tool: 'Bash', input: {} } },
+    { seq: 3, at: 190, event: { type: 'text', text: 'Washed.' } },
+  ]
+  expect(transcript(said).since).toBe(100)
+  const ended = [...said, { seq: 4, at: 200, event: { type: 'turn.finished', outcome: 'completed' } } as const]
+  expect(transcript(ended).since).toBeUndefined()
+  const alone = [...ended, { seq: 5, at: 900, event: { type: 'text', text: 'The render finished.' } } as const]
+  expect(transcript(alone).since).toBe(900)
+})
+
+test('work in a transcript kept before frames had a time is not timed', () => {
+  expect(transcript(frames({ type: 'prompt', text: 'Wash the car.' })).since).toBeUndefined()
+})
+
+const AGENT = { type: 'tool.call', call_id: 'c1', tool: 'Agent', input: { prompt: 'Count the files.' } } as const
+
+test('what a sub-agent says and does is kept apart, by the call that set it going', () => {
+  const seen = transcript(
+    frames(
+      { type: 'prompt', text: 'Count the files.' },
+      AGENT,
+      { type: 'tool.call', call_id: 'c2', tool: 'Bash', input: { command: 'ls' }, parent: 'c1' },
+      { type: 'tool.result', call_id: 'c2', output: 'a b', parent: 'c1' },
+      { type: 'text', text: 'Two files.', parent: 'c1' },
+      { type: 'tool.result', call_id: 'c1', output: 'Two files.' },
+      { type: 'turn.finished', outcome: 'completed' },
+      { type: 'text', text: 'One more.', parent: 'c1' },
+    ),
+  )
+  expect(seen.items.map(({ kind }) => kind)).toEqual(['prompt', 'tool'])
+  expect(seen.inner.c1).toMatchObject([
+    { kind: 'tool', call: { call_id: 'c2' }, result: { output: 'a b' } },
+    { kind: 'text', text: 'Two files.' },
+    { kind: 'text', text: 'One more.' },
+  ])
+  // A sub-agent still at work after the turn is not its agent at work.
+  expect(seen.busy).toBe(false)
+})
+
+test('a task is followed from its start to its end, told twice or once', () => {
+  const said: Frame[] = [
+    { seq: 1, at: 10, event: { type: 'task.started', task_id: 'a1', kind: 'agent', description: 'Count', call_id: 'c1', agent: 'general-purpose' } },
+    { seq: 2, at: 12, event: { type: 'task.progress', task_id: 'a1', activity: 'Running ls', tokens: 900, tools: 1 } },
+    { seq: 3, at: 15, event: { type: 'task.finished', task_id: 'a1', outcome: 'completed' } },
+    { seq: 4, at: 16, event: { type: 'task.finished', task_id: 'a1', outcome: 'completed', summary: 'Two files.' } },
+    { seq: 5, at: 20, event: { type: 'task.started', task_id: 'b1', kind: 'command', description: 'Sleep' } },
+  ]
+  expect(transcript(said).tasks).toEqual([
+    {
+      id: 'a1',
+      call: 'c1',
+      kind: 'agent',
+      description: 'Count',
+      agent: 'general-purpose',
+      started: 10,
+      ended: 15,
+      outcome: 'completed',
+      activity: 'Running ls',
+      tokens: 900,
+      tools: 1,
+      summary: 'Two files.',
+    },
+    { id: 'b1', kind: 'command', description: 'Sleep', agent: '', started: 20, activity: '', tokens: 0, tools: 0, summary: '' },
+  ])
+})
+
+test('the context of the agent and of each sub-agent is the last one told', () => {
+  const seen = transcript(
+    frames(
+      { type: 'context', used: 30, limit: 100, model: 'claude-opus-5-5' },
+      { type: 'context', used: 20, limit: 200, model: 'claude-haiku-4-5', parent: 'c1' },
+      { type: 'context', used: 50, limit: 100, model: 'claude-opus-5-5' },
+    ),
+  )
+  expect(seen.context).toEqual({ used: 50, limit: 100, model: 'claude-opus-5-5' })
+  expect(seen.gauges).toEqual({ c1: { used: 20, limit: 200, model: 'claude-haiku-4-5' } })
+})
+
+test('frames that touch no sub-agent and no task leave theirs as they were', () => {
+  const before = transcript(frames(AGENT, { type: 'text', text: 'Hi.', parent: 'c1' }))
+  const after = add(before, [{ seq: 3, event: { type: 'text', text: 'Done.' } }])
+  expect(after.inner).toBe(before.inner)
+  expect(after.tasks).toBe(before.tasks)
 })
