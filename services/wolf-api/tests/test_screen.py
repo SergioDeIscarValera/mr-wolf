@@ -555,7 +555,9 @@ async def test_screen_the_head_of_a_chat_names_project_and_session_and_never_spi
             f"{path}.closest('header').getBoundingClientRect())"
         )
         assert await screen.until(fits)
-        name = f"{path}.querySelector('h2')"
+        # The session gives way, the short name of the project does not.
+        name, project = f"{path}.querySelector('h2')", f"{path}.querySelector('li span.truncate')"
         assert await screen.js(f"{name}.scrollWidth > {name}.clientWidth")
+        assert await screen.js(f"{project}.scrollWidth <= {project}.clientWidth")
         panel = "by('button', 'Show the panel').getBoundingClientRect().left"
         assert await screen.js(f"{path}.getBoundingClientRect().right <= {panel}")
