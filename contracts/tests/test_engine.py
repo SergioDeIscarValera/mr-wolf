@@ -23,9 +23,28 @@ from wolf_contracts.engine import (
 
 EVENTS = [
     {"type": "session.started", "session_id": "s1", "engine": "claude", "model": "opus"},
-    {"type": "text", "text": "It's handled."},
-    {"type": "tool.call", "call_id": "c1", "tool": "Bash", "input": {"command": "ls"}},
-    {"type": "tool.result", "call_id": "c1", "output": "README.md", "is_error": False, "media": []},
+    {"type": "text", "text": "It's handled.", "parent": None},
+    {"type": "text", "text": "Two files.", "parent": "c0"},
+    {"type": "tool.call", "call_id": "c1", "tool": "Bash", "input": {}, "parent": None},
+    {
+        "type": "tool.result",
+        "call_id": "c1",
+        "output": "README.md",
+        "is_error": False,
+        "media": [],
+        "parent": "c0",
+    },
+    {
+        "type": "task.started",
+        "task_id": "a1",
+        "kind": "agent",
+        "description": "Count the files",
+        "call_id": "c0",
+        "agent": "general-purpose",
+    },
+    {"type": "task.progress", "task_id": "a1", "activity": "Running ls", "tokens": 9, "tools": 1},
+    {"type": "task.finished", "task_id": "a1", "outcome": "completed", "summary": "Two files."},
+    {"type": "context", "used": 30087, "limit": 967000, "model": "opus", "parent": None},
     {"type": "permission.request", "request_id": "r1", "tool": "Bash", "input": {}},
     {"type": "command.suggested", "command": "sudo apt install jq", "note": "It needs root."},
     {"type": "turn.finished", "outcome": "completed", "detail": None},
@@ -54,6 +73,16 @@ def test_a_command_is_not_an_event() -> None:
 def test_unknown_fields_are_refused() -> None:
     with pytest.raises(ValidationError):
         EVENT.validate_python({"type": "text", "text": "Done.", "mood": "calm"})
+
+
+def test_a_transcript_kept_before_sub_agents_were_told_apart_still_reads() -> None:
+    kept = {"type": "tool.call", "call_id": "c1", "tool": "Bash", "input": {}}
+    assert EVENT.validate_python(kept).parent is None  # type: ignore[union-attr]
+
+
+def test_a_context_is_measured_against_a_size_it_can_reach() -> None:
+    with pytest.raises(ValidationError):
+        EVENT.validate_python({"type": "context", "used": 1, "limit": 0, "model": "opus"})
 
 
 def test_a_tool_result_carries_its_media_with_bytes_or_by_id() -> None:

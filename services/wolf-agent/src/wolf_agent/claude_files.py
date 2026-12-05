@@ -6,7 +6,7 @@ import binascii
 import mimetypes
 import shutil
 import tempfile
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -53,29 +53,29 @@ class Inbox:
             shutil.rmtree(self._directory, ignore_errors=True)
 
 
-def message(prompt: wire.Prompt, inbox: Inbox) -> str | AsyncIterator[dict[str, Any]]:
-    """The prompt as the CLI takes it: plain, or with its files named and its images shown."""
+def message(prompt: wire.Prompt, inbox: Inbox, uuid: str) -> dict[str, Any]:
+    """The prompt as the CLI takes it, with its files named and its images shown.
+
+    The `uuid` comes back in the `user_message_uuids` of the result of the turn that answers it.
+    """
     taken = [(path, media) for media in prompt.media if (path := inbox.take(media)) is not None]
-    if not taken:
-        return prompt.text
-    listed = "\n".join(f"- {path} ({media.mime})" for path, media in taken)
-    content: list[dict[str, Any]] = [
-        {"type": "text", "text": f"{prompt.text}\n\nFiles attached to this message:\n{listed}"}
-    ]
-    for _, media in taken:
-        if media.mime.startswith("image/") and len(media.data or "") * 3 // 4 <= SHOWN:
-            source = {"type": "base64", "media_type": media.mime, "data": media.data}
-            content.append({"type": "image", "source": source})
-
-    async def one() -> AsyncIterator[dict[str, Any]]:
-        yield {
-            "type": "user",
-            "message": {"role": "user", "content": content},
-            "parent_tool_use_id": None,
-            "session_id": "default",
-        }
-
-    return one()
+    content: str | list[dict[str, Any]] = prompt.text
+    if taken:
+        listed = "\n".join(f"- {path} ({media.mime})" for path, media in taken)
+        content = [
+            {"type": "text", "text": f"{prompt.text}\n\nFiles attached to this message:\n{listed}"}
+        ]
+        for _, media in taken:
+            if media.mime.startswith("image/") and len(media.data or "") * 3 // 4 <= SHOWN:
+                source = {"type": "base64", "media_type": media.mime, "data": media.data}
+                content.append({"type": "image", "source": source})
+    return {
+        "type": "user",
+        "uuid": uuid,
+        "message": {"role": "user", "content": content},
+        "parent_tool_use_id": None,
+        "session_id": "default",
+    }
 
 
 def _pick(cwd: Path, asked: str) -> wire.Media | str:

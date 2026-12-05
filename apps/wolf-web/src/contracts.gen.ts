@@ -32,6 +32,10 @@ export type Event =
   | JobsRequest
   | JobOrder
   | QuestionRequest
+  | TaskStarted
+  | TaskProgress
+  | TaskFinished
+  | ContextReported
   | TurnFinished
   | UsageReported;
 /**
@@ -121,6 +125,20 @@ export interface CommandSuggested {
   note?: string;
 }
 /**
+ * How many tokens fill the context of the agent, or of a sub-agent, against the count at
+ * which it is compacted: the window of the model when it never is.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ContextReported".
+ */
+export interface ContextReported {
+  type?: "context";
+  used: number;
+  limit: number;
+  model: string;
+  parent?: string | null;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "SessionStarted".
  */
@@ -137,6 +155,7 @@ export interface SessionStarted {
 export interface Text {
   type?: "text";
   text: string;
+  parent?: string | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -149,6 +168,7 @@ export interface ToolCall {
   input: {
     [k: string]: unknown;
   };
+  parent?: string | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -160,6 +180,7 @@ export interface ToolResult {
   output: string;
   is_error?: boolean;
   media?: Media[];
+  parent?: string | null;
 }
 /**
  * An image, a sound, a film or any file that goes with a message.
@@ -276,6 +297,43 @@ export interface Question {
   multiple?: boolean;
 }
 /**
+ * Work the agent sets going beside its own turn: a sub-agent, or a command left running.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TaskStarted".
+ */
+export interface TaskStarted {
+  type?: "task.started";
+  task_id: string;
+  kind: "agent" | "command" | "other";
+  description: string;
+  call_id?: string | null;
+  agent?: string;
+}
+/**
+ * What a task is doing now, and what it has spent so far.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TaskProgress".
+ */
+export interface TaskProgress {
+  type?: "task.progress";
+  task_id: string;
+  activity?: string;
+  tokens?: number;
+  tools?: number;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TaskFinished".
+ */
+export interface TaskFinished {
+  type?: "task.finished";
+  task_id: string;
+  outcome: "completed" | "failed" | "stopped";
+  summary?: string;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TurnFinished".
  */
@@ -312,6 +370,7 @@ export interface Window {
 export interface Frame {
   seq: number;
   event: Event | Prompt | QuestionAnswer;
+  at?: number | null;
 }
 /**
  * What the person says, and anything they attach to it.

@@ -731,3 +731,58 @@ async def test_screen_the_bar_under_the_message_is_one_row_on_a_phone(
         assert send["right"] <= edge
         for one, after in itertools.pairwise(rows):
             assert one["right"] <= after["left"] + 0.5, (one, after)
+
+
+async def test_screen_the_chat_says_for_how_long_the_agent_has_been_working(tmp_path: Path) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        prompt = {"type": "prompt", "text": "Wash the car."}
+        await stage.http.post(f"/api/sessions/{session}/commands", json=prompt)
+        working = "by('p', 'Working')?.querySelector('time')?.textContent"
+        first = await screen.until(f"/^\\d+s$/.test({working} ?? '') && {working}")
+        await screen.until(f"{working} !== {first!r}", seconds=3)
+        stage.engine.session.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+        await screen.until("!by('p', 'Working')")
+
+
+async def test_screen_a_sub_agent_is_followed_in_the_panel_and_kept_out_of_the_chat(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        agent = {"description": "Compare the prices of the tyres", "prompt": "Find cheap tyres."}
+        await stage.session(
+            wire.ToolCall(call_id="c1", tool="Agent", input=agent),
+            wire.TaskStarted(
+                task_id="a1",
+                kind="agent",
+                description="Compare the prices of the tyres",
+                call_id="c1",
+                agent="general-purpose",
+            ),
+            wire.Text(text="Three shops found.", parent="c1"),
+            wire.ContextReported(used=50_000, limit=200_000, model="claude-haiku-4-5", parent="c1"),
+            wire.ContextReported(used=96_700, limit=967_000, model="claude-opus-5-5"),
+            wire.Text(text="It is on it."),
+        )
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('p', 'It is on it.')")
+        assert not await screen.js("!!by('section p', 'Three shops found.')")
+        meter = "document.querySelector('section > header [role=meter]')"
+        assert await screen.js(f"{meter}.getAttribute('aria-valuenow')") == "90"
+
+        await screen.press("by('button', 'Show the panel of this session')")
+        card = "by('aside li button', 'Compare the prices of the tyres')"
+        text = await screen.until(f"{card}?.textContent")
+        assert "Haiku 4.5 · general-purpose" in text
+        assert "75%" in text
+        title = f"{card}.querySelector('.truncate')"
+        assert await screen.js(f"{title}.scrollWidth <= {title}.clientWidth")
+        await screen.press(card)
+        await screen.until("!!by('aside p', 'Three shops found.')")
+        await screen.press("by('button', 'Back to the panel')")
+        await screen.until("!!by('aside h3', 'Sub-agents and tasks')")

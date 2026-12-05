@@ -3,7 +3,7 @@
 import json
 from collections.abc import Iterator
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 import claude_agent_sdk as sdk
 
@@ -14,6 +14,20 @@ from wolf_contracts import engine as wire
 LIMIT = 50_000
 # The tool the CLI asks the person a question with.
 QUESTION = "AskUserQuestion"
+# The tool a sub-agent hands its report to its agent with: what it has to say.
+HANDBACK = "SubagentHandback"
+KINDS: dict[str | None, Literal["agent", "command"]] = {
+    "local_agent": "agent",
+    "remote_agent": "agent",
+    "local_bash": "command",
+}
+# A task the CLI stops reports `killed` in an update and `stopped` in a notification.
+ENDS: dict[str, Literal["completed", "failed", "stopped"]] = {
+    "completed": "completed",
+    "failed": "failed",
+    "stopped": "stopped",
+    "killed": "stopped",
+}
 
 
 def _output(content: object) -> tuple[str, list[wire.Media]]:
@@ -53,17 +67,42 @@ def translate(message: object) -> Iterator[wire.Event]:
             yield wire.SessionStarted(
                 session_id=data["session_id"], engine="claude", model=data["model"]
             )
-        case sdk.AssistantMessage(content=blocks):
+        case sdk.TaskStartedMessage(task_id=task_id, description=description) as started:
+            yield wire.TaskStarted(
+                task_id=task_id,
+                kind=KINDS.get(started.task_type, "other"),
+                description=description,
+                call_id=started.tool_use_id,
+                agent=started.data.get("subagent_type") or "",
+            )
+        case sdk.TaskProgressMessage(task_id=task_id, description=activity, usage=spent):
+            yield wire.TaskProgress(
+                task_id=task_id,
+                activity=activity,
+                tokens=spent["total_tokens"],
+                tools=spent["tool_uses"],
+            )
+        case sdk.TaskNotificationMessage(task_id=task_id, status=status, summary=summary):
+            yield wire.TaskFinished(task_id=task_id, outcome=ENDS[status], summary=summary)
+        case sdk.TaskUpdatedMessage(task_id=task_id, status=status) if status in ENDS:
+            yield wire.TaskFinished(task_id=task_id, outcome=ENDS[status])
+        case sdk.AssistantMessage(content=blocks, parent_tool_use_id=parent):
             for block in blocks:
                 match block:
                     case sdk.TextBlock(text=text):
-                        yield wire.Text(text=text)
+                        yield wire.Text(text=text, parent=parent)
                     case sdk.ToolUseBlock(name=tool) if tool == QUESTION:
                         # A question reaches the person as a `question.request`, not as a tool.
                         pass
+                    case sdk.ToolUseBlock(name=tool, input={"message": str(report)}) if (
+                        tool == HANDBACK
+                    ):
+                        yield wire.Text(text=report, parent=parent)
                     case sdk.ToolUseBlock(id=call_id, name=tool, input=tool_input):
-                        yield wire.ToolCall(call_id=call_id, tool=tool, input=tool_input)
-        case sdk.UserMessage(content=list() as blocks):
+                        yield wire.ToolCall(
+                            call_id=call_id, tool=tool, input=tool_input, parent=parent
+                        )
+        case sdk.UserMessage(content=list() as blocks, parent_tool_use_id=parent):
             for block in blocks:
                 if isinstance(block, sdk.ToolResultBlock):
                     output, media = _output(block.content)
@@ -72,6 +111,7 @@ def translate(message: object) -> Iterator[wire.Event]:
                         output=output,
                         media=media,
                         is_error=bool(block.is_error),
+                        parent=parent,
                     )
         case sdk.RateLimitEvent(rate_limit_info=info):
             # The breakdown by window is outside the fields the SDK documents.

@@ -1,9 +1,12 @@
 import type {
+  ContextReported,
   Frame,
   Media,
   PermissionRequest,
   QuestionRequest,
   ToolCall,
+  TaskFinished,
+  TaskStarted,
   ToolResult,
   TurnFinished,
 } from '@/contracts.gen'
@@ -27,15 +30,53 @@ export type Item =
     }
   | { kind: 'end'; seq: number; outcome: TurnFinished['outcome']; detail: string | null }
 
+/** How full a context is, against where it is compacted. */
+export type Gauge = Pick<ContextReported, 'used' | 'limit' | 'model'>
+
+/** Work the agent set going beside its turn, as it is now. Times in seconds since 1970. */
+export interface Task extends Pick<TaskStarted, 'kind' | 'description'> {
+  id: string
+  /** The call that set it going, which all a sub-agent says names. */
+  call?: string
+  agent: string
+  started?: number
+  ended?: number
+  outcome?: TaskFinished['outcome']
+  activity: string
+  tokens: number
+  tools: number
+  summary: string
+}
+
 export interface Transcript {
+  /** What the agent itself said and did. */
   items: Item[]
+  /** What each sub-agent said and did, by the call that set it going. */
+  inner: Record<string, Item[]>
+  tasks: Task[]
+  context?: Gauge
+  /** The context of each sub-agent, by the call that set it going. */
+  gauges: Record<string, Gauge>
   busy: boolean
+  /** When the agent began the work it is still on, in seconds since 1970: unknown in old ones. */
+  since?: number
   model?: string
   /** The `seq` of the last frame taken in. */
   last: number
 }
 
-export const EMPTY: Transcript = { items: [], busy: false, last: 0 }
+export const EMPTY: Transcript = { items: [], inner: {}, tasks: [], gauges: {}, busy: false, last: 0 }
+
+/** Folds a result into its call, which it follows closely: looked for from the end. */
+function fold(items: Item[], result: ToolResult) {
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index]
+    if (item.kind === 'tool' && item.call.call_id === result.call_id) {
+      items[index] = { ...item, result }
+      return
+    }
+  }
+}
 
 /**
  * What a reader sees after more frames: results folded into their calls, and only the turns
@@ -44,15 +85,37 @@ export const EMPTY: Transcript = { items: [], busy: false, last: 0 }
 export function add(seen: Transcript, frames: Frame[]): Transcript {
   if (frames.length === 0) return seen
   const items = [...seen.items]
-  let { busy, model } = seen
+  // What these frames left as it was stays the same object, for whoever draws only changes.
+  const tasks = [...seen.tasks]
+  let tasked = false
+  let { busy, since, model, context, gauges } = seen
+  // Each list of a sub-agent is copied once, on its first change in these frames.
+  const inner = { ...seen.inner }
+  const copied = new Set<string>()
+  const said = (parent?: string | null) => {
+    if (!parent) return items
+    if (!copied.has(parent)) inner[parent] = [...(inner[parent] ?? [])]
+    copied.add(parent)
+    return inner[parent]
+  }
+  const change = (id: string, update: (task: Task) => Partial<Task>) => {
+    const index = tasks.findIndex((task) => task.id === id)
+    if (index < 0) return
+    tasks[index] = { ...tasks[index], ...update(tasks[index]) }
+    tasked = true
+  }
 
-  for (const { seq, event } of frames) {
+  for (const { seq, event, at } of frames) {
+    const work = () => {
+      if (!busy) since = at ?? undefined
+      busy = true
+    }
     switch (event.type) {
       case 'session.started':
         model = event.model
         break
       case 'prompt':
-        busy = true
+        work()
         items.push({
           kind: 'prompt',
           seq,
@@ -64,8 +127,8 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
       case 'text':
         // It also works with nobody asking, when a task it left running comes back.
-        busy = true
-        items.push({ kind: 'text', seq, text: event.text })
+        if (!event.parent) work()
+        said(event.parent).push({ kind: 'text', seq, text: event.text })
         break
       case 'media':
         items.push({ kind: 'media', seq, media: event.media, note: event.note ?? '' })
@@ -74,19 +137,48 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         items.push({ kind: 'command', seq, command: event.command, note: event.note ?? '' })
         break
       case 'tool.call':
-        busy = true
-        items.push({ kind: 'tool', seq, call: event })
+        if (!event.parent) work()
+        said(event.parent).push({ kind: 'tool', seq, call: event })
         break
       case 'tool.result':
-        // A result follows its call closely: look from the end.
-        for (let index = items.length - 1; index >= 0; index--) {
-          const item = items[index]
-          if (item.kind === 'tool' && item.call.call_id === event.call_id) {
-            items[index] = { ...item, result: event }
-            break
-          }
-        }
+        fold(said(event.parent), event)
         break
+      case 'task.started':
+        tasked = true
+        tasks.push({
+          id: event.task_id,
+          call: event.call_id ?? undefined,
+          kind: event.kind,
+          description: event.description,
+          agent: event.agent ?? '',
+          started: at ?? undefined,
+          activity: '',
+          tokens: 0,
+          tools: 0,
+          summary: '',
+        })
+        break
+      case 'task.progress':
+        change(event.task_id, () => ({
+          activity: event.activity ?? '',
+          tokens: event.tokens ?? 0,
+          tools: event.tools ?? 0,
+        }))
+        break
+      case 'task.finished':
+        // The CLI may tell the same end twice: first when it happens, then with what it found.
+        change(event.task_id, (task) => ({
+          ended: task.ended ?? at ?? undefined,
+          outcome: task.outcome ?? event.outcome,
+          summary: task.summary || (event.summary ?? ''),
+        }))
+        break
+      case 'context': {
+        const gauge = { used: event.used, limit: event.limit, model: event.model }
+        if (event.parent) gauges = { ...gauges, [event.parent]: gauge }
+        else context = gauge
+        break
+      }
       case 'permission.request':
         items.push({ kind: 'permission', seq, request: event, open: true })
         break
@@ -104,6 +196,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
       case 'turn.finished':
         busy = false
+        since = undefined
         // Nothing waits for an answer once its turn is over.
         items.forEach((item, index) => {
           if ((item.kind === 'permission' || item.kind === 'question') && item.open)
@@ -114,7 +207,17 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
     }
   }
-  return { items, busy, model, last: frames[frames.length - 1].seq }
+  return {
+    items,
+    inner: copied.size > 0 ? inner : seen.inner,
+    tasks: tasked ? tasks : seen.tasks,
+    context,
+    gauges,
+    busy,
+    since,
+    model,
+    last: frames[frames.length - 1].seq,
+  }
 }
 
 export const transcript = (frames: Frame[]): Transcript => add(EMPTY, frames)
