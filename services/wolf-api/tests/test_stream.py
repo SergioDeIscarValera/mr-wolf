@@ -19,11 +19,17 @@ def test_the_stream_carries_the_events_and_resumes_after_a_frame(
     session = client.post("/sessions", json={"project": "car"}).json()["id"]
     with client.websocket_connect(f"/sessions/{session}/stream") as socket:
         emit(client, engine, Text(text="On it."), DONE)
-        assert socket.receive_json() == {"seq": 1, "event": {"type": "text", "text": "On it."}}
+        first = socket.receive_json()
+        assert first.pop("at") > 0
+        assert first == {"seq": 1, "event": {"type": "text", "text": "On it."}}
         assert socket.receive_json()["seq"] == 2
 
     with client.websocket_connect(f"/sessions/{session}/stream?after=1") as socket:
-        assert socket.receive_json() == {"seq": 2, "event": DONE.model_dump()}
+        assert socket.receive_json() | {"at": None} == {
+            "seq": 2,
+            "event": DONE.model_dump(),
+            "at": None,
+        }
         emit(client, engine, Text(text="Anything else?"))
         assert socket.receive_json()["seq"] == 3
 

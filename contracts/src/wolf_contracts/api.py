@@ -228,6 +228,8 @@ class Frame(Message):
 
     seq: int
     event: Event | Prompt | QuestionAnswer
+    # When it was taken in, in seconds since 1970. None in a transcript kept before frames had it.
+    at: float | None = None
 
 
 class UsageStatus(Message):

@@ -312,6 +312,7 @@ export interface Window {
 export interface Frame {
   seq: number;
   event: Event | Prompt | QuestionAnswer;
+  at?: number | null;
 }
 /**
  * What the person says, and anything they attach to it.

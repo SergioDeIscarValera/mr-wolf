@@ -583,7 +583,7 @@ class LiveSession:
                 self.active_at = time.time()
                 if self.title is None and isinstance(entry, Prompt):
                     self.title = _title(entry.text)
-                frame = Frame(seq=len(self._frames) + 1, event=entry)
+                frame = Frame(seq=len(self._frames) + 1, event=entry, at=self.active_at)
                 self._frames.append(frame)
                 if self.journal is not None:
                     self.journal.append(frame)
