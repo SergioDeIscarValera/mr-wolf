@@ -4,6 +4,30 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.10.0 (2026-12-06)
+
+Sub-agents in sight, and how much context is left.
+
+- **Sub-agents and tasks in the panel.** The panel beside the chat lists the
+  sub-agents and the background commands of a session: each card says what
+  it does, on which model, for how long, and how much context it has left.
+  One opens to show what it was asked and all it says and does.
+- **Followed from the chat.** The call that set a sub-agent going spins while
+  it works, says for how long, and opens it in the panel. What a sub-agent
+  says stays out of the chat, and no longer makes its session look busy.
+- **Context left.** A ring in the head of the chat shows how much of the
+  context is left before the agent compacts it: yellow at a quarter, red at a
+  tenth. The first one shows in under a second, asked of the CLI the session
+  already runs.
+- **Time at work.** "Working" says for how long the agent has been at it
+  without a break, to the second.
+- **One turn, one end.** A turn ends with the result of its own prompt. The
+  report of a sub-agent and the end of a background task used to close a
+  turn twice in a row.
+- **One row on a phone.** The bar under the message keeps attach, effort,
+  browser and send on one line of equal controls, with send on its centre.
+  The simple effort panel offers Low, Medium and High.
+
 ## v0.9.4 (2026-12-05)
 
 A browser that comes when called, and a chat that fits a phone.
