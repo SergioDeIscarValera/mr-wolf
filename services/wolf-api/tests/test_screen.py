@@ -221,6 +221,16 @@ class Stage:
         await self.screen.press("by('nav button', 'Fill the basket.')")
         await self.screen.until("!!by('section', 'Session in car')")
 
+    async def go(self, path: str) -> None:
+        """The person, with the browser of the server in their hand and no tab open in it,
+        writes an address of this server."""
+        await self.screen.until("!!by('div', 'No tab is open. Take control')")
+        await self.screen.press("by('button', 'Take control')")
+        await self.screen.press("by('input', 'Address')")
+        await self.screen.page.call("Input.insertText", text=str(self.http.base_url.join(path)))
+        await self.screen.enter()
+        await self.screen.until(f"{PICTURE} && {PICTURE}.width > 0")
+
 
 @asynccontextmanager
 async def staged(root: Path) -> AsyncIterator[Stage]:
@@ -242,7 +252,7 @@ async def staged(root: Path) -> AsyncIterator[Stage]:
         serving = asyncio.create_task(server.serve(sockets=[listening]))
         try:
             await viewer.open()
-            page = await viewer.attach((await viewer.tabs())[0]["id"])
+            page = await viewer.attach(await viewer.visit("about:blank"))
             async with httpx.AsyncClient(base_url=address) as http:
                 yield Stage(Screen(page), remote, engine, http)
         finally:
@@ -399,13 +409,17 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
         await stage.open()
         await screen.press("by('button', 'Show the panel of this session')")
         await screen.press("by('button', 'Watch the browser')")
-        await screen.until(f"{PICTURE} && {PICTURE}.width > 0")
+        await stage.go("health")
 
         tab = (await stage.remote.tabs())[0]["id"]
         remote = await stage.remote.attach(tab)
+        loaded = "document.readyState === 'complete' && location.pathname === '/health'"
+        for _ in range(200):
+            if (await remote.call("Runtime.evaluate", expression=loaded))["result"]["value"]:
+                break
+            await asyncio.sleep(0.05)
         await remote.call("Runtime.evaluate", expression=REMOTE)
         await screen.js(PROBE)
-        await screen.press("by('button', 'Take control')")
 
         # Where the picture is, and the room it was given.
         shape = (
@@ -528,6 +542,47 @@ async def test_screen_a_command_handed_over_waits_at_the_prompt_for_the_key_of_t
         await asyncio.sleep(0.3)
         await screen.press("by('button', 'Open in the terminal')")
         await screen.until("!!by('[role=alert]', 'A program is open in the terminal')")
+
+
+async def test_screen_a_session_given_the_browser_later_shows_it_and_hands_it_over(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        made = await stage.http.post("/api/sessions", json={"project": "car", "browser": ""})
+        session = str(made.json()["id"])
+        await stage.say(session)
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+
+        await screen.press("by('button', 'Browser of this session')")
+        await screen.press("by('[role=option]', 'server')")
+        await screen.until("by('button', 'Browser of this session').textContent.includes('server')")
+        # The list it was picked from lets go of the page once it is gone.
+        await screen.until("getComputedStyle(document.body).pointerEvents !== 'none'")
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await stage.go("health")
+        assert await screen.js("!!by('button', 'Just watch')")
+
+
+async def test_screen_a_browser_an_earlier_run_left_open_is_taken_over_with_its_tabs() -> None:
+    profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "left"
+    first = ManagedBrowser([*COMMAND, *HEADLESS], profile)
+    try:
+        await first.open()
+        # Started with no page of its own: none is there until somebody goes somewhere.
+        assert await first.tabs() == []
+        await first.visit("https://example.com/")
+        # The API restarts: the browser, in a group of its own, does not go with it.
+        again = ManagedBrowser([*COMMAND, *HEADLESS], profile)
+        await again.open()
+        assert [tab["url"] for tab in await again.tabs()] == ["https://example.com/"]
+        await again.close()
+        assert not first.running
+    finally:
+        await first.close()
+        shutil.rmtree(profile.parent, ignore_errors=True)
 
 
 async def test_screen_the_head_of_a_chat_names_project_and_session_and_never_spills(
