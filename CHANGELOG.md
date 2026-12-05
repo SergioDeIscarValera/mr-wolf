@@ -4,6 +4,20 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.9.1 (2026-12-05)
+
+A front page that shows the work.
+
+- **A title card.** The README opens with the wolf and the name in the colours
+  and letters of the web, the line typed out under them.
+- **The film.** A demo of 37 seconds under the title: a bug on a phone, the
+  job told in the web, the fix, a job for every morning.
+- **The control room and under the hood.** Two drawings that move: five
+  sessions at work, and one job going from the phone through the units to the
+  model and back.
+- **Up to date.** The text says what the releases since v0.1 brought: files,
+  jobs, a browser and a terminal for each session, the phone, the limits.
+
 ## v0.9.0 (2026-12-05)
 
 A terminal beside the chat.
