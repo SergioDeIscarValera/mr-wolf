@@ -104,8 +104,22 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
     <div className="relative flex min-w-0 flex-1">
     <section aria-label={t('chat.label', { project: session.project })} className="flex min-w-0 flex-1 flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-4">
-        <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
-        <h2 className="truncate font-medium">{session.project}</h2>
+        <nav aria-label={t('chat.path')} className="min-w-0">
+          <ol className="flex min-w-0 items-center gap-1.5">
+            <li className="flex max-w-[40%] min-w-0 shrink-0 items-center gap-2 text-muted-foreground">
+              <Icon name="folder" className="text-[1.125rem]!" />
+              <span className="truncate">{session.project}</span>
+            </li>
+            <li aria-hidden className="flex text-muted-foreground">
+              <Icon name="chevron_right" className="text-[1rem]!" />
+            </li>
+            <li className="min-w-0" aria-current="page">
+              <h2 className={cn('truncate font-medium', !session.title && 'text-muted-foreground')}>
+                {session.title ?? t('side.session.new')}
+              </h2>
+            </li>
+          </ol>
+        </nav>
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
           {!connected && (
             <span className="flex items-center gap-1.5 text-warning">

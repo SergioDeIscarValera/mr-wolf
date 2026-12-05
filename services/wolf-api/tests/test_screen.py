@@ -550,6 +550,21 @@ async def test_screen_nothing_said_in_a_chat_is_wider_than_a_phone(tmp_path: Pat
         await screen.page.call("Page.navigate", url=str(stage.http.base_url))
         await stage.open()
         await stage.screen.until("!!by('td', 'two weeks ago')")
+
+
+async def test_screen_the_head_of_a_chat_names_project_and_session_and_never_spills(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session()
+        title = "Clean the trunk, the seats and the floor mats before the boss arrives"
+        await stage.http.patch(f"/api/sessions/{session}", json={"title": title[:60]})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Clean the trunk')")
+        path = "by('nav', 'Where this session is')"
+        await screen.until(f"{path} && {path}.textContent === 'car' + {title[:60]!r}")
+
         await screen.page.call(
             "Emulation.setDeviceMetricsOverride",
             width=360,
@@ -564,6 +579,18 @@ async def test_screen_nothing_said_in_a_chat_is_wider_than_a_phone(tmp_path: Pat
         await screen.until(f"!!{box}.querySelector('details[open] pre')")
         await asyncio.sleep(0.5)
         assert await screen.js(f"{box}.scrollWidth - {box}.clientWidth") == 0
+
+        fits = (
+            f"(({{ right }}, room) => right <= room.right + 0.5)({path}.getBoundingClientRect(), "
+            f"{path}.closest('header').getBoundingClientRect())"
+        )
+        assert await screen.until(fits)
+        # The session gives way, the short name of the project does not.
+        name, project = f"{path}.querySelector('h2')", f"{path}.querySelector('li span.truncate')"
+        assert await screen.js(f"{name}.scrollWidth > {name}.clientWidth")
+        assert await screen.js(f"{project}.scrollWidth <= {project}.clientWidth")
+        panel = "by('button', 'Show the panel').getBoundingClientRect().left"
+        assert await screen.js(f"{path}.getBoundingClientRect().right <= {panel}")
 
 
 async def test_screen_a_message_sent_takes_the_chat_to_its_end_from_wherever_it_was_read(
