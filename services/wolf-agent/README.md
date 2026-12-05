@@ -48,7 +48,8 @@ so a reader keeps it apart; its report to the session is a `text` of its own.
 After each reply of the model, `claude_context.filled` counts how full that
 context is, and a `context` event says it whenever its share moves by a whole
 point. The limit is where the CLI compacts it, from `get_context_usage`, asked
-once for each model.
+once for each model: of the CLI of the session for its own model, and of one
+started for the purpose for any other, as the model of a sub-agent may be.
 
 ## Browser
 

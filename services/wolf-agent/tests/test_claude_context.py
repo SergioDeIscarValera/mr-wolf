@@ -48,3 +48,37 @@ async def test_a_model_the_cli_cannot_size_has_no_limit_and_is_not_asked_again()
     limits = Limits(ask)
     assert [await limits.of("<synthetic>"), await limits.of("<synthetic>")] == [None, None]
     assert asked == ["<synthetic>"]
+
+
+async def test_a_running_cli_answers_for_its_own_model_and_none_is_started() -> None:
+    started: list[str] = []
+
+    async def ask(model: str) -> dict[str, Any]:
+        started.append(model)
+        return {"model": model, "isAutoCompactEnabled": False, "maxTokens": 200000}
+
+    async def near(model: str) -> dict[str, Any]:
+        return {"model": "opus", "isAutoCompactEnabled": False, "maxTokens": 10**6}
+
+    limits = Limits(ask)
+    assert await limits.of("opus", near) == 10**6
+    assert started == []
+
+
+async def test_a_cli_is_started_when_the_running_one_fails_or_runs_another_model() -> None:
+    started: list[str] = []
+
+    async def ask(model: str) -> dict[str, Any]:
+        started.append(model)
+        return {"model": model, "isAutoCompactEnabled": False, "maxTokens": 200000}
+
+    async def broken(model: str) -> dict[str, Any]:
+        raise RuntimeError("Control request timeout: get_context_usage")
+
+    async def elsewhere(model: str) -> dict[str, Any]:
+        return {"model": "fable", "isAutoCompactEnabled": False, "maxTokens": 10**6}
+
+    limits = Limits(ask)
+    assert await limits.of("opus", broken) == 200000
+    assert await limits.of("haiku", elsewhere) == 200000
+    assert started == ["opus", "haiku"]

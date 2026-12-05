@@ -38,6 +38,7 @@ class FakeClient:
         self.gone: Exception | None = None
         self.uuids: list[str] = []
         self.asked = asyncio.Event()
+        self.context: Any = {"model": "opus", "isAutoCompactEnabled": False, "maxTokens": 10**6}
 
     async def connect(self) -> None:
         if self.script and isinstance(self.script[0], Exception):
@@ -54,6 +55,11 @@ class FakeClient:
 
     async def interrupt(self) -> None:
         self.interrupted.set()
+
+    async def get_context_usage(self) -> dict[str, Any]:
+        if isinstance(self.context, Exception):
+            raise self.context
+        return self.context  # type: ignore[no-any-return]
 
     async def receive_messages(self) -> AsyncIterator[Any]:
         """Everything the CLI says: the script, once the first prompt is in, then silence."""
@@ -323,6 +329,7 @@ async def test_each_agent_says_how_full_its_context_is_against_the_limit_of_its_
 
     session = ClaudeSession(SPEC, client=FakeClient, limits=Limits(ask))  # type: ignore[arg-type]
     client: FakeClient = session._client  # type: ignore[assignment]
+    client.context = {"model": "opus", **windows["opus"]}
     client.script = [
         replies("opus", 30_000),
         replies("haiku-4", 20_000, parent="c2"),
@@ -348,7 +355,8 @@ async def test_each_agent_says_how_full_its_context_is_against_the_limit_of_its_
     assert of("c2") == [
         wire.ContextReported(used=20_000, limit=200_000, model="haiku-4", parent="c2")
     ]
-    assert asked == ["opus", "haiku-4"]
+    # The CLI of the session tells of its own model: only the model of the sub-agent starts one.
+    assert asked == ["haiku-4"]
     await session.close()
 
 

@@ -3,7 +3,7 @@
 import asyncio
 import json
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
@@ -213,7 +213,7 @@ class ClaudeSession(Session):
         limits, parent = self._limits, said.parent_tool_use_id
 
         async def report() -> None:
-            limit = await limits.of(said.model)
+            limit = await limits.of(said.model, None if parent else self._near)
             if limit is None or self._shares.get(parent) == (share := used * 100 // limit):
                 return
             self._shares[parent] = share
@@ -224,6 +224,9 @@ class ClaudeSession(Session):
         gauging = asyncio.create_task(report())
         self._gauging.add(gauging)
         gauging.add_done_callback(self._gauging.discard)
+
+    async def _near(self, _model: str) -> Mapping[str, Any]:
+        return await self._client.get_context_usage()
 
     def _tools(self, spec: SessionSpec) -> sdk.McpSdkServerConfig:
         """What Mr. Wolf adds to the tools of the CLI: files to hand over, sessions to ask,

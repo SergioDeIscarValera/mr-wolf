@@ -29,21 +29,33 @@ def limit(reply: Mapping[str, Any]) -> int:
     return int(reply["maxTokens"])
 
 
+type Ask = Callable[[str], Awaitable[Mapping[str, Any]]]
+
+
 class Limits:
     """The limit of each model, asked of the CLI once: it follows from the window of the model,
     and a sub-agent may run on another than its session."""
 
-    def __init__(self, ask: Callable[[str], Awaitable[Mapping[str, Any]]]) -> None:
+    def __init__(self, ask: Ask) -> None:
         self._ask = ask
         self._known: dict[str, asyncio.Task[int | None]] = {}
 
-    async def of(self, model: str) -> int | None:
+    async def of(self, model: str, near: Ask | None = None) -> int | None:
+        """`near` asks a CLI already running: it answers for its own model without starting one."""
         if model not in self._known:
-            self._known[model] = asyncio.create_task(self._learn(model))
+            self._known[model] = asyncio.create_task(self._learn(model, near))
         # Whoever stops waiting does not stop the asking, which others wait for too.
         return await asyncio.shield(self._known[model])
 
-    async def _learn(self, model: str) -> int | None:
+    async def _learn(self, model: str, near: Ask | None) -> int | None:
+        if near is not None:
+            try:
+                reply = await near(model)
+            except Exception:  # A CLI started for it can still tell.
+                log.info("The running CLI gave no context size for %s", model, exc_info=True)
+            else:
+                if reply.get("model") == model:
+                    return limit(reply)
         try:
             return limit(await self._ask(model))
         except EngineError:
