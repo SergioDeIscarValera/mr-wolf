@@ -100,7 +100,8 @@ and closed after:
    must have somebody logged in; a locked screen is fine.
 2. In a session that holds that browser, open its panel, from the top right
    of the chat, and there the browser: take control.
-   It is a browser on a profile of its own, empty.
+   It is a browser on a profile of its own, empty, with no tab: write an
+   address to open one.
 3. In it, install the Claude extension and sign in to the same account as
    Claude Code. This is done once.
 4. Ask the session to list the connected browsers. The new one is there with
@@ -109,7 +110,12 @@ and closed after:
 Or skip steps 2 to 4 with a browser that already has the extension: set
 `WOLF_BROWSER_PROFILE` to the directory of its profile, give `WOLF_BROWSERS`
 its device id, and close every window of it. Mr. Wolf then opens that same
-browser, with everything it is signed in to.
+browser, with everything it is signed in to. While a window of it is open the
+panel says so and opens nothing: a browser started over it would only add a
+window to the one already open.
+
+A browser the API leaves open, as when it restarts in the middle of a turn, is
+taken over by the next run, with its tabs.
 
 From then on a session that holds that browser has it opened for its turns,
 jobs included. The panel of that session shows what the agent sees, and

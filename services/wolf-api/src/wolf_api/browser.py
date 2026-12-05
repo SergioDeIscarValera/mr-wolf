@@ -14,7 +14,7 @@ import signal
 import socket
 import time
 import urllib.request
-from collections.abc import Awaitable, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from itertools import count
 from pathlib import Path
 from typing import Any, Protocol
@@ -26,9 +26,11 @@ from wolf_api.errors import ApiError
 
 log = logging.getLogger(__name__)
 # Kept drawing while its window is hidden or the screen locked: nobody sits in front of it.
+# With no page of its own: one is opened when somebody goes somewhere.
 FLAGS = (
     "--no-first-run",
     "--no-default-browser-check",
+    "--no-startup-window",
     "--disable-backgrounding-occluded-windows",
     "--disable-renderer-backgrounding",
     "--disable-background-timer-throttling",
@@ -36,8 +38,10 @@ FLAGS = (
 # What a service started before anybody logged in does not know about the screen.
 DISPLAY = ("WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
 STARTS_WITHIN = 30
-# Pages with nothing on them: what a start leaves behind, one more each time.
+# Pages with nothing on them, as an earlier start or a restored session leaves them.
 EMPTY = ("about:blank", "chrome://newtab/")
+# What a browser leaves in its profile: the port it was given, and who holds the profile.
+PORT_FILE, LOCK = "DevToolsActivePort", "SingletonLock"
 
 
 class Running(Protocol):
@@ -51,7 +55,7 @@ class Running(Protocol):
     def stop(self) -> None: ...
 
 
-type Starter = Callable[[Sequence[str], Path, int], Awaitable[Running]]
+type Starter = Callable[[Sequence[str], Path], Awaitable[Running]]
 
 
 class Cdp:
@@ -106,6 +110,35 @@ class Cdp:
                     answer.set_exception(ApiError(502, "browser_failed", "The browser left."))
 
 
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _owner(profile: Path) -> int | None:
+    """The process of this machine that holds the profile, if a live one does."""
+    try:
+        host, _, pid = str((profile / LOCK).readlink()).rpartition("-")
+    except OSError:
+        return None
+    if host != socket.gethostname() or not pid.isdigit() or not _alive(int(pid)):
+        return None
+    return int(pid)
+
+
+def _port(profile: Path) -> int:
+    """The port the browser on the profile listens on, as it wrote it. Zero: none written."""
+    try:
+        return int((profile / PORT_FILE).read_text().split()[0])
+    except OSError, ValueError, IndexError:
+        return 0
+
+
 def _screen() -> dict[str, str]:
     """Where the screen of the person logged in is, as their session manager knows it."""
     try:
@@ -134,17 +167,41 @@ class _Group:
             os.killpg(self._process.pid, signal.SIGTERM)
 
 
-async def start(command: Sequence[str], profile: Path, port: int) -> Running:
+class _Left:
+    """A browser an earlier run of the API started and did not close. A browser of a snap
+    lives in a group of its own, which outlives the API: it is there while it holds its
+    profile."""
+
+    def __init__(self, profile: Path, pid: int) -> None:
+        self._profile, self._pid = profile, pid
+
+    @property
+    def returncode(self) -> int | None:
+        return None if _owner(self._profile) == self._pid else 0
+
+    async def wait(self) -> int:
+        # Nothing tells this process when another one ends: it is looked at until it has.
+        while self.returncode is None:  # noqa: ASYNC110
+            await asyncio.sleep(0.2)
+        return 0
+
+    def stop(self) -> None:
+        if self.returncode is None:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(self._pid, signal.SIGTERM)
+
+
+async def start(command: Sequence[str], profile: Path) -> Running:
     env = os.environ | _screen()
     wayland = ["--ozone-platform=wayland"] if env.get("WAYLAND_DISPLAY") else []
     await asyncio.to_thread(profile.mkdir, mode=0o700, parents=True, exist_ok=True)
     process = await asyncio.create_subprocess_exec(
         *command,
         f"--user-data-dir={profile}",
-        f"--remote-debugging-port={port}",
+        # A port of its choosing, written down in the profile.
+        "--remote-debugging-port=0",
         *wayland,
         *FLAGS,
-        "about:blank",
         env=env,
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,
@@ -177,19 +234,46 @@ class ManagedBrowser:
             self._used = time.monotonic()
             if self.running:
                 return
-            with socket.socket() as free:
-                free.bind(("127.0.0.1", 0))
-                self._port = free.getsockname()[1]
-            process = self._process = await self._start(self._command, self._profile, self._port)
-            deadline = time.monotonic() + STARTS_WITHIN
-            while time.monotonic() < deadline and process.returncode is None:
-                with contextlib.suppress(OSError):
+            if not await self._adopt():
+                await self._launch()
+            await self._tidy()
+
+    async def _adopt(self) -> bool:
+        """Takes over the browser an earlier run left on the profile. One that holds the
+        profile with no port to drive it by is a person's own: a browser started over it
+        would only hand it a window, so none is."""
+        owner = _owner(self._profile)
+        if owner is None:
+            return False
+        self._port = _port(self._profile)
+        try:
+            await self._get("/json/version")
+        except OSError as error:
+            raise ApiError(
+                409,
+                "browser_busy",
+                "The profile of the browser is open in a window of this machine. Close it.",
+            ) from error
+        self._process = _Left(self._profile, owner)
+        log.info("the browser left open on port %s is taken over", self._port)
+        return True
+
+    async def _launch(self) -> None:
+        # What a browser that was killed wrote is no port of the one about to start.
+        with contextlib.suppress(FileNotFoundError):
+            (self._profile / PORT_FILE).unlink()
+        process = self._process = await self._start(self._command, self._profile)
+        deadline = time.monotonic() + STARTS_WITHIN
+        while time.monotonic() < deadline and process.returncode is None:
+            self._port = _port(self._profile)
+            with contextlib.suppress(OSError):
+                if self._port:
                     await self._get("/json/version")
                     log.info("the browser is open, on port %s", self._port)
                     return
-                await asyncio.sleep(0.3)
-            await self.close()
-            raise ApiError(502, "browser_failed", "The browser of this machine did not start.")
+            await asyncio.sleep(0.3)
+        await self.close()
+        raise ApiError(502, "browser_failed", "The browser of this machine did not start.")
 
     async def tabs(self) -> list[dict[str, Any]]:
         """Its pages, the one last brought forward first."""
@@ -203,23 +287,24 @@ class ManagedBrowser:
         raise ApiError(404, "tab_not_found", "That tab is not open any more.")
 
     async def shut(self, tab: str) -> None:
-        """Closes one of its pages. The last one is emptied instead: a browser left with no
-        page closes itself."""
-        last = len(await self.tabs()) < 2
+        """Closes one of its pages, the last one too: it stays open with none."""
         page = await self.attach(tab)
         # A page that closes may not stay to say so.
         with contextlib.suppress(Exception):
-            closing = page.call("Page.navigate", url=EMPTY[0]) if last else page.call("Page.close")
-            await asyncio.wait_for(closing, 3)
+            await asyncio.wait_for(page.call("Page.close"), 3)
         with contextlib.suppress(Exception):
             await page.close()
 
+    async def visit(self, url: str) -> str:
+        """Opens a page on `url`, and says which tab it is."""
+        async with self._door() as door:
+            return str((await door.call("Target.createTarget", url=url))["targetId"])
+
     async def _tidy(self) -> None:
-        """Closes the pages with nothing on them, so they are not there the next time."""
-        pages = await self.tabs()
-        empty = [page["id"] for page in pages if page["url"] in EMPTY]
-        for tab in empty[len(empty) == len(pages) :]:
-            await self.shut(tab)
+        """Closes the pages with nothing on them that it came up with."""
+        for page in await self.tabs():
+            if page["url"] in EMPTY:
+                await self.shut(page["id"])
 
     @contextlib.contextmanager
     def held(self) -> Iterator[None]:
@@ -237,12 +322,9 @@ class ManagedBrowser:
             return
         # Asked first, so it writes down its profile. Then made to, every process of it.
         with contextlib.suppress(Exception):
-            await self._tidy()
-            version = await self._get("/json/version")
-            door = await Cdp.open(version["webSocketDebuggerUrl"])
-            with contextlib.suppress(Exception):
-                await asyncio.wait_for(door.call("Browser.close"), 3)
-            await door.close()
+            async with self._door() as door:
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(door.call("Browser.close"), 3)
             # It heard: it gets a moment to leave by itself.
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(process.wait(), 5)
@@ -258,6 +340,15 @@ class ManagedBrowser:
                 self._used = time.monotonic()
             elif self.running and time.monotonic() - self._used >= self._idle:
                 await self.close()
+
+    @contextlib.asynccontextmanager
+    async def _door(self) -> AsyncIterator[Cdp]:
+        """A connection to the browser itself, not to one of its pages."""
+        door = await Cdp.open((await self._get("/json/version"))["webSocketDebuggerUrl"])
+        try:
+            yield door
+        finally:
+            await door.close()
 
     async def _get(self, path: str) -> Any:
         def get() -> Any:

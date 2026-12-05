@@ -6,9 +6,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { BrowserInput, BrowserState } from '@/contracts.gen'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { t } from '@/lib/i18n'
+import { type Key, t } from '@/lib/i18n'
 
 const RETRY_MS = 1000
+// Why the server closed the view, by the code it gave. Only a server with no browser is final.
+const NO_BROWSER = 'no_browser'
+const FAILURES: Record<string, Key> = { [NO_BROWSER]: 'view.none', browser_busy: 'view.held' }
 // How big the picture comes, against the page: smaller arrives sooner.
 const SCALES = [1, 0.75, 0.5]
 const SCALE = 'wolf.view.scale'
@@ -46,7 +49,10 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
   const board = useRef<HTMLCanvasElement>(null)
   // How wide the picture is for its height: the shape the board keeps in the room it gets.
   const [shape, setShape] = useState<number>()
-  const [failed, setFailed] = useState(false)
+  // What the server said when it would not show the browser.
+  const [failed, setFailed] = useState<string>()
+  // Asking again is a new connection.
+  const [attempt, setAttempt] = useState(0)
   // The person asked for the hand. It is theirs only while the browser is free.
   const [wanted, setWanted] = useState(false)
   const [address, setAddress] = useState<string>()
@@ -88,8 +94,8 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
         void draw(message.data as Blob).then(seen, seen)
       }
       opened.onclose = (event) => {
-        // 4404: this deployment opens no browser, or it would not start. Asking again changes nothing.
-        if (event.code === 4404) setFailed(true)
+        // 4404: this deployment opens no browser, or it would not start: not asked again by itself.
+        if (event.code === 4404) setFailed(event.reason || NO_BROWSER)
         else if (!left) retry = setTimeout(connect, RETRY_MS)
       }
     }
@@ -99,7 +105,7 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
       clearTimeout(retry)
       socket.current?.close()
     }
-  }, [])
+  }, [attempt])
 
   const send = (input: BrowserInput) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(input))
@@ -115,6 +121,11 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
     send({ type: 'scale', scale: next })
   }
   const tab = state?.tabs.find(({ id }) => id === state.tab)
+  const empty = state?.tab === ''
+  const again = () => {
+    setFailed(undefined)
+    setAttempt((count) => count + 1)
+  }
 
   /** Where on the page the pointer is, from 0 to 1 across its picture. */
   const place = (event: { clientX: number; clientY: number; currentTarget: Element }) => {
@@ -188,13 +199,13 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
             </SelectContent>
           </Select>
         )}
-        {state && (
+        {tab && (
           <button
             className={small}
             aria-label={t('view.tab.close')}
             title={t('view.tab.close')}
             disabled={!hand}
-            onClick={() => send({ type: 'close', id: state.tab })}
+            onClick={() => send({ type: 'close', id: tab.id })}
           >
             <Icon name="tab_close" className="text-[1.125rem]!" />
           </button>
@@ -239,8 +250,13 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
           </button>
         )}
       </header>
-      <p className="shrink-0 border-b px-3 py-1 text-xs text-muted-foreground" role="status">
-        {failed ? t('view.none') : !state ? t('view.opening') : !state.control ? t('view.busy') : hand ? t('view.yours') : t('view.watching')}
+      <p className="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs text-muted-foreground" role="status">
+        {failed ? t(FAILURES[failed] ?? 'view.failed') : !state ? t('view.opening') : !state.control ? t('view.busy') : hand ? t('view.yours') : t('view.watching')}
+        {failed && failed !== NO_BROWSER && (
+          <Button size="xs" variant="outline" className="ml-auto" onClick={again}>
+            {t('view.retry')}
+          </Button>
+        )}
       </p>
       <div
         // Takes the keys once the picture was pressed.
@@ -257,7 +273,7 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
           aria-label={tab?.title || t('view.label')}
           // All the room it can take without changing shape, so a press maps straight onto it.
           style={shape ? { width: `min(100cqw, 100cqh * ${shape})`, aspectRatio: shape } : undefined}
-          className={cn('touch-none select-none', hand ? 'cursor-default' : 'cursor-not-allowed', !shape && 'hidden')}
+          className={cn('touch-none select-none', hand ? 'cursor-default' : 'cursor-not-allowed', (!shape || empty) && 'hidden')}
           onPointerDown={point('down')}
           onPointerUp={point('up')}
           onPointerMove={(event) => {
@@ -272,7 +288,11 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
           onWheel={(event) => hand && send({ type: 'wheel', ...place(event), dx: event.deltaX, dy: event.deltaY })}
           onContextMenu={(event) => event.preventDefault()}
         />
-        {!shape && !failed && <Spinner className="size-5 text-muted-foreground" />}
+        {empty ? (
+          <p className="max-w-xs px-4 text-center text-xs text-muted-foreground">{t(hand ? 'view.empty.yours' : 'view.empty')}</p>
+        ) : (
+          !shape && !failed && <Spinner className="size-5 text-muted-foreground" />
+        )}
       </div>
       {hand && (
         // A phone has no keys until a field is touched: what is written here goes to the page.
