@@ -14,6 +14,8 @@ export type Item =
   | { kind: 'text'; seq: number; text: string }
   /** Files the agent handed over on purpose. */
   | { kind: 'media'; seq: number; media: Media[]; note: string }
+  /** A command the agent hands the person, for their terminal. */
+  | { kind: 'command'; seq: number; command: string; note: string }
   | { kind: 'tool'; seq: number; call: ToolCall; result?: ToolResult }
   | { kind: 'permission'; seq: number; request: PermissionRequest; open: boolean }
   | {
@@ -67,6 +69,9 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
       case 'media':
         items.push({ kind: 'media', seq, media: event.media, note: event.note ?? '' })
+        break
+      case 'command.suggested':
+        items.push({ kind: 'command', seq, command: event.command, note: event.note ?? '' })
         break
       case 'tool.call':
         busy = true

@@ -20,6 +20,15 @@ Stop and hand over to the person when a page asks them to log in.
 Say what is in the basket or the form before anything is paid or sent.
 Never press the button that pays or sends without a clear yes.
 """
+TERMINAL = """
+# The terminal
+
+The person has a terminal on this machine, beside the chat.
+Some steps are theirs alone: sudo, a password, a security key, a login typed in a terminal.
+Do not try those yourself: hand them the command with suggest_command.
+Give the exact command on one line, ready to run, and say what it does.
+You do not see what it prints: ask them to send it to you if you need it.
+"""
 # For a session held to one browser, with its name and the id of its device.
 OWN = """Your browser is the one called "{name}", device id {device}.
 Select it with select_browser before any other browser tool.

@@ -31,6 +31,8 @@ class SessionSpec:
     # The one browser the session may drive, where the engine can. None: it has no browser.
     browser: Browser | None = None
     permissions: Permissions = "ask"
+    # Whether the person has a terminal of the machine to run what the agent hands them.
+    terminal: bool = False
 
 
 class EngineError(Exception):

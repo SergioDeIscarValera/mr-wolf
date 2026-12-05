@@ -143,6 +143,8 @@ async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> 
 @router.delete("/sessions/{session_id}", status_code=204)
 async def close_session(session_id: str, wolf: Wolf) -> None:
     await wolf.registry.remove(session_id).close()
+    if wolf.terminals is not None:
+        await wolf.terminals.close(session_id)
 
 
 @router.post("/sessions/{session_id}/media", status_code=201)
@@ -219,4 +221,5 @@ async def options(wolf: Wolf) -> Options:
         browsers=list(wolf.settings.browsers or {}),
         browser=wolf.settings.default_browser,
         watchable=wolf.browser is not None,
+        terminal=wolf.terminals is not None,
     )

@@ -70,3 +70,18 @@ test('a screenshot pasted into the message is attached', async () => {
   await user.paste({ files: [new File(['x'], 'image.png', { type: 'image/png' })] } as unknown as DataTransfer)
   expect(onAttach).toHaveBeenCalledTimes(1)
 })
+
+test('text from the terminal goes after what is written, and waits there to be sent', async () => {
+  const user = userEvent.setup()
+  const on = { onAttach: vi.fn(), onPrompt: vi.fn(), onStop: vi.fn() }
+  const { rerender } = render(<Composer busy={false} {...on} />)
+  await user.type(screen.getByLabelText('Message'), 'It says this:')
+  rerender(<Composer busy={false} draft={{ text: '```\nE: Permission denied\n```', n: 1 }} {...on} />)
+  const field = screen.getByLabelText<HTMLTextAreaElement>('Message')
+  expect(field.value).toBe('It says this:\n\n```\nE: Permission denied\n```')
+  expect(document.activeElement).toBe(field)
+  expect(on.onPrompt).not.toHaveBeenCalled()
+  // The same text handed over again is put again: each hand-over is its own.
+  rerender(<Composer busy={false} draft={{ text: 'again', n: 2 }} {...on} />)
+  expect(field.value.endsWith('\n\nagain')).toBe(true)
+})

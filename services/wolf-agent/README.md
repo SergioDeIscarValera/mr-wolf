@@ -58,6 +58,16 @@ when the session closes. The other way, the session has a `send_file` tool:
 the agent names a file and it leaves as a `media` event, bytes and all.
 Either way a file is 25 MB at most.
 
+## Commands for the person
+
+A session whose spec has `terminal` set has a `suggest_command` tool, and
+`persona.TERMINAL` tells it when to use it: for a step only the person can
+take, such as `sudo`, a password or a login typed in a terminal. The agent
+names one command on one line and it leaves as a `command.suggested` event;
+the tool refuses a second line, which would run on the key that runs the
+first. The agent never sees what the command prints unless the person sends
+it, so the tool tells it not to wait.
+
 ## Other sessions
 
 A Claude session has two more tools: `list_sessions`, which emits a

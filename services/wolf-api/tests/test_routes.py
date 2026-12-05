@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from wolf_agent.engine import EngineError
 from wolf_agent.fake import FakeEngine
-from wolf_agent.persona import WOLFE
+from wolf_agent.persona import TERMINAL, WOLFE
 from wolf_contracts.engine import Prompt
 
 
@@ -33,7 +33,7 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
         },
     )
     spec = engine.opened[0][0]
-    assert (spec.cwd.name, spec.resume, spec.instructions) == ("car", "s1", WOLFE)
+    assert (spec.cwd.name, spec.resume, spec.instructions) == ("car", "s1", WOLFE + TERMINAL)
     assert (spec.model, spec.effort) == ("haiku", "medium")
     assert client.get("/sessions").json() == [info]
     assert client.get(f"/sessions/{info['id']}").json() == info
@@ -99,6 +99,7 @@ def test_options_are_the_models_of_the_engine_and_the_defaults(client: TestClien
         "browsers": [],
         "browser": "",
         "watchable": False,
+        "terminal": True,
     }
 
 

@@ -89,3 +89,14 @@ test('an agent that works with nobody asking is busy until that turn ends', () =
   const ended = frames(alone[0].event, { type: 'turn.finished', outcome: 'completed' })
   expect(transcript(ended).busy).toBe(false)
 })
+
+test('a command the agent hands over is an item of its own, even with the tools out of sight', () => {
+  const seen = transcript(
+    frames(
+      { type: 'prompt', text: 'Install jq.' },
+      { type: 'command.suggested', command: 'sudo apt install jq', note: 'It needs root.' },
+      { type: 'turn.finished', outcome: 'completed' },
+    ),
+  )
+  expect(seen.items[1]).toEqual({ kind: 'command', seq: 2, command: 'sudo apt install jq', note: 'It needs root.' })
+})
