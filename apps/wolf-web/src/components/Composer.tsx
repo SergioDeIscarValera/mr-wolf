@@ -138,7 +138,7 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop }: 
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
-      <div className="flex items-center gap-1 py-2 pr-2 pl-2">
+      <div className="flex items-center gap-1 p-2 pt-1">
         <input
           ref={picker}
           type="file"
@@ -154,18 +154,18 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop }: 
           type="button"
           title={t('composer.attach')}
           aria-label={t('composer.attach.pick')}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => picker.current?.click()}
         >
           <Icon name="attach_file" className="text-[1.125rem]!" />
         </button>
-        <div className="min-w-0 flex-1">{controls}</div>
+        <div className="flex min-w-0 flex-1 items-center gap-1">{controls}</div>
         {busy ? (
-          <Button size="icon-sm" variant="destructive" aria-label={t('composer.stop')} onClick={onStop}>
+          <Button size="icon" variant="destructive" aria-label={t('composer.stop')} onClick={onStop}>
             <Icon name="stop" className="text-[1.125rem]!" />
           </Button>
         ) : (
-          <Button size="icon-sm" aria-label={t('composer.send')} disabled={!sendable} onClick={submit}>
+          <Button size="icon" aria-label={t('composer.send')} disabled={!sendable} onClick={submit}>
             <Icon name="arrow_upward" className="text-[1.125rem]!" />
           </Button>
         )}

@@ -37,7 +37,6 @@ LEVELS = (
     Level(name="Low", model="haiku", effort="medium"),
     Level(name="Medium", model="sonnet", effort="high"),
     Level(name="High", model="opus", effort="high"),
-    Level(name="Ultra", model="fable", effort="medium"),
 )
 
 

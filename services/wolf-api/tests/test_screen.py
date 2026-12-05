@@ -7,6 +7,7 @@ and the built web. The engine is a scripted one, so it spends nothing.
 import asyncio
 import base64
 import hashlib
+import itertools
 import json
 import os
 import shlex
@@ -190,16 +191,29 @@ class Screen:
         await self.press_at(*await self.until(f"middle({element})"))
 
 
+class Offered(FakeEngine):
+    """An engine with the models every level names, as the login of a machine has."""
+
+    async def models(self) -> list[wire.ModelOption]:
+        return [
+            wire.ModelOption(id=model, name=model.title(), efforts=["medium", "high"])
+            for model in ("haiku", "sonnet", "opus")
+        ]
+
+
 @dataclass
 class Stage:
     screen: Screen
     remote: ManagedBrowser
     engine: FakeEngine
     http: httpx.AsyncClient
+    browser: str = "server"
 
     async def session(self, *events: wire.Event) -> str:
         """A session of the server browser, with one turn that said `events`."""
-        made = await self.http.post("/api/sessions", json={"project": "car", "browser": "server"})
+        made = await self.http.post(
+            "/api/sessions", json={"project": "car", "browser": self.browser}
+        )
         session = str(made.json()["id"])
         await self.say(session, *events)
         return session
@@ -233,10 +247,12 @@ class Stage:
 
 
 @asynccontextmanager
-async def staged(root: Path) -> AsyncIterator[Stage]:
+async def staged(
+    root: Path, engine: FakeEngine | None = None, browser: str = "server"
+) -> AsyncIterator[Stage]:
     (root / "projects" / "car").mkdir(parents=True)
-    engine = FakeEngine(*[USAGE] * 50)
-    settings = Settings(projects_root=root / "projects", browsers={"server": "x"}, web_dist=DIST)
+    engine = engine or FakeEngine(*[USAGE] * 50)
+    settings = Settings(projects_root=root / "projects", browsers={browser: "x"}, web_dist=DIST)
     guarded = GuardedEngine(engine, UsageGuard(limits={"five_hour": 0.8}))
     # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,
     # and the profiles of every run would pile up in it. The home is the same for both.
@@ -254,7 +270,7 @@ async def staged(root: Path) -> AsyncIterator[Stage]:
             await viewer.open()
             page = await viewer.attach(await viewer.visit("about:blank"))
             async with httpx.AsyncClient(base_url=address) as http:
-                yield Stage(Screen(page), remote, engine, http)
+                yield Stage(Screen(page), remote, engine, http, browser)
         finally:
             await viewer.close()
             server.should_exit = True
@@ -680,3 +696,38 @@ async def test_screen_nothing_said_in_a_chat_is_wider_than_a_phone(tmp_path: Pat
         await screen.until(f"!!{box}.querySelector('details[open] pre')")
         await asyncio.sleep(0.5)
         assert await screen.js(f"{box}.scrollWidth - {box}.clientWidth") == 0
+
+
+@pytest.mark.parametrize("width", [390, 320])
+async def test_screen_the_bar_under_the_message_is_one_row_on_a_phone(
+    tmp_path: Path, width: int
+) -> None:
+    async with staged(tmp_path, Offered(*[USAGE] * 50), "The browser of the server room") as stage:
+        await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('[role=radio]', 'High')")
+        await screen.page.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=width,
+            height=740,
+            deviceScaleFactor=1,
+            mobile=True,
+        )
+        bar = "document.querySelector('textarea').nextElementSibling"
+        await screen.until(f"{bar}.getBoundingClientRect().width < {width}")
+        rows = await screen.js(
+            f"""[...{bar}.querySelectorAll('button:not([role=radio])')].map((one) =>
+              (({{ top, bottom, left, right }}) => ({{ top, bottom, left, right,
+                name: one.getAttribute('aria-label') }}))(one.getBoundingClientRect()))"""
+        )
+        send = next(row for row in rows if row["name"] == "Send")
+        middle = (send["top"] + send["bottom"]) / 2
+        for row in rows:
+            assert abs((row["top"] + row["bottom"]) / 2 - middle) <= 0.5, row
+        # Nothing spills out of the bar or over its neighbour.
+        edge = await screen.js(f"{bar}.getBoundingClientRect().right")
+        assert send["right"] <= edge
+        for one, after in itertools.pairwise(rows):
+            assert one["right"] <= after["left"] + 0.5, (one, after)
