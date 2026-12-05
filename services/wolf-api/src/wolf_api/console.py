@@ -16,6 +16,10 @@ from wolf_api.terminal import Shell, Viewer
 from wolf_contracts.api import TERMINAL_INPUT, TerminalCommand, TerminalSize, TerminalWritten
 
 router = APIRouter(dependencies=[Depends(require_login)])
+# More than a key and its echo: a burst, whose next reads are a few milliseconds away. It goes
+# out in one frame once they are in, not as hundreds of small ones each the viewer handles.
+BURST = 1024
+GATHER = 0.002
 NO_TERMINAL = 4404
 # The shell ended: another starts when the viewer asks again.
 ENDED = 4410
@@ -24,6 +28,8 @@ ENDED = 4410
 async def _show(socket: WebSocket, viewer: Viewer) -> None:
     while True:
         await viewer.ready.wait()
+        if len(viewer.pending) >= BURST:
+            await asyncio.sleep(GATHER)
         if data := viewer.take():
             await socket.send_bytes(data)
         elif viewer.ended:

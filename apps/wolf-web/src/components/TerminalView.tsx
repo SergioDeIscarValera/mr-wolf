@@ -11,6 +11,7 @@ import { copy } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
 
 const RETRY_MS = 1000
+const encoder = new TextEncoder()
 const NONE = 4404
 const ENDED = 4410
 // The poster again, in the colours a terminal takes.
@@ -83,7 +84,7 @@ export default function TerminalView({ session, command, onSend }: Props) {
     return true
   }
   const type = (data: string) => {
-    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(new TextEncoder().encode(data))
+    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(encoder.encode(data))
   }
 
   useEffect(() => {

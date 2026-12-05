@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { type Side, Beside } from '@/components/Beside'
 import { BrowserView } from '@/components/BrowserView'
 import { Chat } from '@/components/Chat'
@@ -14,10 +14,9 @@ import { useKept } from '@/hooks/useKept'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
+import { loadedTerminal, preloadTerminal } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
 
-// The emulator of the terminal weighs more than the rest of the screen: it comes when asked for.
-const TerminalView = lazy(() => import('@/components/TerminalView'))
 // As wide as the chat and what stands beside it are shown together.
 const WIDE = '(min-width: 1024px)'
 
@@ -31,6 +30,12 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const [side, setSide] = useState<Side>()
   // The terminal stays drawn while the browser is looked at, so it shows what it showed.
   const [terminal, setTerminal] = useState(false)
+  // The emulator of the terminal weighs more than the rest of the screen: it comes when asked
+  // for, and no Suspense holds it back once it is here.
+  const [TerminalView, setTerminalView] = useState(loadedTerminal)
+  useEffect(() => {
+    if (terminal && !TerminalView) void preloadTerminal().then((loaded) => setTerminalView(() => loaded))
+  }, [terminal, TerminalView])
   // A command for the prompt of the terminal, and text for the message to the session; `n`
   // tells one request from the next, even of the same text.
   const [command, setCommand] = useState<{ text: string; n: number }>()
@@ -249,9 +254,11 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             {side === 'browser' && <BrowserView />}
             {terminal && (
               <div className={cn('min-h-0 flex-1', side === 'terminal' ? 'flex' : 'hidden')}>
-                <Suspense fallback={<Spinner className="m-auto size-5 text-muted-foreground" />}>
+                {TerminalView ? (
                   <TerminalView session={session.id} command={command} onSend={send} />
-                </Suspense>
+                ) : (
+                  <Spinner className="m-auto size-5 text-muted-foreground" />
+                )}
               </div>
             )}
           </div>

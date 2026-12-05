@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import { Icon } from '@/components/Icon'
 import { t } from '@/lib/i18n'
+import { preloadTerminal } from '@/lib/terminal'
 
 interface Props {
   /** Set when this session holds the browser the server opens: the way to see it. */
@@ -13,6 +15,11 @@ interface Props {
 
 /** What a session has beside its chat. Each thing it gains is one more part here. */
 export function SessionPanel({ onWatch, web, onTerminal, onClose }: Props) {
+  // Open, the panel is a hand on its way to the terminal: it is fetched meanwhile.
+  const terminal = Boolean(onTerminal)
+  useEffect(() => {
+    if (terminal) void preloadTerminal().catch(() => {})
+  }, [terminal])
   return (
     <aside
       aria-label={t('panel.label')}

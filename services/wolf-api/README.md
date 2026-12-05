@@ -167,7 +167,9 @@ is watched. It is a terminal of its own, so `sudo` asks for its password there.
 It starts without the `WOLF_` settings, which hold the password hash and the
 signing key. It outlives its viewers, and one who comes back is shown the end
 of what it said; closing the session hangs up on it and on what it runs. A
-viewer that cannot keep up makes the shell wait, as a slow terminal does.
+viewer that cannot keep up makes the shell wait, as a slow terminal does. A
+burst of output is gathered for two milliseconds and goes out as one frame; an
+echo of a key, small, goes at once.
 
 A `command` is written at the prompt and never run: the person runs it with a
 key of their own. It is written only while the shell waits at its prompt, never

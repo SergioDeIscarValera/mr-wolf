@@ -207,3 +207,19 @@ def test_a_deployment_can_give_its_sessions_no_terminal(tmp_path: Path) -> None:
         with pytest.raises(WebSocketDisconnect) as refused, opened as socket:
             socket.receive_bytes()
         assert (refused.value.code, refused.value.reason) == (NO_TERMINAL, "no_terminal")
+
+
+def test_a_burst_of_output_goes_out_in_few_frames_and_a_key_at_once(client: TestClient) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    with client.websocket_connect(f"/sessions/{session}/terminal") as socket:
+        received_until(socket, b"ready$ ")
+        socket.send_bytes(b"head -c 4000000 /dev/zero | tr '\\0' x; echo; echo done-$((6*7))\n")
+        frames, said = 0, b""
+        while b"done-42" not in said:
+            said = said[-16:] + socket.receive_bytes()
+            frames += 1
+        # Read by read, it would be a thousand frames of four kilobytes, each one a write to
+        # the screen of the viewer.
+        assert frames < 100, frames
+        socket.send_bytes(b"z")
+        assert socket.receive_bytes().endswith(b"z")

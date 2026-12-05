@@ -1,4 +1,4 @@
-import { memo, useState, type ReactNode } from 'react'
+import { memo, useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
 import { MediaList } from '@/components/MediaList'
@@ -6,6 +6,7 @@ import { QuestionCard } from '@/components/QuestionCard'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { copy } from '@/lib/clipboard'
+import { preloadTerminal } from '@/lib/terminal'
 import type { Item } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -149,6 +150,11 @@ export const TranscriptItem = memo(function TranscriptItem({
 /** A command only the person can run: their terminal, with it written at the prompt, or a copy. */
 function Command({ item, onTerminal }: { item: Extract<Item, { kind: 'command' }>; onTerminal?: (command: string) => void }) {
   const [copied, setCopied] = useState(false)
+  // Its button is what a person presses next: the terminal is fetched while they read.
+  const terminal = Boolean(onTerminal)
+  useEffect(() => {
+    if (terminal) void preloadTerminal().catch(() => {})
+  }, [terminal])
   return (
     <div className="space-y-2.5 rounded-lg border border-primary/40 bg-primary/5 p-3">
       <p className="flex items-center gap-2">
