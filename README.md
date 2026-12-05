@@ -1,12 +1,13 @@
 <div align="center">
 
-# MR. WOLF
+<img src="docs/readme/hero.svg" width="100%" alt="Mr. Wolf. I'm Winston Wolfe. I solve problems. A control room for your agents, on your own server.">
 
-**"I'm Winston Wolfe. I solve problems."**
-
+[![Release](https://img.shields.io/github/v/release/SergioDeIscarValera/mr-wolf?label=release&color=f2c230&labelColor=111111)](CHANGELOG.md)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-f2c230?labelColor=111111)](LICENSE)
-![Status: day one](https://img.shields.io/badge/status-day%20one-c8102e?labelColor=111111)
-![Self-hosted](https://img.shields.io/badge/self--hosted-yes-f2c230?labelColor=111111)
+![Self-hosted](https://img.shields.io/badge/self--hosted-yes-c8102e?labelColor=111111)
+![Engine: Claude Code](https://img.shields.io/badge/engine-Claude%20Code-c8102e?labelColor=111111)
+
+**[Start it](#start-it)** · **[What you get](#what-you-get)** · **[Questions](#questions)** · **[Roadmap](ROADMAP.md)** · **[Changelog](CHANGELOG.md)**
 
 </div>
 
@@ -16,11 +17,25 @@ Let's look at the situation.
 
 You have a server with projects on it, and agents that could be working on them this minute. They are not. They sit idle until somebody finds a laptop and remembers where things stood. The mess is old, and nobody has cleaned it up.
 
-I am a control room for remote agent work, and I live on your server. You reach me from a browser, from anywhere. I keep many agent sessions going at once, each one working on a project of yours. An agent of mine can run shell commands and the applications installed on that machine. It can drive a real browser, and it can search the web when it needs to look something up.
+I am a control room for remote agent work, and I live on your server. You reach me from a browser, from anywhere, a phone included. I keep many agent sessions going at once, each one working on a project of yours. An agent of mine runs shell commands and the applications installed on that machine, and drives a real browser when the job needs one.
 
-I run on your own hardware. The agent is a service of the machine itself, so it works with your tools and your login; the web sits beside it in a container. Your code and your conversations stay there. Claude Code is the first engine. The engine sits behind a contract, so another one can be added later without touching the rest.
+I run on your own hardware. The agent is a service of the machine itself, so it works with your tools and your login; the web sits beside it. Your projects, your sessions and their history stay on that machine. Claude Code is the first engine. The engine sits behind a contract, so another one can be added later without touching the rest.
 
-Today you get one machine, one browser on that machine, and a chat with an agent working on a project of yours. Set a password and it answers on a private network too.
+<div align="center">
+<img src="docs/readme/control-room.svg" width="100%" alt="The control room: five sessions on five projects. One works, one waits for Allow or Deny, one drives its browser live, one is scheduled for weekdays at 08:00, one is done. A bar shows the usage of the five-hour window, which stops at 80%.">
+</div>
+
+## What you get
+
+- **A session for each job.** As many as you like, grouped by project, pinned and named as you see fit. A dot says which one holds something unread and which one waits for you.
+- **A chat from any browser.** Replies in Markdown, the tool calls as they happen, and the agent's questions as choices to pick. On a phone too, in English or Spanish.
+- **Your say on what it does.** A tool the settings do not allow stops the agent and asks you: *Allow* or *Deny*.
+- **Files both ways.** Attach images, audio, video and documents to a prompt; the agent hands back what it made, and it shows in the chat.
+- **Jobs for later.** Tell the agent "every weekday at 08:00" or "tomorrow at nine". Each run opens a session of its own, and the list in the web pauses or deletes one.
+- **A browser for each session.** The one on the server or the one on your own machine. Watch the agent's tab live from the chat, and take the wheel when it is not driving.
+- **Sessions that talk.** One session lists the others and sends one a message; the answer comes back as a message of its own.
+- **A limit on what it spends.** It stops before a set share of the account's five-hour and weekly allowance is gone.
+- **It keeps itself.** Sessions survive a restart. `./wolf update` moves to the latest release, and goes back by itself if that release does not start.
 
 ## What you do
 
@@ -32,20 +47,58 @@ If the job is not clear, I ask one question and wait for the answer.
 
 ## Start it
 
-A Linux machine with [uv](https://docs.astral.sh/uv/), Docker and a user logged in to Claude Code. Two steps.
+A Linux machine with [uv](https://docs.astral.sh/uv/), systemd, Docker and a user logged in to Claude Code. Two steps.
 
 ```bash
 ./wolf up    # writes infra/.env and stops. Set the projects root in it.
 ./wolf up    # starts it and tells you where to point the browser
 ```
 
-The rest is in [infra/README.md](infra/README.md): the settings, the other commands and where it breaks.
+> [!TIP]
+> To reach it from your phone or your laptop, put the server on a private network such as ZeroTier, Tailscale or WireGuard, run `./wolf password` and set `WOLF_WEB_HOST` in `infra/.env` to its address there. No Docker on the machine? `WOLF_WEB=built` builds the web with Node 24 and pnpm and serves it without a container.
+
+The rest is in [infra/README.md](infra/README.md): the settings, the other commands, two deployments on one machine and where it breaks.
 
 ## Status
 
-Let's not start sucking each other's dicks quite yet. The micro MVP runs: sessions, a chat, permission prompts, a limit on what the account may spend. Out of the box it listens on localhost only. I tick a box when the thing runs, and not before.
+Let's not start sucking each other's dicks quite yet. It runs every day on a real server: sessions, jobs, files, a browser for each session and a phone to reach it all. What is left is in [ROADMAP.md](ROADMAP.md): a notice when a job ends with the page closed, a second engine, the open internet. I tick a box when the thing runs, and not before. What each release brought is in [CHANGELOG.md](CHANGELOG.md).
 
-The plan, and how far along it is, lives in [ROADMAP.md](ROADMAP.md).
+## Questions
+
+<details>
+<summary><b>Am I talking to a person?</b></summary>
+
+No. Claude Code does the work, through Mr. Wolf, and answers as Winston Wolfe. Ask it sincerely and it says so in one sentence.
+
+</details>
+
+<details>
+<summary><b>Does my code leave the machine?</b></summary>
+
+The projects, the sessions and their history stay on your server. What the agent reads to do a job goes to the model through Claude Code, as it would from your own desk.
+
+</details>
+
+<details>
+<summary><b>What does it cost?</b></summary>
+
+Nothing on top of your Claude plan. It runs on the Claude Code login of the server's user, and the usage limits stop it before it spends more of that plan than you allow.
+
+</details>
+
+<details>
+<summary><b>Can I put it on the open internet?</b></summary>
+
+Not yet. There is no TLS, so the password and the cookie would travel readable. Keep it on a private network; the open internet is on the [roadmap](ROADMAP.md).
+
+</details>
+
+<details>
+<summary><b>Can it use another model?</b></summary>
+
+Not yet. Every agent goes through the engine contract, so a second engine plugs in there without touching the rest.
+
+</details>
 
 ## Contributing
 
@@ -53,7 +106,10 @@ Pretty please, with sugar on top: read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 ## Security
 
-An agent of mine can do whatever your user can. Out of the box I listen on localhost and ask nobody who they are; to reach me from another machine, set a password and keep me on a private network. The rest, and how to report a problem in private, is in [SECURITY.md](SECURITY.md).
+> [!WARNING]
+> An agent of mine can do whatever your user can. Out of the box I listen on localhost and ask nobody who they are; to reach me from another machine, set a password and keep me on a private network.
+
+The rest, and how to report a problem in private, is in [SECURITY.md](SECURITY.md).
 
 ## Licence
 
