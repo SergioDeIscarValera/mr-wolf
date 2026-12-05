@@ -313,8 +313,11 @@ async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_a
         )
         await screen.until(f"{gap} > 500")
         await settled()
-        # What they are reading is what was under the pointer: where it is, is where they are.
-        await screen.js(f"(window.reading = document.elementFromPoint({x}, {y}), true)")
+        # What they are reading is the first thing said that reaches the middle of the chat:
+        # where it is, is where they are.
+        items = f"[...{box}.firstElementChild.children]"
+        first = f"{items}.find((one) => one.getBoundingClientRect().bottom > {y})"
+        await screen.js(f"(window.reading = {first}, true)")
         reading = await screen.js("reading.getBoundingClientRect().top")
         await stage.say(session, wire.Text(text="One more thing.\n\n" + "- and another\n" * 30))
         await screen.until("!!by('p', 'One more thing.')")
