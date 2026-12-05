@@ -190,6 +190,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               answered={item.kind === 'permission' && answered.includes(item.request.request_id)}
               onAnswer={answer}
               onReply={reply}
+              onTerminal={onTerminal}
             />
           ))}
           {busy && (
