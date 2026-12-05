@@ -471,7 +471,10 @@ async def test_screen_the_terminal_of_a_session_runs_what_is_typed_and_hands_its
         assert await screen.js("by('[role=tab]', 'Terminal').getAttribute('aria-selected')")
         # Its field takes the keys, as a press on it gives it them.
         await screen.js(f"document.querySelector(`{TERMINAL} textarea`).focus() ?? true")
-        await screen.page.call("Input.insertText", text="echo answer-$((6*7))")
+        # A line longer than the terminal is wide: it goes over as the one line it is.
+        await screen.page.call(
+            "Input.insertText", text="printf 'x%.0s' {1..400}; echo; echo answer-$((6*7))"
+        )
         await screen.page.call("Input.dispatchKeyEvent", type="char", text="\r")
         await screen.until(f"{ROWS}.includes('answer-42')")
         # Nothing picked out of it: what it shows goes to the message, and nothing is sent.
@@ -479,6 +482,7 @@ async def test_screen_the_terminal_of_a_session_runs_what_is_typed_and_hands_its
         message = "document.querySelector(`textarea[aria-label='Message']`).value"
         written = await screen.until(f"{message}.includes('answer-42') && {message}")
         assert written.startswith("```\n") and written.endswith("\n```")
+        assert "\n" + "x" * 400 + "\nanswer-42" in written
         # Closed and opened again, it is the same shell, and it shows what it said.
         await screen.press("by('button', 'Close what is beside the chat')")
         await screen.until(f"!document.querySelector(`{TERMINAL}`)")
