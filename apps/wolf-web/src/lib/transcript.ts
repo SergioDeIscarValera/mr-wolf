@@ -30,6 +30,8 @@ export type Item =
 export interface Transcript {
   items: Item[]
   busy: boolean
+  /** When the agent began the work it is still on, in seconds since 1970: unknown in old ones. */
+  since?: number
   model?: string
   /** The `seq` of the last frame taken in. */
   last: number
@@ -44,15 +46,19 @@ export const EMPTY: Transcript = { items: [], busy: false, last: 0 }
 export function add(seen: Transcript, frames: Frame[]): Transcript {
   if (frames.length === 0) return seen
   const items = [...seen.items]
-  let { busy, model } = seen
+  let { busy, since, model } = seen
 
-  for (const { seq, event } of frames) {
+  for (const { seq, event, at } of frames) {
+    const work = () => {
+      if (!busy) since = at ?? undefined
+      busy = true
+    }
     switch (event.type) {
       case 'session.started':
         model = event.model
         break
       case 'prompt':
-        busy = true
+        work()
         items.push({
           kind: 'prompt',
           seq,
@@ -64,7 +70,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
       case 'text':
         // It also works with nobody asking, when a task it left running comes back.
-        busy = true
+        work()
         items.push({ kind: 'text', seq, text: event.text })
         break
       case 'media':
@@ -74,7 +80,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         items.push({ kind: 'command', seq, command: event.command, note: event.note ?? '' })
         break
       case 'tool.call':
-        busy = true
+        work()
         items.push({ kind: 'tool', seq, call: event })
         break
       case 'tool.result':
@@ -104,6 +110,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
       case 'turn.finished':
         busy = false
+        since = undefined
         // Nothing waits for an answer once its turn is over.
         items.forEach((item, index) => {
           if ((item.kind === 'permission' || item.kind === 'question') && item.open)
@@ -114,7 +121,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
     }
   }
-  return { items, busy, model, last: frames[frames.length - 1].seq }
+  return { items, busy, since, model, last: frames[frames.length - 1].seq }
 }
 
 export const transcript = (frames: Frame[]): Transcript => add(EMPTY, frames)

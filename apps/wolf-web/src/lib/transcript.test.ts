@@ -100,3 +100,20 @@ test('a command the agent hands over is an item of its own, even with the tools 
   )
   expect(seen.items[1]).toEqual({ kind: 'command', seq: 2, command: 'sudo apt install jq', note: 'It needs root.' })
 })
+
+test('the work is timed from what began it, through all it does, until its turn ends', () => {
+  const said: Frame[] = [
+    { seq: 1, at: 100, event: { type: 'prompt', text: 'Wash the car.' } },
+    { seq: 2, at: 130, event: { type: 'tool.call', call_id: 'c1', tool: 'Bash', input: {} } },
+    { seq: 3, at: 190, event: { type: 'text', text: 'Washed.' } },
+  ]
+  expect(transcript(said).since).toBe(100)
+  const ended = [...said, { seq: 4, at: 200, event: { type: 'turn.finished', outcome: 'completed' } } as const]
+  expect(transcript(ended).since).toBeUndefined()
+  const alone = [...ended, { seq: 5, at: 900, event: { type: 'text', text: 'The render finished.' } } as const]
+  expect(transcript(alone).since).toBe(900)
+})
+
+test('work in a transcript kept before frames had a time is not timed', () => {
+  expect(transcript(frames({ type: 'prompt', text: 'Wash the car.' })).since).toBeUndefined()
+})
