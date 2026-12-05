@@ -11,7 +11,7 @@
 
 </div>
 
-https://github.com/user-attachments/assets/ed57fe62-8959-4ad9-a72e-3a53e011cc50
+https://github.com/user-attachments/assets/51fa2224-a7a2-4009-9e1a-fffbe1a3c595
 
 <p align="center"><sub>Music: <a href="https://commons.wikimedia.org/w/index.php?curid=153668876">"Outlaws (Vintage Surf Rock, Tarantino Style)"</a> by MokkaMusic, under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub></p>
 
