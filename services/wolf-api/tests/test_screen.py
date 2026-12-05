@@ -33,6 +33,7 @@ from wolf_api.app import create_app
 from wolf_api.browser import Cdp, ManagedBrowser
 from wolf_api.settings import Settings
 from wolf_api.site import Site
+from wolf_api.terminal import Terminals
 from wolf_contracts import engine as wire
 
 COMMAND = shlex.split(os.environ.get("WOLF_BROWSER_COMMAND", ""))
@@ -47,6 +48,17 @@ pytestmark = [
 # In English, whatever the machine speaks: the scenarios find things by what they say.
 HEADLESS = ("--headless=new", "--window-size=1400,900", "--lang=en-US", "--accept-lang=en-US")
 USAGE = wire.UsageReported(windows={"five_hour": wire.Window(used=0.3)})
+# The shell of the terminal: no profile, and a prompt of its own, the same on every machine.
+SHELL = ("bash", "--norc", "--noprofile", "-i")
+SHELL_ENV = {
+    "PATH": os.environ["PATH"],
+    "PS1": "car$ ",
+    "HOME": str(Path.home()),
+    "LANG": "C.UTF-8",
+}
+TERMINAL = "section[aria-label='The terminal of the server']"
+# What the terminal shows, row after row, as text.
+ROWS = f"(document.querySelector(`{TERMINAL} .xterm-rows`)?.innerText ?? '')"
 # What every look at the page starts with: a thing of that kind with that name, as a person
 # would find it; the middle of a thing, to press it; and how far a box is from its end.
 HELPERS = """
@@ -208,7 +220,8 @@ async def staged(root: Path) -> AsyncIterator[Stage]:
     profiles = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home()))
     remote = ManagedBrowser([*COMMAND, *HEADLESS], profiles / "remote")
     viewer = ManagedBrowser([*COMMAND, *HEADLESS], profiles / "viewer")
-    site = Site(create_app(guarded, settings, browser=remote), DIST)
+    terminals = Terminals(SHELL_ENV, SHELL)
+    site = Site(create_app(guarded, settings, browser=remote, terminals=terminals), DIST)
     with socket.socket() as listening:
         listening.bind(("127.0.0.1", 0))
         address = f"http://127.0.0.1:{listening.getsockname()[1]}"
@@ -442,3 +455,33 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
             await asyncio.sleep(0.05)
         assert len(await stage.remote.tabs()) == 1
         await remote.close()
+
+
+async def test_screen_the_terminal_of_a_session_runs_what_is_typed_and_hands_its_output_over(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        screen = stage.screen
+        await stage.session(wire.Text(text="Done."))
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Open the terminal')")
+        await screen.until(f"{ROWS}.includes('car$')")
+        assert await screen.js("by('[role=tab]', 'Terminal').getAttribute('aria-selected')")
+        # Its field takes the keys, as a press on it gives it them.
+        await screen.js(f"document.querySelector(`{TERMINAL} textarea`).focus() ?? true")
+        await screen.page.call("Input.insertText", text="echo answer-$((6*7))")
+        await screen.page.call("Input.dispatchKeyEvent", type="char", text="\r")
+        await screen.until(f"{ROWS}.includes('answer-42')")
+        # Nothing picked out of it: what it shows goes to the message, and nothing is sent.
+        await screen.press("by('button', 'Send to the session')")
+        message = "document.querySelector(`textarea[aria-label='Message']`).value"
+        written = await screen.until(f"{message}.includes('answer-42') && {message}")
+        assert written.startswith("```\n") and written.endswith("\n```")
+        # Closed and opened again, it is the same shell, and it shows what it said.
+        await screen.press("by('button', 'Close what is beside the chat')")
+        await screen.until(f"!document.querySelector(`{TERMINAL}`)")
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Open the terminal')")
+        await screen.until(f"{ROWS}.includes('answer-42')")
