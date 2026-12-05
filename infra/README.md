@@ -28,7 +28,7 @@ user can run, or Node 24 with pnpm for `WOLF_WEB=built`.
 | --- | --- |
 | `./wolf up` | Starts it, or restarts it on the settings of `infra/.env`. Run it after a `git pull` too |
 | `./wolf down` | Stops it and keeps it stopped across a reboot |
-| `./wolf status` | Says which part is up, whether it survives a logout, and the `WOLF_NAME` of a deployment that has one |
+| `./wolf status` | Says which part is up, whether it survives a logout, the memory it holds against its limit, and the `WOLF_NAME` of a deployment that has one |
 | `./wolf update` | Moves the checkout to the latest release and restarts on it. `--force` even while a session works, `--wait` once none does, `--later` the same without staying |
 | `./wolf password` | Sets the password that opens it, and a new key for the session cookie |
 | `./wolf logs [api\|web]` | Follows the logs of one part |
@@ -135,6 +135,10 @@ than `data/` in the checkout.
 - A restart of the API keeps the sessions and their transcripts, under `data/`
   in the checkout, but ends a turn that was running. An update is a restart,
   so it waits for turns to end.
+- The deployment and everything its sessions run share one limit of memory,
+  `WOLF_MEMORY`, half of the machine unless set. Past it the largest process
+  is ended, a video being encoded for instance: its tool fails, and the API
+  and the other sessions go on. `./wolf status` says how close it has been.
 - The service gets the `PATH` of the shell that ran `./wolf up`. A tool
   installed later in a new directory needs another `./wolf up`.
 - It runs the checkout it was started from. Moving the directory needs another
