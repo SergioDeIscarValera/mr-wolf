@@ -51,8 +51,15 @@ function shown(terminal: Terminal) {
   if (picked.trim()) return picked.trimEnd()
   const { active } = terminal.buffer
   const lines: string[] = []
-  for (let row = active.viewportY; row < active.viewportY + terminal.rows; row++)
-    lines.push(active.getLine(row)?.translateToString(true) ?? '')
+  for (let row = active.viewportY; row < active.viewportY + terminal.rows; row++) {
+    const line = active.getLine(row)
+    if (!line) continue
+    // A line too long for the width goes on in the next row: it is one line, as it was printed.
+    const goesOn = active.getLine(row + 1)?.isWrapped ?? false
+    const text = line.translateToString(!goesOn)
+    if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text
+    else lines.push(text)
+  }
   return lines.join('\n').trimEnd()
 }
 
