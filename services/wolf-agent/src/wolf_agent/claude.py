@@ -119,6 +119,11 @@ class ClaudeSession(Session):
             yield event
 
     async def send(self, command: wire.Command) -> None:
+        # A CLI that died is found out here before its reader says so.
+        async with self._stderr.explained():
+            await self._send(command)
+
+    async def _send(self, command: wire.Command) -> None:
         match command:
             case wire.Prompt():
                 self._cancel = None

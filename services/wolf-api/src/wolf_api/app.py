@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
-from wolf_api import errors, routes, runs, stream, view
+from wolf_api import errors, memory, routes, runs, stream, view
 from wolf_api.browser import ManagedBrowser
 from wolf_api.changes import Changes
 from wolf_api.context import Context
@@ -23,13 +23,28 @@ from wolf_api.settings import Settings
 log = logging.getLogger(__name__)
 
 
+# The share of its memory a deployment may hold before its idle engines go at once.
+SHORT = 0.8
+
+
+async def let_go(registry: SessionRegistry, after: float, taken: float) -> None:
+    """Lets go of the engine of each session left alone for `after` seconds, or of every
+    idle one when memory runs short: better an engine that starts again than a process
+    ended for memory in the middle of its work."""
+    short = taken >= SHORT
+    for session in registry.all():
+        if await session.rest(0 if short else after):
+            log.info(
+                "session %s rests: its engine is released%s",
+                session.id,
+                f", {taken:.0%} of the memory is taken" if short else "",
+            )
+
+
 async def _rest(registry: SessionRegistry, after: float) -> None:
-    """Every minute, lets go of the engine of each session left alone for `after` seconds."""
     while True:
         await asyncio.sleep(60)
-        for session in registry.all():
-            if await session.rest(after):
-                log.info("session %s rests: its engine is released", session.id)
+        await let_go(registry, after, memory.taken())
 
 
 def create_app(
