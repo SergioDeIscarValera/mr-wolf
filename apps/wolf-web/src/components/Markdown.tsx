@@ -16,7 +16,12 @@ const components: Components = {
     <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs [&>code]:bg-transparent [&>code]:p-0" {...props} />
   ),
   blockquote: (props) => <blockquote className="border-l-2 pl-3 text-muted-foreground" {...props} />,
-  table: (props) => <table className="w-full border-collapse text-left text-xs" {...props} />,
+  // Wider than the chat, a table moves under the finger: the chat around it stays put.
+  table: (props) => (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-left text-xs" {...props} />
+    </div>
+  ),
   th: (props) => <th className="border-b px-2 py-1 font-medium" {...props} />,
   td: (props) => <td className="border-b px-2 py-1" {...props} />,
 }
@@ -24,7 +29,7 @@ const components: Components = {
 /** Parsing is the costly part of a transcript: the same text is parsed once. */
 export const Markdown = memo(function Markdown({ children }: { children: string }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 break-words">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {children}
       </ReactMarkdown>

@@ -586,3 +586,39 @@ async def test_screen_a_message_sent_takes_the_chat_to_its_end_from_wherever_it_
         await screen.press("by('button', 'Send')")
         await screen.until("!!by('p', 'Now the tyres.')")
         await screen.until(f"gap({box}) <= 2", seconds=3)
+
+
+async def test_screen_nothing_said_in_a_chat_is_wider_than_a_phone(tmp_path: Path) -> None:
+    async with staged(tmp_path) as stage:
+        link = "https://example.com/" + "a-very-long-path-segment/" * 8
+        table = "| Licence | Stars | Last commit | Verdict |\n| --- | --- | --- | --- |\n" + (
+            "| MIT | 12000 | two weeks ago | **Yes**, the first choice for this project |\n" * 3
+        )
+        call = "c1"
+        await stage.session(
+            wire.ToolCall(
+                call_id=call,
+                tool="mcp__claude-in-chrome__a_tool_with_a_name_longer_than_any_phone_is_wide",
+                input={"command": "ls " + "/very/long/path" * 10},
+            ),
+            wire.ToolResult(call_id=call, output="x" * 400),
+            wire.Text(text=f"Read {link} and `{'src/' * 30}main.py`.\n\n{table}"),
+        )
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await stage.screen.until("!!by('td', 'two weeks ago')")
+        await screen.page.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=360,
+            height=740,
+            deviceScaleFactor=1,
+            mobile=True,
+        )
+        await screen.js(
+            "(document.querySelectorAll('details').forEach((one) => one.open = true), 1)"
+        )
+        box = "document.querySelector('section .overflow-y-auto')"
+        await screen.until(f"!!{box}.querySelector('details[open] pre')")
+        await asyncio.sleep(0.5)
+        assert await screen.js(f"{box}.scrollWidth - {box}.clientWidth") == 0
