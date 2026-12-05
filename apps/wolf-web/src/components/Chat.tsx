@@ -57,23 +57,21 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   const [panel, setPanel] = useState(false)
 
   // Follow the newest event, unless the reader scrolled up to read.
-  useEffect(() => {
+  const follow = useCallback(() => {
     const box = scroller.current
     if (box && following.current) box.scrollTop = box.scrollHeight
-  }, [last])
+  }, [])
+  useEffect(follow, [last, follow])
 
   // What is said grows after it is drawn too: a picture loads, a font arrives, the chat gets
   // narrower. The reader who was at the end stays at the end.
   const said = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!said.current || typeof ResizeObserver === 'undefined') return
-    const grown = new ResizeObserver(() => {
-      const box = scroller.current
-      if (box && following.current) box.scrollTop = box.scrollHeight
-    })
+    const grown = new ResizeObserver(follow)
     grown.observe(said.current)
     return () => grown.disconnect()
-  }, [])
+  }, [follow])
 
   // The list of sessions shows who is busy: tell it when that changes here.
   useEffect(() => {
@@ -245,7 +243,12 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             </div>
           }
           onAttach={(file) => api.attach(session.id, file)}
-          onPrompt={(text, media) => void send({ type: 'prompt', text, media })}
+          onPrompt={(text, media) => {
+            // Whoever writes is done reading: what they said, and its answer, is at the end.
+            following.current = true
+            follow()
+            void send({ type: 'prompt', text, media })
+          }}
           onStop={() => void send({ type: 'cancel' })}
         />
       </div>
