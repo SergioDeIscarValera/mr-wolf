@@ -225,7 +225,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           busy={busy}
           draft={draft}
           controls={
-            <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+            <>
               <Thinking
                 of={session.id}
                 options={options}
@@ -240,7 +240,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
                 disabled={busy}
                 onChange={(browser) => onChange(session.id, { browser })}
               />
-            </div>
+            </>
           }
           onAttach={(file) => api.attach(session.id, file)}
           onPrompt={(text, media) => {
