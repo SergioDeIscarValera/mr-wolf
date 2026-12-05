@@ -172,6 +172,19 @@ class Screen:
                 "Input.dispatchMouseEvent", type=kind, x=x, y=y, button=button, clickCount=held
             )
 
+    async def enter(self) -> None:
+        """The Enter key, down and up, on whatever has the keys."""
+        for kind in ("keyDown", "keyUp"):
+            text = "\r" if kind == "keyDown" else ""
+            await self.page.call(
+                "Input.dispatchKeyEvent",
+                type=kind,
+                key="Enter",
+                code="Enter",
+                windowsVirtualKeyCode=13,
+                text=text,
+            )
+
     async def press(self, element: str) -> None:
         """Presses the middle of what `element` finds, once it is there."""
         await self.press_at(*await self.until(f"middle({element})"))
@@ -489,3 +502,29 @@ async def test_screen_the_terminal_of_a_session_runs_what_is_typed_and_hands_its
         await screen.press("by('button', 'Show the panel of this session')")
         await screen.press("by('button', 'Open the terminal')")
         await screen.until(f"{ROWS}.includes('answer-42')")
+
+
+async def test_screen_a_command_handed_over_waits_at_the_prompt_for_the_key_of_the_person(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        screen = stage.screen
+        handed = wire.CommandSuggested(command="echo ran-$((6*7))", note="It needs your hand.")
+        await stage.session(handed, wire.Text(text="Run it, please."))
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('p', 'It needs your hand.')")
+        await screen.press("by('button', 'Open in the terminal')")
+        await screen.until(f"{ROWS}.includes('car$ echo ran-$((6*7))')")
+        await asyncio.sleep(0.5)
+        assert "ran-42" not in await screen.js(ROWS)
+        # The terminal has the keys: the one that runs it is the person's.
+        await screen.enter()
+        await screen.until(f"{ROWS}.includes('ran-42')")
+        # Into a program open in the shell, nothing is written: the person is told why.
+        await screen.js(f"document.querySelector(`{TERMINAL} textarea`).focus() ?? true")
+        await screen.page.call("Input.insertText", text="cat")
+        await screen.enter()
+        await asyncio.sleep(0.3)
+        await screen.press("by('button', 'Open in the terminal')")
+        await screen.until("!!by('[role=alert]', 'A program is open in the terminal')")
