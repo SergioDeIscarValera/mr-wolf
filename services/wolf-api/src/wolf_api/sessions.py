@@ -385,7 +385,8 @@ class LiveSession:
     async def deliver(self, letter: Letter) -> bool:
         """Takes a message from another session: read at once when idle, when its turn ends
         when not. Says whether it had to wait."""
-        if self.state == "closed":
+        if self.state == "closed" or self._closing:
+            # On its way out its engine is gone too: a message read now has nobody to read it.
             raise ApiError(409, "session_closed", "That session is closed.")
         if self.state == "busy" or self._inbox:
             self._inbox.append(letter)

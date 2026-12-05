@@ -9,7 +9,7 @@ from wolf_agent.fake import FakeEngine, FakeSession
 from wolf_agent.persona import WOLFE
 from wolf_api.errors import ApiError
 from wolf_api.registry import MemoryRegistry
-from wolf_api.sessions import LiveSession, spec_for
+from wolf_api.sessions import Letter, LiveSession, spec_for
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
 from wolf_contracts.engine import (
@@ -304,3 +304,27 @@ async def test_a_session_waits_while_a_request_of_its_agent_has_no_answer() -> N
     inner.queue.put_nowait(TurnFinished(outcome="cancelled"))
     assert (await anext(frames)).seq == 6
     assert marks(session) == (True, False)
+
+
+async def test_a_session_being_closed_reads_no_message_that_arrives_meanwhile() -> None:
+    """The API stops while a turn runs: the agents die with it, and what the other sessions
+    say about that arrives while this one is on its way out."""
+    session, inner = await live()
+    other, _ = await live()
+    await session.send(PROMPT)
+    refused: list[ApiError] = []
+
+    async def stopped() -> None:
+        try:
+            await session.deliver(Letter(text="Its turn was failed.", sender=other, answers="Ok?"))
+        except ApiError as error:
+            refused.append(error)
+        inner.queue.put_nowait(TurnFinished(outcome="failed", detail="Terminated"))
+        inner.queue.put_nowait(None)
+
+    inner.close = stopped  # type: ignore[method-assign]
+    await session.close()
+    await other.close()
+    assert session.state == "closed"
+    assert inner.received == [PROMPT]
+    assert [error.problem.code for error in refused] == ["session_closed"]
