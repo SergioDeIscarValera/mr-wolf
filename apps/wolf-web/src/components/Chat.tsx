@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Composer } from '@/components/Composer'
+import { ContextLeft } from '@/components/ContextLeft'
 import { Elapsed } from '@/components/Elapsed'
 import { Icon } from '@/components/Icon'
 import { SessionPanel } from '@/components/SessionPanel'
@@ -37,7 +38,7 @@ const PAGE = 150
 /** One session: its transcript and the box to answer it. Key it by the session id. */
 export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onTerminal, draft }: Props) {
   const { transcript, connected } = useSession(session.id)
-  const { items, busy, since, last } = transcript
+  const { items, busy, since, last, context } = transcript
   const [shown, setShown] = useState(PAGE)
   const [answered, setAnswered] = useState<string[]>([])
   const [error, setError] = useState<string>()
@@ -122,6 +123,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           </ol>
         </nav>
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+          {context && <ContextLeft gauge={context} className="px-1.5" />}
           {!connected && (
             <span className="flex items-center gap-1.5 text-warning">
               <Spinner className="size-3 text-warning" />
