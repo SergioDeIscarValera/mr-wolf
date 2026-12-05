@@ -49,6 +49,19 @@ CLI: no browser tool runs before that device is selected, no other device can
 be, and a selection that fails leaves the session with no browser. A `Browser`
 with no device is any that is connected, and nothing holds the session.
 
+## Co-author
+
+`SessionSpec.coauthor`, as `Name <email>`, has git sign every commit the
+session makes with a `Co-Authored-By` trailer. The engine starts the CLI with
+`GIT_CONFIG_*` variables that only its processes see: `core.hooksPath` points
+at `wolf_agent/git_hooks`, where one script answers to the name of every hook.
+It runs the repository's own hook first, found where git would look without
+the variables, so pre-commit, husky and the rest behave as before; then
+`prepare-commit-msg` adds the trailer with `git interpret-trailers`, once.
+Whatever runs git in the session is covered: the agent, a script, a merge.
+The CLI's own attribution is turned off, so it is the only co-author. A clone
+with `git config wolf.coauthor false` is left alone.
+
 ## Files
 
 A `prompt` may carry `media`. The Claude engine writes each one into a
