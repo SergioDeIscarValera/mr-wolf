@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Chat } from '@/components/Chat'
 import { api } from '@/lib/api'
@@ -66,4 +66,21 @@ test('a reader at the end stays there however what was said moves, and one who w
   await act(async () => box.dispatchEvent(new Event('scroll', { bubbles: true })))
   await act(async () => grow())
   expect(box.scrollTop).toBe(3400)
+})
+
+test('a reader who went up is taken to the end by the message they send', async () => {
+  vi.spyOn(api, 'stream').mockImplementation(() => ({ close: vi.fn() }) as unknown as WebSocket)
+  const sent = vi.spyOn(api, 'send').mockResolvedValue(undefined)
+  render(<Chat session={SESSION} onChange={() => undefined} onTurn={() => undefined} />)
+  const box = document.querySelector('.overflow-y-auto') as HTMLElement
+  Object.defineProperty(box, 'scrollHeight', { value: 2000, configurable: true })
+  Object.defineProperty(box, 'clientHeight', { value: 300, configurable: true })
+  fireEvent.wheel(box, { deltaY: -400 })
+  box.scrollTop = 100
+  await act(async () => box.dispatchEvent(new Event('scroll', { bubbles: true })))
+
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Now the tyres.' } })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })))
+  expect(sent).toHaveBeenCalled()
+  expect(box.scrollTop).toBe(2000)
 })
