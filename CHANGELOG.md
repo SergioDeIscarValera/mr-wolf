@@ -4,6 +4,24 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.8.1 (2026-12-05)
+
+A deployment that holds when memory runs out.
+
+- **One process ends, not the API.** The API and everything its sessions run
+  share a limit of memory, `WOLF_MEMORY`, half of the machine unless set, with
+  no swap. Past it the largest process is ended, a video being encoded for
+  instance: its tool fails, and the API and the other sessions go on. Before,
+  that process took the API with it and every session lost its turn.
+- **Idle engines go first.** With four fifths of that limit taken, every idle
+  session lets go of its engine within a minute instead of after
+  `WOLF_IDLE_SECONDS`. Its next prompt starts another, which resumes it.
+- **The memory in the status.** `./wolf status` says what the deployment
+  holds, its peak since it started and its limit.
+- **A shutdown that finishes.** A session being closed takes no message from
+  the others, and a prompt for an agent that is gone fails as the engine
+  contract says: the API closes every session when it stops.
+
 ## v0.8.0 (2026-12-05)
 
 A sidebar that stays as it was left.
