@@ -32,8 +32,11 @@ WEB = REPO / "apps" / "wolf-web"
 MODES = ("container", "built")
 LOCAL = "127.0.0.1"
 SHORTEST = 12
+# What a deployment and everything its sessions run may hold, unless it says otherwise.
+MEMORY = "50%"
 # How long an update waits for the sessions to be done, and how often it looks.
 PATIENCE, LOOKS_EVERY = 6 * 3600, 30
+MEASURES = ("MemoryCurrent", "MemoryPeak", "MemoryMax")
 
 
 def read_env(text: str) -> dict[str, str]:
@@ -57,6 +60,10 @@ def problems(env: dict[str, str]) -> list[str]:
             found.append(f"{name} is not a port: {env.get(name, '')!r}")
     if not re.fullmatch(r"[a-z][a-z0-9-]*", name := env.get("WOLF_NAME") or NAME):
         found.append(f"WOLF_NAME is {name!r}, not lower case letters, digits and hyphens")
+    if not re.fullmatch(
+        r"(100|[1-9]\d?)%|[1-9]\d*[KMGT]", memory := env.get("WOLF_MEMORY") or MEMORY
+    ):
+        found.append(f"WOLF_MEMORY is {memory!r}, not a share such as 50% or a size such as 8G")
     if env.get("WOLF_AUTO_UPDATE", "") not in ("", "daily"):
         found.append(f"WOLF_AUTO_UPDATE is {env['WOLF_AUTO_UPDATE']!r}, not empty or 'daily'")
     host = env.get("WOLF_WEB_HOST") or LOCAL
@@ -83,7 +90,9 @@ def set_env(text: str, values: dict[str, str]) -> str:
     return "\n".join([*lines, *(f"{name}={value}" for name, value in left.items())]) + "\n"
 
 
-def unit(repo: Path, path: str, built: bool = False, host: str = LOCAL) -> str:
+def unit(
+    repo: Path, path: str, built: bool = False, host: str = LOCAL, memory: str = MEMORY
+) -> str:
     """The systemd unit of the API. A `%` is systemd's own, so a real one is doubled.
 
     With the web built here, the API serves it too, on the address and port of the web.
@@ -109,6 +118,12 @@ Environment="WOLF_DATA_DIR={here}/data"
 Restart=on-failure
 # An address of a private network may not be there yet when the machine starts.
 RestartSec=5
+# Past this the largest process of the deployment is ended, at once: with no limit a tool
+# that eats the memory fills the swap first, and the whole machine stalls with it.
+MemoryMax={memory}
+MemorySwapMax=0
+# Ended for memory, that process dies alone: the API and the other sessions go on.
+OOMPolicy=continue
 
 [Install]
 WantedBy=default.target
@@ -230,7 +245,7 @@ def up() -> None:
     host = env.get("WOLF_WEB_HOST") or LOCAL
     path = os.environ["PATH"]
     for name, text in {
-        service: unit(REPO, path, built(env), host),
+        service: unit(REPO, path, built(env), host, env.get("WOLF_MEMORY") or MEMORY),
         **update_units(REPO, path, update),
     }.items():
         (units / name).write_text(text)
@@ -396,6 +411,27 @@ def down() -> None:
         run(*compose(env), "down")
 
 
+def size(amount: str) -> str:
+    return f"{int(amount) / 2**30:.1f}G" if amount.isdigit() else "no limit"
+
+
+def memory(shown: str) -> str:
+    """What the deployment holds, as `systemctl show` reports it: now, at most and allowed."""
+    said = read_env(shown)
+    if not said.get("MemoryCurrent", "").isdigit():
+        return ""
+    now, peak, limit = (size(said.get(name, "")) for name in MEASURES)
+    return f"memory: {now} of {limit}, {peak} at most since it started"
+
+
+def measured(service: str) -> str:
+    properties = [f"--property={name}" for name in MEASURES]
+    asked = subprocess.run(
+        ("systemctl", "--user", "show", service, *properties), capture_output=True, text=True
+    )
+    return asked.stdout
+
+
 def status() -> None:
     env = settings()
     if name := env.get("WOLF_NAME"):
@@ -407,6 +443,8 @@ def status() -> None:
         url = f"http://{host}:{env[port]}"
         print(f"{name}  {'up  ' if healthy(url + path, 2) else 'down'}  {url}")
     print(f"survives a logout: {'yes' if lingers() else 'no (loginctl enable-linger)'}")
+    if held := memory(measured(names(env)[0])):
+        print(held)
     print(f"version: {git('describe', '--tags', '--always')}")
     print(f"looks for a release: {env.get('WOLF_AUTO_UPDATE') or 'only when told (./wolf update)'}")
     if last := last_update(env):

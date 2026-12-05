@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,8 @@ TOOL = Path(__file__).resolve().parents[1] / "wolf.py"
 # A release whose `up` only says whether it started: no service is touched.
 STARTS = "#!/bin/sh\necho up >> ups\n"
 BREAKS = "#!/bin/sh\nexit 1\n"
+# Run from a commit hook, git names the index of the commit: these repositories have their own.
+APART = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
 
 
 class UpdateTest(unittest.TestCase):
@@ -34,7 +37,12 @@ class UpdateTest(unittest.TestCase):
     def git(self, where: Path, *arguments: str) -> str:
         who = ("-c", "user.name=t", "-c", "user.email=t@example.com")
         done = subprocess.run(
-            ("git", *who, *arguments), cwd=where, capture_output=True, text=True, check=True
+            ("git", *who, *arguments),
+            cwd=where,
+            capture_output=True,
+            text=True,
+            check=True,
+            env=APART,
         )
         return done.stdout.strip()
 
@@ -48,7 +56,7 @@ class UpdateTest(unittest.TestCase):
     def update(self, *flags: str) -> subprocess.CompletedProcess[str]:
         tool = str(self.here / "tools" / "wolf.py")
         return subprocess.run(
-            (sys.executable, tool, "update", *flags), capture_output=True, text=True
+            (sys.executable, tool, "update", *flags), capture_output=True, text=True, env=APART
         )
 
     def on(self) -> str:

@@ -61,7 +61,7 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `WOLF_BROWSER` | the first of them | The browser a session gets when it asks for none by name, and the one every job gets |
 | `WOLF_BROWSER_COMMAND` | unset | How the browser of this machine is started, as `brave` or `brave-browser`. Set, the API opens it for the sessions that drive it and closes it when nobody does |
 | `WOLF_BROWSER_PROFILE` | one of its own | The directory of the profile that browser runs on. Set to the profile the browser already uses, it comes with its extension and its logins, and nothing else may have that profile open |
-| `WOLF_IDLE_SECONDS` | `900` | How long a session sits untouched before its engine process is let go. Its next prompt starts another, which resumes it |
+| `WOLF_IDLE_SECONDS` | `900` | How long a session sits untouched before its engine process is let go. Its next prompt starts another, which resumes it. With four fifths of `WOLF_MEMORY` taken, every idle one is let go at once |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
 | `WOLF_EFFORT` | `medium` | How hard every session thinks: `low`, `medium`, `high`, `xhigh` or `max` |
