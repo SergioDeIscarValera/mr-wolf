@@ -108,7 +108,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
       <header className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-4">
         <nav aria-label={t('chat.path')} className="min-w-0">
           <ol className="flex min-w-0 items-center gap-1.5">
-            <li className="flex max-w-[45%] min-w-0 items-center gap-2 text-muted-foreground">
+            <li className="flex max-w-[40%] min-w-0 shrink-0 items-center gap-2 text-muted-foreground">
               <Icon name="folder" className="text-[1.125rem]!" />
               <span className="truncate">{session.project}</span>
             </li>
