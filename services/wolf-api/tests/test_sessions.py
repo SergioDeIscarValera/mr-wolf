@@ -10,7 +10,7 @@ from wolf_agent.persona import TERMINAL, WOLFE
 from wolf_api.errors import ApiError
 from wolf_api.registry import MemoryRegistry
 from wolf_api.sessions import Letter, LiveSession, spec_for
-from wolf_api.settings import Settings
+from wolf_api.settings import COAUTHOR, Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
 from wolf_contracts.engine import (
     PermissionAnswer,
@@ -97,6 +97,14 @@ def test_a_session_can_hand_commands_to_a_terminal_unless_the_deployment_has_non
     assert (given.terminal, given.instructions) == (True, WOLFE + TERMINAL)
     none = spec_for(Settings(projects_root=tmp_path, terminal=False), request)
     assert (none.terminal, none.instructions) == (False, WOLFE)
+
+
+def test_a_session_signs_its_commits_as_the_deployment_says(tmp_path: Path) -> None:
+    (tmp_path / "car").mkdir()
+    request = SessionRequest(project="car")
+    assert spec_for(Settings(projects_root=tmp_path), request).coauthor == COAUTHOR
+    unsigned = Settings(projects_root=tmp_path, coauthor=None)
+    assert spec_for(unsigned, request).coauthor is None
 
 
 def test_a_session_gets_a_browser_and_its_rules_only_when_the_deployment_names_one(

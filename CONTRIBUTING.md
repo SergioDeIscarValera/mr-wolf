@@ -129,6 +129,9 @@ is a clone of this repository, on the machine the deployment runs on.
   `WOLF_NAME` and ports of its own and run `./wolf up` in it: the branch is
   served beside the released one, for the maintainer to look at before the
   pull request. See [infra/README.md](infra/README.md).
+- **Leave the commits unsigned.** A deployment signs the commits of its
+  sessions with a `Co-Authored-By` trailer (`WOLF_COAUTHOR`), which the hooks
+  of this repository refuse. Run `git config wolf.coauthor false` in the clone.
 - **Run the lanes.** The gate with every commit; the screen lane for anything
   seen in the web; the live lanes before a release. The scenario that drives a
   real browser needs the profile to itself: not while the deployment has its

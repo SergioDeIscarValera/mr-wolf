@@ -89,6 +89,7 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
         browser=browser,
         permissions=settings.permissions,
         terminal=settings.terminal,
+        coauthor=settings.coauthor,
     )
 
 
