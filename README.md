@@ -33,9 +33,10 @@ I run on your own hardware. The agent is a service of the machine itself, so it 
 - **Files both ways.** Attach images, audio, video and documents to a prompt; the agent hands back what it made, and it shows in the chat.
 - **Jobs for later.** Tell the agent "every weekday at 08:00" or "tomorrow at nine". Each run opens a session of its own, and the list in the web pauses or deletes one.
 - **A browser for each session.** The one on the server or the one on your own machine. Watch the agent's tab live from the chat, and take the wheel when it is not driving.
+- **A terminal beside the chat.** The server's shell, in the project of the session. When a step is yours alone, such as `sudo`, the agent hands you the command written at the prompt, and you press Enter.
 - **Sessions that talk.** One session lists the others and sends one a message; the answer comes back as a message of its own.
 - **A limit on what it spends.** It stops before a set share of the account's five-hour and weekly allowance is gone.
-- **It keeps itself.** Sessions survive a restart. `./wolf update` moves to the latest release, and goes back by itself if that release does not start.
+- **It keeps itself.** Sessions survive a restart, and a job that eats the memory ends alone, not the whole deployment. `./wolf update` moves to the latest release, and goes back by itself if that release does not start.
 
 ## What you do
 
@@ -61,7 +62,7 @@ The rest is in [infra/README.md](infra/README.md): the settings, the other comma
 
 ## Status
 
-Let's not start sucking each other's dicks quite yet. It runs every day on a real server: sessions, jobs, files, a browser for each session and a phone to reach it all. What is left is in [ROADMAP.md](ROADMAP.md): a notice when a job ends with the page closed, a second engine, the open internet. I tick a box when the thing runs, and not before. What each release brought is in [CHANGELOG.md](CHANGELOG.md).
+Let's not start sucking each other's dicks quite yet. It runs every day on a real server: sessions, jobs, files, a browser and a terminal for each session, and a phone to reach it all. What is left is in [ROADMAP.md](ROADMAP.md): a notice when a job ends with the page closed, a second engine, the open internet. I tick a box when the thing runs, and not before. What each release brought is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Questions
 
