@@ -26,6 +26,7 @@ export type Event =
   | ToolResult
   | PermissionRequest
   | MediaShared
+  | CommandSuggested
   | PeersRequest
   | PeerMessage
   | JobsRequest
@@ -49,6 +50,11 @@ export type Command =
  * via the `definition` "BrowserInput".
  */
 export type BrowserInput = ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TerminalInput".
+ */
+export type TerminalInput = TerminalSize | TerminalCommand;
 
 export interface MrWolfApiV1 {
   [k: string]: unknown;
@@ -101,6 +107,18 @@ export interface Change {
 export interface Choice {
   label: string;
   description?: string;
+}
+/**
+ * A command the agent needs the person to run in their own terminal: one that asks for a
+ * password, `sudo` or anything else only they can answer. One line, never run for them.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CommandSuggested".
+ */
+export interface CommandSuggested {
+  type?: "command.suggested";
+  command: string;
+  note?: string;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -396,6 +414,7 @@ export interface Options {
   browsers?: string[];
   browser?: string;
   watchable?: boolean;
+  terminal?: boolean;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -463,6 +482,16 @@ export interface SessionRequest {
   model?: string | null;
   effort?: Effort | null;
   browser?: string | null;
+}
+/**
+ * Whether a `command` was left at the prompt, or the shell had a program open in it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TerminalWritten".
+ */
+export interface TerminalWritten {
+  type?: "written";
+  written: boolean;
 }
 /**
  * The last reading of the account, and the share of each window sessions may spend.
@@ -651,4 +680,26 @@ export interface Wheel {
   y: number;
   dx?: number;
   dy?: number;
+}
+/**
+ * A command to leave written at the prompt, for the person to run with a key of their own.
+ * Only when the shell is waiting at its prompt: never into a program that is open in it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TerminalCommand".
+ */
+export interface TerminalCommand {
+  type?: "command";
+  command: string;
+}
+/**
+ * How many characters fit across the terminal of the viewer, and how many lines.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TerminalSize".
+ */
+export interface TerminalSize {
+  type?: "resize";
+  cols: number;
+  rows: number;
 }

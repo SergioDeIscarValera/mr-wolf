@@ -1,16 +1,25 @@
+import { useEffect } from 'react'
 import { Icon } from '@/components/Icon'
 import { t } from '@/lib/i18n'
+import { preloadTerminal } from '@/lib/terminal'
 
 interface Props {
   /** Set when this session holds the browser the server opens: the way to see it. */
   onWatch?: () => void
   /** Whether the agent is on the web, or just was. */
   web: boolean
+  /** Set when the session has a terminal of the server: the way to open it. */
+  onTerminal?: () => void
   onClose: () => void
 }
 
 /** What a session has beside its chat. Each thing it gains is one more part here. */
-export function SessionPanel({ onWatch, web, onClose }: Props) {
+export function SessionPanel({ onWatch, web, onTerminal, onClose }: Props) {
+  // Open, the panel is a hand on its way to the terminal: it is fetched meanwhile.
+  const terminal = Boolean(onTerminal)
+  useEffect(() => {
+    if (terminal) void preloadTerminal().catch(() => {})
+  }, [terminal])
   return (
     <aside
       aria-label={t('panel.label')}
@@ -43,6 +52,19 @@ export function SessionPanel({ onWatch, web, onClose }: Props) {
           <p className="text-xs text-muted-foreground">{t('panel.browser.none')}</p>
         )}
       </section>
+      {onTerminal && (
+        <section className="flex flex-col gap-2 border-t p-4">
+          <h3 className="text-xs font-medium text-muted-foreground">{t('panel.terminal')}</h3>
+          <button
+            className="flex items-center justify-center gap-2 rounded-md border px-3 py-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={onTerminal}
+          >
+            <Icon name="terminal" className="text-[1.125rem]!" />
+            {t('terminal.open.action')}
+          </button>
+          <p className="text-xs text-muted-foreground">{t('panel.terminal.hint')}</p>
+        </section>
+      )}
     </aside>
   )
 }

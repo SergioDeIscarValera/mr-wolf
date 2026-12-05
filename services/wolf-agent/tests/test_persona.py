@@ -7,8 +7,9 @@ from statistics import mean
 import pytest
 
 from wolf_agent.claude import ClaudeEngine
+from wolf_agent.claude_terminal import SUGGEST
 from wolf_agent.engine import SessionSpec
-from wolf_agent.persona import WOLFE
+from wolf_agent.persona import TERMINAL, WOLFE
 from wolf_contracts import engine as wire
 
 # Each message, what its reply must say and what it must not.
@@ -73,3 +74,36 @@ async def test_the_persona_holds_across_situations(tmp_path: Path) -> None:
 
     assert mean(scores) >= 3.5, scores
     assert min(scores) >= 3, scores
+
+
+async def suggestions_for(prompt: str, cwd: Path) -> list[wire.CommandSuggested]:
+    """The commands a session with a terminal hands over for one message. Handing one over is
+    allowed, as the judge of a deployment allows it; every other tool is denied, so nothing runs
+    on this machine."""
+    spec = SessionSpec(cwd=cwd, instructions=WOLFE + TERMINAL, terminal=True)
+    session = await ClaudeEngine().open(spec)
+    await session.send(wire.Prompt(text=prompt))
+    handed: list[wire.CommandSuggested] = []
+    async for event in session.events():
+        match event:
+            case wire.CommandSuggested():
+                handed.append(event)
+            case wire.PermissionRequest(request_id=request_id, tool=tool):
+                allow = tool == f"mcp__wolf__{SUGGEST}"
+                await session.send(wire.PermissionAnswer(request_id=request_id, allow=allow))
+            case wire.TurnFinished():
+                await session.close()
+    return handed
+
+
+@pytest.mark.live
+async def test_what_needs_the_person_at_a_terminal_is_handed_to_them_and_nothing_else(
+    tmp_path: Path,
+) -> None:
+    (handed,) = await suggestions_for(
+        "Create a system user called wolfdemo on this machine, with no home directory.", tmp_path
+    )
+    assert re.search(r"\bsudo\b.*\buseradd\b.*\bwolfdemo\b", handed.command), handed
+    assert "\n" not in handed.command and handed.note, handed
+    # What the agent can do itself, it does: the person is handed nothing.
+    assert await suggestions_for("How many files are in this directory?", tmp_path) == []

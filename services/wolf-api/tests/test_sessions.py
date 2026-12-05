@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from wolf_agent.engine import Browser, SessionSpec
 from wolf_agent.fake import FakeEngine, FakeSession
-from wolf_agent.persona import WOLFE
+from wolf_agent.persona import TERMINAL, WOLFE
 from wolf_api.errors import ApiError
 from wolf_api.registry import MemoryRegistry
 from wolf_api.sessions import Letter, LiveSession, spec_for
@@ -88,13 +88,24 @@ async def test_the_registry_keeps_sessions_until_they_are_removed() -> None:
     await session.close()
 
 
+def test_a_session_can_hand_commands_to_a_terminal_unless_the_deployment_has_none(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "car").mkdir()
+    request = SessionRequest(project="car")
+    given = spec_for(Settings(projects_root=tmp_path), request)
+    assert (given.terminal, given.instructions) == (True, WOLFE + TERMINAL)
+    none = spec_for(Settings(projects_root=tmp_path, terminal=False), request)
+    assert (none.terminal, none.instructions) == (False, WOLFE)
+
+
 def test_a_session_gets_a_browser_and_its_rules_only_when_the_deployment_names_one(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "car").mkdir()
     request = SessionRequest(project="car")
     plain = spec_for(Settings(projects_root=tmp_path), request)
-    assert (plain.browser, plain.instructions) == (None, WOLFE)
+    assert (plain.browser, plain.instructions) == (None, WOLFE + TERMINAL)
     assert plain.permissions == "auto"
     asking = Settings(projects_root=tmp_path, permissions="ask")
     assert spec_for(asking, request).permissions == "ask"
@@ -105,12 +116,12 @@ def test_a_session_gets_a_browser_and_its_rules_only_when_the_deployment_names_o
     browsing = spec_for(named, request)
     # Asking for none by name, a session gets the one of the deployment.
     assert browsing.browser == Browser("server", "072d")
-    assert browsing.instructions.startswith(WOLFE)
+    assert browsing.instructions.startswith(WOLFE + TERMINAL)
     assert 'Your browser is the one called "server", device id 072d.' in browsing.instructions
     other = spec_for(named, SessionRequest(project="car", browser="laptop"))
     assert other.browser == Browser("laptop", "40cc")
     without = spec_for(named, SessionRequest(project="car", browser=""))
-    assert (without.browser, without.instructions) == (None, WOLFE)
+    assert (without.browser, without.instructions) == (None, WOLFE + TERMINAL)
     with pytest.raises(ApiError, match="No browser tablet"):
         spec_for(named, SessionRequest(project="car", browser="tablet"))
     # Turned on with none named: any that is connected, and the first one when one is.

@@ -68,6 +68,15 @@ class MediaShared(Message):
     note: str = ""
 
 
+class CommandSuggested(Message):
+    """A command the agent needs the person to run in their own terminal: one that asks for a
+    password, `sudo` or anything else only they can answer. One line, never run for them."""
+
+    type: Literal["command.suggested"] = "command.suggested"
+    command: str = Field(min_length=1, pattern=r"^[^\r\n]*$")
+    note: str = ""
+
+
 class Peer(Message):
     """Another session an agent can talk to."""
 
@@ -257,6 +266,7 @@ type Event = Annotated[
     | ToolResult
     | PermissionRequest
     | MediaShared
+    | CommandSuggested
     | PeersRequest
     | PeerMessage
     | JobsRequest

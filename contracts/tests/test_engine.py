@@ -27,6 +27,7 @@ EVENTS = [
     {"type": "tool.call", "call_id": "c1", "tool": "Bash", "input": {"command": "ls"}},
     {"type": "tool.result", "call_id": "c1", "output": "README.md", "is_error": False, "media": []},
     {"type": "permission.request", "request_id": "r1", "tool": "Bash", "input": {}},
+    {"type": "command.suggested", "command": "sudo apt install jq", "note": "It needs root."},
     {"type": "turn.finished", "outcome": "completed", "detail": None},
     {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": 1795365000}}},
 ]
@@ -106,3 +107,8 @@ def test_an_agent_orders_a_job_and_is_told_what_became_of_it() -> None:
     assert (job.paused, job.next_at) == (False, None)
     with pytest.raises(ValidationError):
         JobOrder.model_validate({"request_id": "j4", "action": "run"})
+
+
+def test_a_suggested_command_is_one_line() -> None:
+    with pytest.raises(ValidationError):
+        EVENT.validate_python({"type": "command.suggested", "command": "cd /\nrm -rf ."})
