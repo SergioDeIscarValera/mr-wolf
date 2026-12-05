@@ -10,7 +10,7 @@ type Socket = {
   send: ReturnType<typeof vi.fn>
   close: ReturnType<typeof vi.fn>
   onmessage?: (message: { data: string | Blob }) => void
-  onclose?: (event: { code: number }) => void
+  onclose?: (event: { code: number; reason?: string }) => void
 }
 let socket: Socket
 const STATE: BrowserState = {
@@ -110,6 +110,26 @@ test('a server that opens no browser says so and is not asked again', () => {
   act(() => socket.onclose?.({ code: 4404 }))
   expect(screen.getByText('This server opens no browser of its own.')).toBeTruthy()
   expect(api.browser).toHaveBeenCalledTimes(1)
+})
+
+test('a browser that could not be opened says why, and is asked again when the person says so', async () => {
+  render(<BrowserView />)
+  act(() => socket.onclose?.({ code: 4404, reason: 'browser_busy' }))
+  expect(screen.getByText(/open in a window of the server/)).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(api.browser).toHaveBeenCalledTimes(2)
+  act(() => socket.onclose?.({ code: 4404, reason: 'browser_failed' }))
+  expect(screen.getByText('The browser of the server did not start.')).toBeTruthy()
+})
+
+test('with no tab open it says how to open one, and an address written opens it', async () => {
+  render(<BrowserView />)
+  tell({ tabs: [], tab: '' })
+  expect(screen.getByText('No tab is open. Take control to go somewhere.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Close this tab' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  await userEvent.type(screen.getByLabelText('Address'), 'oil.example{Enter}')
+  expect(sent()).toEqual([{ type: 'go', to: 'address', url: 'oil.example' }])
 })
 
 test('tabs are closed from the view, this one or all the others, once the person has control', async () => {
