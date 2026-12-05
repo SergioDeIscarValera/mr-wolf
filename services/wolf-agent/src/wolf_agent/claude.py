@@ -11,6 +11,7 @@ from uuid import uuid4
 import claude_agent_sdk as sdk
 
 from wolf_agent.claude_browser import pinned
+from wolf_agent.claude_context import Limits, filled
 from wolf_agent.claude_events import QUESTION, models, translate, usage
 from wolf_agent.claude_files import LIMIT, Inbox, message, sender
 from wolf_agent.claude_jobs import job_tools
@@ -41,10 +42,12 @@ class _Stderr(deque[str]):
             raise EngineError(self.reason(error)) from error
 
 
-async def _ask_cli[T](request: Callable[[sdk.ClaudeSDKClient], Awaitable[T]]) -> T:
+async def _ask_cli[T](
+    request: Callable[[sdk.ClaudeSDKClient], Awaitable[T]], model: str | None = None
+) -> T:
     """One request to a CLI started for it, with no settings and no turn."""
     stderr = _Stderr()
-    options = sdk.ClaudeAgentOptions(setting_sources=[], stderr=stderr.append)
+    options = sdk.ClaudeAgentOptions(setting_sources=[], stderr=stderr.append, model=model)
     async with stderr.explained(), sdk.ClaudeSDKClient(options) as client:
         reply = await request(client)
     # A `return` inside reads to mypy as a path that may swallow the error and return nothing.
@@ -71,8 +74,14 @@ class ClaudeSession(Session):
         self,
         spec: SessionSpec,
         client: Callable[[sdk.ClaudeAgentOptions], sdk.ClaudeSDKClient] = sdk.ClaudeSDKClient,
+        limits: Limits | None = None,
     ) -> None:
         self._events: asyncio.Queue[wire.Event | None] = asyncio.Queue()
+        self._limits = limits
+        # The last share of its context each agent was said to fill, by the call of its
+        # sub-agent: None for the agent itself.
+        self._shares: dict[str | None, int] = {}
+        self._gauging: set[asyncio.Task[None]] = set()
         # What the session waits to be told, by the id of the request that asked for it.
         self._pending: dict[str, asyncio.Future[wire.Command]] = {}
         self._reading: asyncio.Task[None] | None = None
@@ -152,6 +161,8 @@ class ClaudeSession(Session):
     async def close(self) -> None:
         if self._reading is not None:
             self._reading.cancel()
+        for gauging in self._gauging:
+            gauging.cancel()
         await self._client.disconnect()
         self._inbox.close()
         self._events.put_nowait(None)
@@ -166,7 +177,9 @@ class ClaudeSession(Session):
         try:
             async for said in self._client.receive_messages():
                 if isinstance(said, sdk.AssistantMessage):
-                    self._working = True
+                    # A sub-agent left in the background goes on after the turn of its agent.
+                    self._working |= said.parent_tool_use_id is None
+                    self._gauge(said)
                 for event in translate(said):
                     self._emit(event)
         except Exception as error:
@@ -175,6 +188,26 @@ class ClaudeSession(Session):
             self._emit(wire.TurnFinished(outcome="failed", detail=self._stderr.reason(error)))
         # The CLI is gone: nothing more will come from this session.
         self._events.put_nowait(None)
+
+    def _gauge(self, said: sdk.AssistantMessage) -> None:
+        """Says how full the context of whoever replied is, when its share of it changed."""
+        used = filled(said.usage or {})
+        if self._limits is None or not used:
+            return
+        limits, parent = self._limits, said.parent_tool_use_id
+
+        async def report() -> None:
+            limit = await limits.of(said.model)
+            if limit is None or self._shares.get(parent) == (share := used * 100 // limit):
+                return
+            self._shares[parent] = share
+            self._emit(
+                wire.ContextReported(used=used, limit=limit, model=said.model, parent=parent)
+            )
+
+        gauging = asyncio.create_task(report())
+        self._gauging.add(gauging)
+        gauging.add_done_callback(self._gauging.discard)
 
     def _tools(self, spec: SessionSpec) -> sdk.McpSdkServerConfig:
         """What Mr. Wolf adds to the tools of the CLI: files to hand over, sessions to ask,
@@ -238,8 +271,13 @@ class ClaudeSession(Session):
 
 
 class ClaudeEngine(Engine):
+    def __init__(self) -> None:
+        self._limits = Limits(
+            lambda model: _ask_cli(lambda client: client.get_context_usage(), model)
+        )
+
     async def open(self, spec: SessionSpec) -> ClaudeSession:
-        session = ClaudeSession(spec)
+        session = ClaudeSession(spec, limits=self._limits)
         await session.connect()
         return session
 

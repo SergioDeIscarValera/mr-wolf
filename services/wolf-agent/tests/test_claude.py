@@ -8,6 +8,7 @@ import claude_agent_sdk as sdk
 import pytest
 
 from wolf_agent.claude import ClaudeEngine, ClaudeSession
+from wolf_agent.claude_context import Limits
 from wolf_agent.coauthor import git_env
 from wolf_agent.engine import Browser, Engine, EngineError, SessionSpec
 from wolf_contracts import engine as wire
@@ -253,6 +254,89 @@ async def test_a_prompt_sent_while_the_cli_works_alone_ends_with_its_own_answer(
         wire.Text(text="Clean."),
         wire.TurnFinished(outcome="completed"),
     ]
+    await session.close()
+
+
+async def test_a_sub_agent_still_working_after_its_turn_takes_no_end_from_the_next_prompt() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    asked = asyncio.Event()
+
+    async def answered(_client: FakeClient) -> sdk.AssistantMessage:
+        await asked.wait()
+        return says("Clean.")
+
+    inside = sdk.AssistantMessage(
+        content=[sdk.TextBlock(text="Counting.")], model="haiku", parent_tool_use_id="c2"
+    )
+    client.script = [says("Started."), DONE, inside, answered, DONE]
+    await session.connect()
+    client.prompted.set()
+    events = session.events()
+    assert [await anext(events) for _ in range(3)] == [
+        wire.Text(text="Started."),
+        wire.TurnFinished(outcome="completed"),
+        wire.Text(text="Counting.", parent="c2"),
+    ]
+    await session.send(wire.Prompt(text="Is the car clean?"))
+    asked.set()
+    # Its end is not taken for the end of a turn of the CLI that never began.
+    assert [await asyncio.wait_for(anext(events), 1) for _ in range(2)] == [
+        wire.Text(text="Clean."),
+        wire.TurnFinished(outcome="completed"),
+    ]
+    await session.close()
+
+
+def replies(model: str, tokens: int, parent: str | None = None) -> sdk.AssistantMessage:
+    return sdk.AssistantMessage(
+        content=[sdk.TextBlock(text="...")],
+        model=model,
+        parent_tool_use_id=parent,
+        usage={"input_tokens": 2, "cache_read_input_tokens": tokens - 12, "output_tokens": 10},
+    )
+
+
+async def test_each_agent_says_how_full_its_context_is_against_the_limit_of_its_model() -> None:
+    windows = {
+        "opus": {"isAutoCompactEnabled": True, "autoCompactThreshold": 967_000, "maxTokens": 10**6},
+        "haiku-4": {"isAutoCompactEnabled": False, "maxTokens": 200_000},
+    }
+    asked: list[str] = []
+
+    async def ask(model: str) -> dict[str, Any]:
+        asked.append(model)
+        await asyncio.sleep(0.01)
+        return windows[model]
+
+    session = ClaudeSession(SPEC, client=FakeClient, limits=Limits(ask))  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    client.script = [
+        replies("opus", 30_000),
+        replies("haiku-4", 20_000, parent="c2"),
+        # The same share of the same context again: nothing new to say.
+        replies("opus", 30_500),
+        replies("opus", 50_000),
+    ]
+    await session.connect()
+    client.prompted.set()
+    events = session.events()
+    told = [await asyncio.wait_for(anext(events), 1) for _ in range(7)]
+
+    def of(parent: str | None) -> list[wire.Event]:
+        return [
+            one for one in told if isinstance(one, wire.ContextReported) and one.parent == parent
+        ]
+
+    # Each agent in its own order: who is asked of the CLI first is not.
+    assert of(None) == [
+        wire.ContextReported(used=30_000, limit=967_000, model="opus"),
+        wire.ContextReported(used=50_000, limit=967_000, model="opus"),
+    ]
+    assert of("c2") == [
+        wire.ContextReported(used=20_000, limit=200_000, model="haiku-4", parent="c2")
+    ]
+    assert asked == ["opus", "haiku-4"]
     await session.close()
 
 
