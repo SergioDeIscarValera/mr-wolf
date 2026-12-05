@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -7,6 +8,7 @@ import claude_agent_sdk as sdk
 import pytest
 
 from wolf_agent.claude import ClaudeEngine, ClaudeSession
+from wolf_agent.coauthor import git_env
 from wolf_agent.engine import Browser, Engine, EngineError, SessionSpec
 from wolf_contracts import engine as wire
 
@@ -106,6 +108,15 @@ def test_a_session_gets_the_browser_only_when_its_spec_says_so() -> None:
     own = SessionSpec(cwd=Path("/srv/project"), browser=Browser("server", "072d"))
     held: FakeClient = ClaudeSession(own, client=FakeClient)._client  # type: ignore[arg-type, assignment]
     assert set(held.options.hooks or {}) == {"PreToolUse", "PostToolUseFailure"}
+
+
+def test_a_session_with_a_co_author_has_git_sign_and_the_cli_stay_quiet() -> None:
+    plain: FakeClient = ClaudeSession(SPEC, client=FakeClient)._client  # type: ignore[arg-type, assignment]
+    assert (plain.options.env, plain.options.settings) == ({}, None)
+    spec = SessionSpec(cwd=Path("/srv/project"), coauthor="Mr. Wolf <1+wolf[bot]@example.com>")
+    signed: FakeClient = ClaudeSession(spec, client=FakeClient)._client  # type: ignore[arg-type, assignment]
+    assert signed.options.env == git_env("Mr. Wolf <1+wolf[bot]@example.com>")
+    assert json.loads(signed.options.settings or "") == {"attribution": {"commit": ""}}
 
 
 async def test_a_turn_that_breaks_still_ends() -> None:

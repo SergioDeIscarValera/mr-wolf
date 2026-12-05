@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from wolf_agent.usage import LIMITS
-from wolf_api.settings import Settings
+from wolf_api.settings import COAUTHOR, Settings
 
 
 def test_the_projects_root_is_all_a_deployment_must_set(tmp_path: Path) -> None:
@@ -102,3 +102,12 @@ def test_a_session_has_a_terminal_unless_the_deployment_turns_it_off(tmp_path: P
     assert not Settings.from_env(env | {"WOLF_TERMINAL": "off"}).terminal
     with pytest.raises(ValueError, match="not one of: on, off"):
         Settings.from_env(env | {"WOLF_TERMINAL": "no"})
+
+
+def test_commits_are_signed_by_mr_wolf_unless_the_deployment_turns_it_off(tmp_path: Path) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path)}
+    assert Settings.from_env(env).coauthor == COAUTHOR
+    assert Settings.from_env(env | {"WOLF_COAUTHOR": ""}).coauthor == COAUTHOR
+    assert Settings.from_env(env | {"WOLF_COAUTHOR": "off"}).coauthor is None
+    with pytest.raises(ValueError, match="WOLF_COAUTHOR"):
+        Settings.from_env(env | {"WOLF_COAUTHOR": "yes"})

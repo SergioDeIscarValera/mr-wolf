@@ -11,6 +11,9 @@ from wolf_agent.engine import Permissions
 from wolf_agent.usage import LIMITS, PACED
 from wolf_contracts.engine import Effort
 
+# The bot of the Mr. Wolf GitHub App: GitHub shows its logo beside the person on a commit.
+COAUTHOR = "Mr. Wolf <365276186+mr-wolf-agent[bot]@users.noreply.github.com>"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -38,6 +41,8 @@ class Settings:
     secret: str | None = None
     # Whether each session has a terminal of this machine for the person to type in.
     terminal: bool = True
+    # Who signs every commit of a session beside the person. None: nobody.
+    coauthor: str | None = COAUTHOR
 
     def __post_init__(self) -> None:
         if self.browser and self.browser not in (self.browsers or {}):
@@ -75,6 +80,9 @@ class Settings:
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
             terminal=_switch("WOLF_TERMINAL", env.get("WOLF_TERMINAL") or "on"),
+            coauthor=COAUTHOR
+            if _switch("WOLF_COAUTHOR", env.get("WOLF_COAUTHOR") or "on")
+            else None,
             data_dir=Path(data).expanduser().resolve()
             if (data := env.get("WOLF_DATA_DIR"))
             else None,

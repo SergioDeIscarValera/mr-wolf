@@ -1,0 +1,22 @@
+#!/bin/sh
+# Every hook git runs for a session, by the name of the hook. The repository's own hook runs
+# as it would without this directory; prepare-commit-msg then adds the session's co-author.
+hook=$(basename "$0")
+here=$(cd "$(dirname "$0")" && pwd -P)
+own=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || own="$(git rev-parse --git-common-dir)/hooks"
+if [ ! -x "$own/$hook" ] || [ "$(cd "$own" && pwd -P)" = "$here" ]; then
+    own=
+fi
+
+if [ "$hook" != prepare-commit-msg ]; then
+    [ -n "$own" ] && exec "$own/$hook" "$@"
+    exit 0
+fi
+
+if [ -n "$own" ]; then
+    "$own/$hook" "$@" || exit
+fi
+trailer=$(git config wolf.trailer)
+if [ -n "$trailer" ] && [ "$(git config --bool wolf.coauthor)" != false ]; then
+    git interpret-trailers --in-place --if-exists addIfDifferent --trailer "$trailer" "$1"
+fi

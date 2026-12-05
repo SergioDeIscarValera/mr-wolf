@@ -33,6 +33,8 @@ class SessionSpec:
     permissions: Permissions = "ask"
     # Whether the person has a terminal of the machine to run what the agent hands them.
     terminal: bool = False
+    # Who signs every commit of the session beside the person, as `Name <email>`. None: nobody.
+    coauthor: str | None = None
 
 
 class EngineError(Exception):
