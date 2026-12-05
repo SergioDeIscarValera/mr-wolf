@@ -46,6 +46,8 @@ a status and a `Problem`: `engine_failed` (502) carries what the engine said,
 Every event of a session gets a `seq`, starting at 1, and so does every prompt
 it is sent and every answer to a question: the stream is the whole transcript. A reader that drops
 reconnects with `after` set to the last `seq` it saw and misses nothing.
+Each frame also carries `at`, when the API took it in, in seconds since 1970:
+how long the agent has worked is counted from it.
 
 ## Settings
 
