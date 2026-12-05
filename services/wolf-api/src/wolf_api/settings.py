@@ -36,6 +36,8 @@ class Settings:
     browser_profile: Path | None = None
     password_hash: str | None = None
     secret: str | None = None
+    # Whether each session has a terminal of this machine for the person to type in.
+    terminal: bool = True
 
     def __post_init__(self) -> None:
         if self.browser and self.browser not in (self.browsers or {}):
@@ -72,6 +74,7 @@ class Settings:
             else None,
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
+            terminal=_switch("WOLF_TERMINAL", env.get("WOLF_TERMINAL") or "on"),
             data_dir=Path(data).expanduser().resolve()
             if (data := env.get("WOLF_DATA_DIR"))
             else None,
@@ -104,6 +107,12 @@ def _named(text: str) -> dict[str, str] | None:
         return {}
     pairs = (pair.split("=") for pair in text.split(","))
     return {name.strip(): device.strip() for name, device in pairs}
+
+
+def _switch(name: str, text: str) -> bool:
+    if text not in ("on", "off"):
+        raise ValueError(f"{name} is {text!r}, not one of: on, off")
+    return text == "on"
 
 
 def _permissions(text: str) -> Permissions:

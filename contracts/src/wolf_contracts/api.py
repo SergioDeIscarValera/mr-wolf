@@ -218,6 +218,8 @@ class Options(Message):
     browser: str = ""
     # Whether that browser is opened by this machine, and so can be watched and driven.
     watchable: bool = False
+    # Whether a session has a terminal on this machine for the person to type in.
+    terminal: bool = False
 
 
 class Frame(Message):
@@ -259,6 +261,34 @@ class Problem(Message):
 BROWSER_INPUT: TypeAdapter[BrowserInput] = TypeAdapter(BrowserInput)
 
 
+class TerminalSize(Message):
+    """How many characters fit across the terminal of the viewer, and how many lines."""
+
+    type: Literal["resize"] = "resize"
+    cols: int = Field(ge=1, le=1000)
+    rows: int = Field(ge=1, le=1000)
+
+
+class TerminalCommand(Message):
+    """A command to leave written at the prompt, for the person to run with a key of their own.
+    Only when the shell is waiting at its prompt: never into a program that is open in it."""
+
+    type: Literal["command"] = "command"
+    command: str = Field(min_length=1, max_length=4096, pattern=r"^[^\r\n]*$")
+
+
+type TerminalInput = Annotated[TerminalSize | TerminalCommand, Field(discriminator="type")]
+
+TERMINAL_INPUT: TypeAdapter[TerminalInput] = TypeAdapter(TerminalInput)
+
+
+class TerminalWritten(Message):
+    """Whether a `command` was left at the prompt, or the shell had a program open in it."""
+
+    type: Literal["written"] = "written"
+    written: bool
+
+
 class _FieldsUntitled(GenerateJsonSchema):
     """A title on every field becomes a type of its own in generated code."""
 
@@ -278,6 +308,7 @@ def schema() -> dict[str, Any]:
         JobChange,
         Change,
         BrowserState,
+        TerminalWritten,
         Options,
         Frame,
         UsageStatus,
@@ -291,12 +322,18 @@ def schema() -> dict[str, Any]:
     event = EVENT.json_schema(schema_generator=_FieldsUntitled)
     command = COMMAND.json_schema(schema_generator=_FieldsUntitled)
     browsing = BROWSER_INPUT.json_schema(schema_generator=_FieldsUntitled)
+    typing = TERMINAL_INPUT.json_schema(schema_generator=_FieldsUntitled)
     definitions = (
-        served["$defs"] | event.pop("$defs") | command.pop("$defs") | browsing.pop("$defs")
+        served["$defs"]
+        | event.pop("$defs")
+        | command.pop("$defs")
+        | browsing.pop("$defs")
+        | typing.pop("$defs")
     )
+    inputs = {"BrowserInput": browsing, "TerminalInput": typing}
     return {
         "$id": f"mr-wolf/api/v{VERSION}",
-        "$defs": definitions | {"Event": event, "Command": command, "BrowserInput": browsing},
+        "$defs": definitions | {"Event": event, "Command": command} | inputs,
     }
 
 

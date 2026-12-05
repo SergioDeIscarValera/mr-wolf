@@ -1,10 +1,12 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { type Side, Beside } from '@/components/Beside'
 import { BrowserView } from '@/components/BrowserView'
 import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
 import { Logo, Wordmark } from '@/components/Logo'
 import { Sidebar } from '@/components/Sidebar'
+import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
 import type { SessionChange } from '@/contracts.gen'
 import { useChoice } from '@/hooks/useChoice'
@@ -12,30 +14,67 @@ import { useKept } from '@/hooks/useKept'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
+import { loadedTerminal, preloadTerminal } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
+
+// As wide as the chat and what stands beside it are shown together.
+const WIDE = '(min-width: 1024px)'
 
 export default function App({ onLogout }: { onLogout?: () => void }) {
   const { projects, sessions, jobs, usage, options, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   // The list of jobs takes the place of the chat while it is asked for.
   const [listing, setListing] = useState(false)
-  // The browser the selected session works on, beside the chat when wide and over it when narrow.
-  const [watching, setWatching] = useState(false)
+  // What stands beside the chat when wide and over it when narrow: the browser the selected
+  // session works on, or its terminal.
+  const [side, setSide] = useState<Side>()
+  // The terminal stays drawn while the browser is looked at, so it shows what it showed.
+  const [terminal, setTerminal] = useState(false)
+  // The emulator of the terminal weighs more than the rest of the screen: it comes when asked
+  // for, and no Suspense holds it back once it is here.
+  const [TerminalView, setTerminalView] = useState(loadedTerminal)
+  useEffect(() => {
+    if (terminal && !TerminalView) void preloadTerminal().then((loaded) => setTerminalView(() => loaded))
+  }, [terminal, TerminalView])
+  // A command for the prompt of the terminal, and text for the message to the session; `n`
+  // tells one request from the next, even of the same text.
+  const [command, setCommand] = useState<{ text: string; n: number }>()
+  const [draft, setDraft] = useState<{ text: string; n: number }>()
   const [failure, setFailure] = useState<string>()
   // On a narrow screen the sessions and projects are a drawer: whether it is out.
   const [menu, setMenu] = useState(false)
   // On a wide one they stand beside the chat, until put away.
   const [folded, setFolded] = useKept('wolf.sidebar.folded')
-  const watch = useCallback(() => {
-    setWatching(true)
+  const show = useCallback((next: Side) => {
+    setSide(next)
+    if (next === 'terminal') setTerminal(true)
     setListing(false)
     setMenu(false)
   }, [])
+  const watch = useCallback(() => show('browser'), [show])
+  const type = useCallback(
+    (text?: string) => {
+      show('terminal')
+      if (text) setCommand((last) => ({ text, n: (last?.n ?? 0) + 1 }))
+    },
+    [show],
+  )
+  const send = useCallback((text: string) => {
+    if (!text) return
+    setDraft((last) => ({ text: `\`\`\`\n${text}\n\`\`\``, n: (last?.n ?? 0) + 1 }))
+    // Narrow, the chat is under the terminal: it comes back, with the message to read over.
+    if (!window.matchMedia(WIDE).matches) setSide(undefined)
+  }, [])
   const session = sessions.find(({ id }) => id === selected)
+  // Only a session that drives the browser of the server has it to show.
+  const watchable = Boolean(session && options?.watchable && session.browser === options.browser)
   const select = (id: string) => {
     setSelected(id)
     setListing(false)
-    setWatching(false)
+    setSide(undefined)
+    setTerminal(false)
+    setCommand(undefined)
+    setDraft(undefined)
     setMenu(false)
   }
   // What the last session was set to is what the next one starts on.
@@ -149,7 +188,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           listing={listing}
           onJobs={() => {
             setListing(true)
-            setWatching(false)
+            setSide(undefined)
             setMenu(false)
           }}
           onSelect={select}
@@ -173,15 +212,16 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             onDelete={(job) => void shelve(() => api.deleteJob(job.id))}
           />
         ) : session ? (
-          <div className={cn('min-w-0 flex-1', watching ? 'hidden lg:flex' : 'flex')}>
+          <div className={cn('min-w-0 flex-1', side ? 'hidden lg:flex' : 'flex')}>
             <Chat
               key={session.id}
               session={session}
               options={options}
               onChange={change}
               onTurn={refresh}
-              // Only a session that drives the browser of the server has it to show.
-              onWatch={options?.watchable && session.browser === options.browser && !watching ? watch : undefined}
+              onWatch={watchable && side !== 'browser' ? watch : undefined}
+              onTerminal={options?.terminal ? type : undefined}
+              draft={draft}
             />
           </div>
         ) : (
@@ -203,9 +243,24 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             </div>
           </main>
         )}
-        {watching && session && !listing && (
-          <div className="flex min-w-0 flex-1 lg:border-l">
-            <BrowserView onClose={() => setWatching(false)} />
+        {side && session && !listing && (
+          <div className="flex min-w-0 flex-1 flex-col lg:border-l">
+            <Beside
+              tabs={[...(watchable ? (['browser'] as const) : []), ...(options?.terminal ? (['terminal'] as const) : [])]}
+              shown={side}
+              onShow={show}
+              onClose={() => setSide(undefined)}
+            />
+            {side === 'browser' && <BrowserView />}
+            {terminal && (
+              <div className={cn('min-h-0 flex-1', side === 'terminal' ? 'flex' : 'hidden')}>
+                {TerminalView ? (
+                  <TerminalView session={session.id} command={command} onSend={send} />
+                ) : (
+                  <Spinner className="m-auto size-5 text-muted-foreground" />
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

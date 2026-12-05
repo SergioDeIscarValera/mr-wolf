@@ -31,6 +31,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /jobs` | Lists the scheduled jobs, by name |
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
+| `WS /sessions/{id}/terminal` | The terminal of a session: what its shell says as bytes, and back what is typed as bytes, its size and a command to leave at its prompt as text |
 | `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys and where to go |
 | `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does |
 | `GET /usage` | Measures the account and returns it beside the limits |
@@ -61,7 +62,8 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `WOLF_BROWSER` | the first of them | The browser a session gets when it asks for none by name, and the one every job gets |
 | `WOLF_BROWSER_COMMAND` | unset | How the browser of this machine is started, as `brave` or `brave-browser`. Set, the API opens it for the sessions that drive it and closes it when nobody does |
 | `WOLF_BROWSER_PROFILE` | one of its own | The directory of the profile that browser runs on. Set to the profile the browser already uses, it comes with its extension and its logins, and nothing else may have that profile open |
-| `WOLF_IDLE_SECONDS` | `900` | How long a session sits untouched before its engine process is let go. Its next prompt starts another, which resumes it |
+| `WOLF_TERMINAL` | `on` | Gives each session a terminal of this machine for the person to type in. `off`, none |
+| `WOLF_IDLE_SECONDS` | `900` | How long a session sits untouched before its engine process is let go. Its next prompt starts another, which resumes it. With four fifths of `WOLF_MEMORY` taken, every idle one is let go at once |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
 | `WOLF_EFFORT` | `medium` | How hard every session thinks: `low`, `medium`, `high`, `xhigh` or `max` |
@@ -79,6 +81,8 @@ reconnects with `after` set to the last `seq` it saw and misses nothing.
 | `runs` | What makes a job happen: a new session for each run that is due |
 | `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
 | `view` | The browser in a chat: its picture going out when it changes, a hand on it coming in |
+| `terminal` | `Terminals`: the shell of each session, on a terminal of its own |
+| `console` | The terminal in a chat: what its shell says going out, what is typed coming in |
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
 | `auth` | The password hash, the signed token and the limit on wrong attempts |
@@ -154,6 +158,22 @@ locked screen draws none, while it still answers a request for a picture.
 What the viewer does on the picture, pointer and keys, is done on the page,
 but only while no session is at work on the browser: it is the agent's until
 its turn ends or it stops to ask. Looking at another tab is always allowed.
+
+## The terminal of a session
+
+With `WOLF_TERMINAL` on, `WS /sessions/{id}/terminal` starts the login shell of
+the user who runs the API, in the directory of the project, the first time it
+is watched. It is a terminal of its own, so `sudo` asks for its password there.
+It starts without the `WOLF_` settings, which hold the password hash and the
+signing key. It outlives its viewers, and one who comes back is shown the end
+of what it said; closing the session hangs up on it and on what it runs. A
+viewer that cannot keep up makes the shell wait, as a slow terminal does. A
+burst of output is gathered for two milliseconds and goes out as one frame; an
+echo of a key, small, goes at once.
+
+A `command` is written at the prompt and never run: the person runs it with a
+key of their own. It is written only while the shell waits at its prompt, never
+into a program open in it, and it clears what was half typed first.
 
 ## Login
 

@@ -81,6 +81,12 @@ export const api = {
     socket.binaryType = 'blob'
     return socket
   },
+  /** The terminal of a session: what its shell says as bytes, and a hand on it. */
+  terminal: (id: string) => {
+    const socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/sessions/${id}/terminal`)
+    socket.binaryType = 'arraybuffer'
+    return socket
+  },
   /** Says which list changed, each time one does. */
   changes: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/changes`),
   stream: (id: string, after: number) => {

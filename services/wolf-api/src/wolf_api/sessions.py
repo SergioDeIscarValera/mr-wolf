@@ -14,7 +14,7 @@ from typing import Literal, Protocol
 from uuid import uuid4
 
 from wolf_agent.engine import Browser, EngineError, Session, SessionSpec
-from wolf_agent.persona import WOLFE, browser_note
+from wolf_agent.persona import TERMINAL, WOLFE, browser_note
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
@@ -79,14 +79,16 @@ def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
     if directory is None:
         raise ApiError(404, "project_not_found", f"No project {request.project}.")
     browser = browser_for(settings, request.browser)
+    rules = WOLFE + TERMINAL if settings.terminal else WOLFE
     return SessionSpec(
         cwd=directory,
         resume=request.resume,
-        instructions=WOLFE + browser_note(browser) if browser else WOLFE,
+        instructions=rules + browser_note(browser) if browser else rules,
         model=request.model or settings.model,
         effort=request.effort or settings.effort,
         browser=browser,
         permissions=settings.permissions,
+        terminal=settings.terminal,
     )
 
 
@@ -385,7 +387,8 @@ class LiveSession:
     async def deliver(self, letter: Letter) -> bool:
         """Takes a message from another session: read at once when idle, when its turn ends
         when not. Says whether it had to wait."""
-        if self.state == "closed":
+        if self.state == "closed" or self._closing:
+            # On its way out its engine is gone too: a message read now has nobody to read it.
             raise ApiError(409, "session_closed", "That session is closed.")
         if self.state == "busy" or self._inbox:
             self._inbox.append(letter)

@@ -3,6 +3,7 @@ from pydantic import ValidationError
 
 from wolf_contracts.api import (
     BROWSER_INPUT,
+    TERMINAL_INPUT,
     BrowserState,
     BrowserTab,
     CloseTab,
@@ -16,6 +17,8 @@ from wolf_contracts.api import (
     SessionChange,
     SessionInfo,
     SessionRequest,
+    TerminalCommand,
+    TerminalSize,
     schema,
 )
 from wolf_contracts.engine import Prompt, Text
@@ -133,3 +136,18 @@ def test_a_viewer_is_told_what_the_browser_shows_and_says_what_to_do_with_it() -
     with pytest.raises(ValidationError):
         BROWSER_INPUT.validate_python({"type": "scale", "scale": 0.1})
     assert {"BrowserState", "BrowserInput", "Pointer"} <= schema()["$defs"].keys()
+
+
+def test_a_terminal_is_sized_and_given_one_line_to_leave_at_its_prompt() -> None:
+    assert TERMINAL_INPUT.validate_python({"type": "resize", "cols": 80, "rows": 24}) == (
+        TerminalSize(cols=80, rows=24)
+    )
+    asked = TERMINAL_INPUT.validate_python({"type": "command", "command": "sudo apt install jq"})
+    assert asked == TerminalCommand(command="sudo apt install jq")
+    # A second line would run the first: whatever is left at the prompt waits for its key.
+    for broken in ("ls\nrm -rf ~", "ls\r", ""):
+        with pytest.raises(ValidationError):
+            TERMINAL_INPUT.validate_python({"type": "command", "command": broken})
+    with pytest.raises(ValidationError):
+        TERMINAL_INPUT.validate_python({"type": "resize", "cols": 0, "rows": 24})
+    assert {"TerminalInput", "TerminalWritten"} <= schema()["$defs"].keys()

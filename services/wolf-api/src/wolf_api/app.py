@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
-from wolf_api import errors, routes, runs, stream, view
+from wolf_api import console, errors, memory, routes, runs, stream, view
 from wolf_api.browser import ManagedBrowser
 from wolf_api.changes import Changes
 from wolf_api.context import Context
@@ -19,17 +19,33 @@ from wolf_api.jobs import Jobs
 from wolf_api.registry import DiskRegistry, MemoryRegistry, SessionRegistry
 from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
+from wolf_api.terminal import Terminals
 
 log = logging.getLogger(__name__)
 
 
+# The share of its memory a deployment may hold before its idle engines go at once.
+SHORT = 0.8
+
+
+async def let_go(registry: SessionRegistry, after: float, taken: float) -> None:
+    """Lets go of the engine of each session left alone for `after` seconds, or of every
+    idle one when memory runs short: better an engine that starts again than a process
+    ended for memory in the middle of its work."""
+    short = taken >= SHORT
+    for session in registry.all():
+        if await session.rest(0 if short else after):
+            log.info(
+                "session %s rests: its engine is released%s",
+                session.id,
+                f", {taken:.0%} of the memory is taken" if short else "",
+            )
+
+
 async def _rest(registry: SessionRegistry, after: float) -> None:
-    """Every minute, lets go of the engine of each session left alone for `after` seconds."""
     while True:
         await asyncio.sleep(60)
-        for session in registry.all():
-            if await session.rest(after):
-                log.info("session %s rests: its engine is released", session.id)
+        await let_go(registry, after, memory.taken())
 
 
 def create_app(
@@ -38,6 +54,7 @@ def create_app(
     registry: SessionRegistry | None = None,
     jobs: Jobs | None = None,
     browser: ManagedBrowser | None = None,
+    terminals: Terminals | None = None,
 ) -> FastAPI:
     data = settings.data_dir
     if registry is None and data is not None:
@@ -50,7 +67,13 @@ def create_app(
         own = (data or Path(tempfile.gettempdir()) / "mr-wolf") / "browser"
         profile = settings.browser_profile or own
         browser = ManagedBrowser(settings.browser_command, profile)
-    context = Context(engine, settings, registry, registry.jobs, changes, browser)
+    if not settings.terminal:
+        terminals = None
+    elif terminals is None and Terminals.available():
+        terminals = Terminals()
+    elif terminals is None:
+        log.warning("no terminal for the sessions: this machine has no setsid")
+    context = Context(engine, settings, registry, registry.jobs, changes, browser, terminals)
     sessions = registry
 
     def mine(session: LiveSession) -> bool:
@@ -83,6 +106,8 @@ def create_app(
             await session.close()
         if browser is not None:
             await browser.close()
+        if terminals is not None:
+            await terminals.close_all()
 
     app = FastAPI(title="Mr. Wolf", lifespan=lifespan)
     app.state.context = context
@@ -91,4 +116,5 @@ def create_app(
     app.include_router(routes.router)
     app.include_router(stream.router)
     app.include_router(view.router)
+    app.include_router(console.router)
     return app

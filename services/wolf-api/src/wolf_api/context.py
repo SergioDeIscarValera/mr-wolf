@@ -14,6 +14,7 @@ from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.registry import SessionRegistry
 from wolf_api.settings import Settings
+from wolf_api.terminal import Terminals
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,8 @@ class Context:
     changes: Changes
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
+    # The terminals of the sessions, when the deployment gives them one.
+    terminals: Terminals | None = None
     attempts: auth.Attempts = field(default_factory=auth.Attempts)
 
 

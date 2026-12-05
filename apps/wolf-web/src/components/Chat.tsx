@@ -21,6 +21,10 @@ interface Props {
   onTurn: () => void
   /** Set when this session holds the browser the server opens: the way to see it. */
   onWatch?: () => void
+  /** Set when the session has a terminal: opens it, with a command at its prompt when given. */
+  onTerminal?: (command?: string) => void
+  /** Text for the message to the session, from elsewhere; `n` changes with each. */
+  draft?: { text: string; n: number }
 }
 
 const NEAR_PX = 80
@@ -30,7 +34,7 @@ const HAND_MS = 1000
 const PAGE = 150
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch }: Props) {
+export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onTerminal, draft }: Props) {
   const { transcript, connected } = useSession(session.id)
   const { items, busy, last } = transcript
   const [shown, setShown] = useState(PAGE)
@@ -186,6 +190,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               answered={item.kind === 'permission' && answered.includes(item.request.request_id)}
               onAnswer={answer}
               onReply={reply}
+              onTerminal={onTerminal}
             />
           ))}
           {busy && (
@@ -206,6 +211,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         )}
         <Composer
           busy={busy}
+          draft={draft}
           controls={
             <div className="flex min-w-0 flex-wrap items-center gap-x-1">
               <Thinking
@@ -234,6 +240,13 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
       <SessionPanel
         web={web}
         onClose={() => setPanel(false)}
+        onTerminal={
+          onTerminal &&
+          (() => {
+            setPanel(false)
+            onTerminal()
+          })
+        }
         onWatch={
           onWatch &&
           (() => {

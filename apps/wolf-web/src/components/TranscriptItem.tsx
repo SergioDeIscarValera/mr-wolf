@@ -1,10 +1,12 @@
-import { memo, useState, type ReactNode } from 'react'
+import { memo, useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
 import { MediaList } from '@/components/MediaList'
 import { QuestionCard } from '@/components/QuestionCard'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
+import { copy } from '@/lib/clipboard'
+import { preloadTerminal } from '@/lib/terminal'
 import type { Item } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -32,6 +34,8 @@ interface Props {
   answered: boolean
   onAnswer: (requestId: string, allow: boolean) => void
   onReply: (requestId: string, answers: Record<string, string>) => void
+  /** Set when the session has a terminal: opens it with a command written at its prompt. */
+  onTerminal?: (command: string) => void
 }
 
 /** Drawn again only when its own item changes: a transcript grows one item at a time. */
@@ -41,6 +45,7 @@ export const TranscriptItem = memo(function TranscriptItem({
   answered,
   onAnswer,
   onReply,
+  onTerminal,
 }: Props) {
   switch (item.kind) {
     case 'prompt':
@@ -72,6 +77,8 @@ export const TranscriptItem = memo(function TranscriptItem({
           <MediaList session={session} media={item.media} from={t('media.shared')} />
         </div>
       )
+    case 'command':
+      return <Command item={item} onTerminal={onTerminal} />
     case 'text':
       return (
         <div className="text-sm">
@@ -139,6 +146,46 @@ export const TranscriptItem = memo(function TranscriptItem({
     }
   }
 })
+
+/** A command only the person can run: their terminal, with it written at the prompt, or a copy. */
+function Command({ item, onTerminal }: { item: Extract<Item, { kind: 'command' }>; onTerminal?: (command: string) => void }) {
+  const [copied, setCopied] = useState(false)
+  // Its button is what a person presses next: the terminal is fetched while they read.
+  const terminal = Boolean(onTerminal)
+  useEffect(() => {
+    if (terminal) void preloadTerminal().catch(() => {})
+  }, [terminal])
+  return (
+    <div className="space-y-2.5 rounded-lg border border-primary/40 bg-primary/5 p-3">
+      <p className="flex items-center gap-2">
+        <Icon name="terminal" className="text-[1.125rem]! text-primary" />
+        <span className="font-medium">{t('command.title')}</span>
+      </p>
+      {item.note && <p className="text-sm leading-relaxed">{item.note}</p>}
+      <pre className={cn(block, '[overflow-wrap:anywhere]')}>
+        <span className="text-muted-foreground select-none">$ </span>
+        {item.command}
+      </pre>
+      <div className="flex flex-wrap items-center gap-2">
+        {onTerminal && (
+          <Button size="sm" onClick={() => onTerminal(item.command)}>
+            <Icon name="terminal" className="text-[1rem]!" />
+            {t('command.run')}
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void copy(item.command).then(setCopied)}
+        >
+          <Icon name={copied ? 'check' : 'content_copy'} className="text-[1rem]!" />
+          {t(copied ? 'command.copied' : 'command.copy')}
+        </Button>
+        {onTerminal && <span className="text-xs text-muted-foreground">{t('command.hint')}</span>}
+      </div>
+    </div>
+  )
+}
 
 /** The tool an agent messages another session with, as the engine names it. */
 const MESSAGE = 'mcp__wolf__message_session'

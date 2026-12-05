@@ -4,7 +4,6 @@ import asyncio
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -15,6 +14,7 @@ from wolf_agent.claude_events import QUESTION, models, translate, usage
 from wolf_agent.claude_files import LIMIT, Inbox, message, sender
 from wolf_agent.claude_jobs import job_tools
 from wolf_agent.claude_peers import NATIVE, peer_tools
+from wolf_agent.claude_terminal import suggester
 from wolf_agent.engine import Engine, EngineError, Session, SessionSpec
 from wolf_contracts import engine as wire
 
@@ -101,7 +101,7 @@ class ClaudeSession(Session):
                 extra_args={"chrome": None} if spec.browser else {},
                 # Held to its own browser, when it was given one by its device.
                 hooks=pinned(spec.browser) if spec.browser and spec.browser.device else None,
-                mcp_servers={"wolf": self._tools(spec.cwd)},
+                mcp_servers={"wolf": self._tools(spec)},
                 disallowed_tools=NATIVE,
                 # One message of the CLI carries a whole file when a tool reads one: the megabyte
                 # the SDK allows by default is less than a PDF of a few pages.
@@ -119,6 +119,11 @@ class ClaudeSession(Session):
             yield event
 
     async def send(self, command: wire.Command) -> None:
+        # A CLI that died is found out here before its reader says so.
+        async with self._stderr.explained():
+            await self._send(command)
+
+    async def _send(self, command: wire.Command) -> None:
         match command:
             case wire.Prompt():
                 self._cancel = None
@@ -165,10 +170,16 @@ class ClaudeSession(Session):
         # The CLI is gone: nothing more will come from this session.
         self._events.put_nowait(None)
 
-    def _tools(self, cwd: Path) -> sdk.McpSdkServerConfig:
+    def _tools(self, spec: SessionSpec) -> sdk.McpSdkServerConfig:
         """What Mr. Wolf adds to the tools of the CLI: files to hand over, sessions to ask,
-        jobs to schedule."""
-        tools = [sender(cwd, self._emit), *peer_tools(self._request), *job_tools(self._request)]
+        jobs to schedule, and commands for the terminal of the person when they have one."""
+        tools = [
+            sender(spec.cwd, self._emit),
+            *peer_tools(self._request),
+            *job_tools(self._request),
+        ]
+        if spec.terminal:
+            tools.append(suggester(self._emit))
         return sdk.create_sdk_mcp_server("wolf", tools=tools)
 
     async def _request(self, asking: Callable[[str], wire.Event]) -> wire.Command:
