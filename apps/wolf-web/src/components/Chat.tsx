@@ -147,7 +147,11 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           else if (reading && box.scrollTop < was.current) following.current = false
           was.current = box.scrollTop
         }}
-        onWheel={touch}
+        // A wheel turned down is not a reader going up, though the browser, still easing to
+        // the end there was, pulls the chat back from the end there is now.
+        onWheel={({ deltaY }) => {
+          if (deltaY < 0) touch()
+        }}
         onTouchMove={touch}
         onKeyDown={touch}
         // The bar at its side, dragged.

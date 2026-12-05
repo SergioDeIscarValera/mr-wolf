@@ -42,3 +42,6 @@ compose.override.yaml
 
 # Worktrees Claude Code makes for its subagents
 .claude/worktrees/
+
+# Notes for the agent that only this machine needs
+CLAUDE.local.md

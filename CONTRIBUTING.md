@@ -114,3 +114,29 @@ WOLF_BROWSER_COMMAND=chromium uv run --frozen pytest services -m screen
 Update `CHANGELOG.md`, open the pull request into `main` and merge it. The
 release workflow tags the merge, publishes the notes and opens the back-merge
 into `develop`. Never open a pull request from `main` itself.
+
+## Working on it from itself
+
+A deployment can carry the work on its own code: a session in a project that
+is a clone of this repository, on the machine the deployment runs on.
+
+- **Two checkouts.** The one the deployment runs is moved by `./wolf update`
+  and by nothing else. The work happens in the clone, which is a project like
+  any other. Never edit the checkout that is running, and never run its
+  `./wolf up`, `down` or `update --force` from a session: the restart ends the
+  session that asked for it.
+- **Try it under another name.** Give the clone an `infra/.env` with a
+  `WOLF_NAME` and ports of its own and run `./wolf up` in it: the branch is
+  served beside the released one, for the maintainer to look at before the
+  pull request. See [infra/README.md](infra/README.md).
+- **Run the lanes.** The gate with every commit; the screen lane for anything
+  seen in the web; the live lanes before a release. The scenario that drives a
+  real browser needs the profile to itself: not while the deployment has its
+  browser open.
+- **Deploy when told.** Once the release is merged and tagged, run
+  `./wolf update --later` in the checkout of the deployment and end the turn.
+  It moves when no session is working, goes back by itself if the release
+  does not start, and `./wolf status` says which of the two happened.
+
+What only one machine knows, where its deployment lives or which browser it
+has, goes in a `CLAUDE.local.md` in the clone, which git never sees.

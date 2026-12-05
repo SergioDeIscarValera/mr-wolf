@@ -16,12 +16,14 @@ import subprocess
 import sys
 import time
 import urllib.request
+from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 ENV = REPO / "infra" / ".env"
-SERVICE = "wolf-api.service"
-UPDATE = "wolf-update"
+# What a deployment is called where the machine has one: its units carry the name.
+NAME = "wolf"
 RELEASE = re.compile(r"refs/tags/v(\d+)\.(\d+)\.(\d+)$")
 COMPOSE = ("docker", "compose", "--env-file", str(ENV), "-f", str(REPO / "infra" / "compose.yaml"))
 PORTS = ("WOLF_WEB_PORT", "WOLF_API_PORT")
@@ -30,6 +32,8 @@ WEB = REPO / "apps" / "wolf-web"
 MODES = ("container", "built")
 LOCAL = "127.0.0.1"
 SHORTEST = 12
+# How long an update waits for the sessions to be done, and how often it looks.
+PATIENCE, LOOKS_EVERY = 6 * 3600, 30
 
 
 def read_env(text: str) -> dict[str, str]:
@@ -51,6 +55,8 @@ def problems(env: dict[str, str]) -> list[str]:
     for name in PORTS:
         if not env.get(name, "").isdigit():
             found.append(f"{name} is not a port: {env.get(name, '')!r}")
+    if not re.fullmatch(r"[a-z][a-z0-9-]*", name := env.get("WOLF_NAME") or NAME):
+        found.append(f"WOLF_NAME is {name!r}, not lower case letters, digits and hyphens")
     if env.get("WOLF_AUTO_UPDATE", "") not in ("", "daily"):
         found.append(f"WOLF_AUTO_UPDATE is {env['WOLF_AUTO_UPDATE']!r}, not empty or 'daily'")
     host = env.get("WOLF_WEB_HOST") or LOCAL
@@ -109,7 +115,25 @@ WantedBy=default.target
 """
 
 
-def update_units(repo: Path, path: str) -> dict[str, str]:
+def names(env: dict[str, str]) -> tuple[str, str]:
+    """The unit of the API of this deployment, and the one its updates go by."""
+    name = env.get("WOLF_NAME") or NAME
+    return f"{name}-api.service", f"{name}-update"
+
+
+def compose(env: dict[str, str]) -> tuple[str, ...]:
+    """Compose on this deployment: one with a name of its own is a project of its own."""
+    name = env.get("WOLF_NAME")
+    return (*COMPOSE, "--project-name", name) if name else COMPOSE
+
+
+def home(text: str) -> str:
+    """The checkout a unit of the API runs, as the unit says it. A `%` is doubled in it."""
+    found = re.search(r"^WorkingDirectory=(.*)$", text, re.MULTILINE)
+    return found.group(1).replace("%%", "%") if found else ""
+
+
+def update_units(repo: Path, path: str, update: str = f"{NAME}-update") -> dict[str, str]:
     """The service that moves the checkout to the latest release, and the timer that runs it."""
     here = str(repo).replace("%", "%%")
     service = f"""\
@@ -120,7 +144,8 @@ Description=Mr. Wolf moves to the latest release
 Type=oneshot
 WorkingDirectory={here}
 Environment="PATH={path.replace("%", "%%")}"
-ExecStart="{here}/wolf" update
+# It waits for the sessions to be done: a turn is never cut short by a release.
+ExecStart="{here}/wolf" update --wait
 """
     timer = """\
 [Unit]
@@ -135,7 +160,7 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 """
-    return {f"{UPDATE}.service": service, f"{UPDATE}.timer": timer}
+    return {f"{update}.service": service, f"{update}.timer": timer}
 
 
 def latest(refs: str) -> str | None:
@@ -189,26 +214,33 @@ def lingers() -> bool:
 
 def up() -> None:
     env = settings()
+    service, update = names(env)
+    units = Path.home() / ".config" / "systemd" / "user"
+    if (units / service).exists() and home((units / service).read_text()) != str(REPO):
+        # Two checkouts under one name would take the service from each other.
+        sys.exit(
+            f"{service} runs {home((units / service).read_text())}, not this checkout. "
+            "Give this one a WOLF_NAME of its own in infra/.env."
+        )
     run("uv", "sync", "--frozen", "--all-packages")
     if built(env):
         run("pnpm", "install", "--frozen-lockfile", cwd=WEB)
         run("pnpm", "build", cwd=WEB)
-    units = Path.home() / ".config" / "systemd" / "user"
     units.mkdir(parents=True, exist_ok=True)
     host = env.get("WOLF_WEB_HOST") or LOCAL
     path = os.environ["PATH"]
     for name, text in {
-        SERVICE: unit(REPO, path, built(env), host),
-        **update_units(REPO, path),
+        service: unit(REPO, path, built(env), host),
+        **update_units(REPO, path, update),
     }.items():
         (units / name).write_text(text)
     run("systemctl", "--user", "daemon-reload")
-    run("systemctl", "--user", "enable", "--quiet", SERVICE)
-    run("systemctl", "--user", "restart", SERVICE)
+    run("systemctl", "--user", "enable", "--quiet", service)
+    run("systemctl", "--user", "restart", service)
     daily = "enable" if env.get("WOLF_AUTO_UPDATE") else "disable"
-    run("systemctl", "--user", daily, "--now", "--quiet", f"{UPDATE}.timer")
+    run("systemctl", "--user", daily, "--now", "--quiet", f"{update}.timer")
     if not built(env):
-        run(*COMPOSE, "up", "--detach", "--build", "--quiet-pull")
+        run(*compose(env), "up", "--detach", "--build", "--quiet-pull")
     web = f"http://{reach(env)}:{env['WOLF_WEB_PORT']}"
     if not healthy(f"{web}/api/health", 60):
         sys.exit("It did not answer in a minute. Look at `./wolf status` and `./wolf logs`.")
@@ -245,7 +277,48 @@ def working(env: dict[str, str]) -> bool:
         return False
 
 
-def update(force: bool = False) -> None:
+def kept(env: dict[str, str]) -> Path:
+    """Where what the last update did is written down, beside the sessions."""
+    return Path(env.get("WOLF_DATA_DIR") or REPO / "data").expanduser() / "update.json"
+
+
+def last_update(env: dict[str, str]) -> dict[str, str]:
+    try:
+        return dict(json.loads(kept(env).read_text()))
+    except (OSError, ValueError):
+        return {}
+
+
+def move(tag: str, before: str, switch: Callable[[str], None], start: Callable[[], None]) -> bool:
+    """Goes to a release and starts it. One that does not start is left for where it was."""
+    switch(tag)
+    try:
+        start()
+    except subprocess.CalledProcessError:
+        switch(before)
+        start()
+        return False
+    return True
+
+
+def free(busy: Callable[[], bool], patience: float, pause: Callable[[], None]) -> bool:
+    """Waits until no session is working. Whether that came before patience ran out."""
+    deadline = time.monotonic() + patience
+    while busy():
+        if time.monotonic() >= deadline:
+            return False
+        pause()
+    return True
+
+
+def later() -> None:
+    """Leaves the update to the service of this user: it outlives the restart it causes,
+    which a command run from a session of the deployment would not."""
+    run("systemctl", "--user", "start", "--no-block", f"{names(settings())[1]}.service")
+    print("It moves to the latest release once no session is working: `./wolf status`.")
+
+
+def update(force: bool = False, wait: bool = False) -> None:
     """Moves the checkout to the latest release and restarts on it. Never backwards."""
     env = settings()
     tag = latest(git("ls-remote", "--tags", "--refs", "origin", "v*"))
@@ -258,14 +331,28 @@ def update(force: bool = False) -> None:
         return
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit("The checkout has changes of its own. Nothing was touched.")
-    if not force and working(env):
-        print(
-            f"{tag} is out, and a session is working. Not now: `./wolf update --force` if it must."
-        )
+    last = last_update(env)
+    if not force and last.get("tag") == tag and last.get("started") == "no":
+        print(f"{tag} did not start here on {last['on']}. Not again: `./wolf update --force`.")
         return
-    git("switch", "--quiet", "--detach", tag)
-    # The command that starts the release is the one the release ships.
-    run(str(REPO / "wolf"), "up")
+    if not force and working(env):
+        if not wait:
+            print(f"{tag} is out, and a session is working. Not now: `./wolf update --later`.")
+            return
+        if not free(lambda: working(env), PATIENCE, lambda: time.sleep(LOOKS_EVERY)):
+            sys.exit(f"{tag} is out, and the sessions never stopped working. Not this time.")
+    # The command that starts a release is the one that release ships.
+    started = move(
+        tag,
+        git("rev-parse", "HEAD"),
+        lambda where: run("git", "switch", "--quiet", "--detach", where),
+        lambda: run(str(REPO / "wolf"), "up"),
+    )
+    kept(env).parent.mkdir(parents=True, exist_ok=True)
+    said = {"tag": tag, "started": "yes" if started else "no", "on": date.today().isoformat()}
+    kept(env).write_text(json.dumps(said))
+    if not started:
+        sys.exit(f"{tag} did not start. Back on {git('describe', '--tags', '--always')}.")
     print(f"Now on {tag}.")
 
 
@@ -302,14 +389,17 @@ def password() -> None:
 
 def down() -> None:
     env = settings()
-    for name in (SERVICE, f"{UPDATE}.timer"):
+    service, update = names(env)
+    for name in (service, f"{update}.timer"):
         subprocess.run(("systemctl", "--user", "disable", "--now", "--quiet", name), cwd=REPO)
     if not built(env):
-        run(*COMPOSE, "down")
+        run(*compose(env), "down")
 
 
 def status() -> None:
     env = settings()
+    if name := env.get("WOLF_NAME"):
+        print(f"deployment: {name}")
     api = ("api", reach(env), "WOLF_WEB_PORT", "/api/health")
     if not built(env):
         api = ("api", LOCAL, "WOLF_API_PORT", "/health")
@@ -319,12 +409,16 @@ def status() -> None:
     print(f"survives a logout: {'yes' if lingers() else 'no (loginctl enable-linger)'}")
     print(f"version: {git('describe', '--tags', '--always')}")
     print(f"looks for a release: {env.get('WOLF_AUTO_UPDATE') or 'only when told (./wolf update)'}")
+    if last := last_update(env):
+        went = "moved to" if last["started"] == "yes" else "went back from"
+        print(f"last update: {went} {last['tag']} on {last['on']}")
 
 
 def logs(part: str) -> None:
-    journal = ("journalctl", "--user", "--unit", SERVICE, "--follow", "--lines", "50")
-    one = part == "api" or built(settings())
-    command = journal if one else (*COMPOSE, "logs", "--follow", "--tail", "50")
+    env = settings()
+    journal = ("journalctl", "--user", "--unit", names(env)[0], "--follow", "--lines", "50")
+    one = part == "api" or built(env)
+    command = journal if one else (*compose(env), "logs", "--follow", "--tail", "50")
     with contextlib.suppress(KeyboardInterrupt):
         subprocess.run(command, cwd=REPO)
 
@@ -336,8 +430,12 @@ def main() -> None:
     commands.add_parser("down", help="stop it and keep it stopped")
     commands.add_parser("status", help="say what is up")
     commands.add_parser("password", help="set the password that opens it")
-    commands.add_parser("update", help="move to the latest release").add_argument(
-        "--force", action="store_true", help="even while a session is working"
+    moving = commands.add_parser("update", help="move to the latest release")
+    how = moving.add_mutually_exclusive_group()
+    how.add_argument("--force", action="store_true", help="even while a session is working")
+    how.add_argument("--wait", action="store_true", help="once no session is working")
+    how.add_argument(
+        "--later", action="store_true", help="the same, without staying: from a session of it"
     )
     commands.add_parser("logs", help="follow the logs").add_argument(
         "part", nargs="?", default="api", choices=("api", "web")
@@ -347,7 +445,7 @@ def main() -> None:
         if args.command == "logs":
             logs(args.part)
         elif args.command == "update":
-            update(args.force)
+            later() if args.later else update(args.force, args.wait)
         else:
             {"up": up, "down": down, "status": status, "password": password}[args.command]()
     except subprocess.CalledProcessError as failed:
