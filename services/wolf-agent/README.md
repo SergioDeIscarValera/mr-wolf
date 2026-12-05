@@ -34,6 +34,18 @@ the settings do not already allow becomes a `permission.request`, and the turn
 waits for its `permission.answer`. At `auto` the CLI judges each call itself
 and only what it will not decide alone reaches the person.
 
+## Sub-agents and context
+
+A sub-agent and a command the turn leaves running come out as `task.started`,
+`task.progress` and `task.finished`. What a sub-agent says and does comes out
+as any event of the session, with `parent` set to the call that set it going,
+so a reader keeps it apart; its report to the session is a `text` of its own.
+
+After each reply of the model, `claude_context.filled` counts how full that
+context is, and a `context` event says it whenever its share moves by a whole
+point. The limit is where the CLI compacts it, from `get_context_usage`, asked
+once for each model.
+
 ## Browser
 
 `SessionSpec.browser` starts the session with the browser tools of the Claude
