@@ -21,6 +21,8 @@ A deployment that works on itself.
 - **Working on it from itself.** `CONTRIBUTING.md` says how a session in a
   clone of this repository carries the work: a trial under another name, the
   lanes, and the deploy once the release is merged.
+- **A wheel turned down keeps the chat following.** Going to the end with the
+  wheel while more was being said could leave the chat short of it.
 
 ## v0.6.0 (2026-11-29)
 
