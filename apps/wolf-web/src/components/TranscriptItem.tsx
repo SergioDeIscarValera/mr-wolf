@@ -64,7 +64,7 @@ export const TranscriptItem = memo(function TranscriptItem({
         <div className="ml-auto flex max-w-[85%] flex-col items-end gap-2">
           <MediaList session={session} media={item.media} from={t('media.attached')} />
           {item.text && (
-            <p className="rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap">
+            <p className="rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
               {item.text}
             </p>
           )}
@@ -162,7 +162,7 @@ function Command({ item, onTerminal }: { item: Extract<Item, { kind: 'command' }
         <span className="font-medium">{t('command.title')}</span>
       </p>
       {item.note && <p className="text-sm leading-relaxed">{item.note}</p>}
-      <pre className={cn(block, '[overflow-wrap:anywhere]')}>
+      <pre className={cn(block, 'wrap-anywhere')}>
         <span className="text-muted-foreground select-none">$ </span>
         {item.command}
       </pre>
@@ -243,7 +243,7 @@ function Fold({ icon, title, line, mark, children }: FoldProps) {
           className="text-[1.125rem]! text-muted-foreground transition-transform group-open:rotate-90"
         />
         {icon && <Icon name={icon} className="text-[1.125rem]! text-primary" />}
-        <span className="shrink-0 font-medium">{title}</span>
+        <span className="min-w-0 truncate font-medium">{title}</span>
         <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
           {line}
         </code>
