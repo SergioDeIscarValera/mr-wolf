@@ -215,11 +215,12 @@ def test_a_burst_of_output_goes_out_in_few_frames_and_a_key_at_once(client: Test
         received_until(socket, b"ready$ ")
         socket.send_bytes(b"head -c 4000000 /dev/zero | tr '\\0' x; echo; echo done-$((6*7))\n")
         frames, said = 0, b""
-        while b"done-42" not in said:
-            said = said[-16:] + socket.receive_bytes()
+        # The answer and the prompt after it: the shell waits for a key again.
+        while b"ready$ " not in said.partition(b"done-42")[2]:
+            said = said[-64:] + socket.receive_bytes()
             frames += 1
         # Read by read, it would be a thousand frames of four kilobytes, each one a write to
         # the screen of the viewer.
         assert frames < 100, frames
         socket.send_bytes(b"z")
-        assert socket.receive_bytes().endswith(b"z")
+        assert socket.receive_bytes() == b"z"
