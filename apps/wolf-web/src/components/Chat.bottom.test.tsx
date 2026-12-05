@@ -55,4 +55,15 @@ test('a reader at the end stays there however what was said moves, and one who w
   Object.defineProperty(box, 'scrollHeight', { value: 2600, configurable: true })
   await act(async () => grow())
   expect(box.scrollTop).toBe(2600)
+
+  // Later the wheel is turned down, and the browser, still easing to the end there was,
+  // pulls the chat back from the end there is now: nobody went up, still following.
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 60_000)
+  await act(async () => box.dispatchEvent(new Event('scroll', { bubbles: true })))
+  fireEvent.wheel(box, { deltaY: 400 })
+  Object.defineProperty(box, 'scrollHeight', { value: 3400, configurable: true })
+  box.scrollTop = 2500
+  await act(async () => box.dispatchEvent(new Event('scroll', { bubbles: true })))
+  await act(async () => grow())
+  expect(box.scrollTop).toBe(3400)
 })
