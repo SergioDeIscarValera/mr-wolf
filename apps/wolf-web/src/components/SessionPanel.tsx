@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Icon } from '@/components/Icon'
 import { TaskDetail, TaskList } from '@/components/Tasks'
 import { t } from '@/lib/i18n'
@@ -18,13 +18,15 @@ interface Props {
   web: boolean
   /** Set when the session has a terminal of the server: the way to open it. */
   onTerminal?: () => void
+  /** The task looked at up close, if any. */
+  opened?: string
+  onOpen: (task?: string) => void
   onClose: () => void
 }
 
 /** What a session has beside its chat. Each thing it gains is one more part here. */
-export function SessionPanel({ session, transcript, onWatch, web, onTerminal, onClose }: Props) {
+export function SessionPanel({ session, transcript, onWatch, web, onTerminal, opened, onOpen, onClose }: Props) {
   const { items, inner, tasks, gauges } = transcript
-  const [opened, setOpened] = useState<string>()
   const task = tasks.find(({ id }) => id === opened)
   // Open, the panel is a hand on its way to the terminal: it is fetched meanwhile.
   const terminal = Boolean(onTerminal)
@@ -41,7 +43,7 @@ export function SessionPanel({ session, transcript, onWatch, web, onTerminal, on
           gauge={task.call ? gauges[task.call] : undefined}
           call={items.find((item) => item.kind === 'tool' && item.call.call_id === task.call)}
           said={(task.call && inner[task.call]) || []}
-          onBack={() => setOpened(undefined)}
+          onBack={() => onOpen()}
           onClose={onClose}
         />
       </aside>
@@ -90,7 +92,7 @@ export function SessionPanel({ session, transcript, onWatch, web, onTerminal, on
       )}
       <section className="flex flex-col gap-2 border-t p-4">
         <h3 className="text-xs font-medium text-muted-foreground">{t('tasks.label')}</h3>
-        <TaskList tasks={tasks} gauges={gauges} onOpen={setOpened} />
+        <TaskList tasks={tasks} gauges={gauges} onOpen={onOpen} />
       </section>
     </aside>
   )

@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { SessionPanel } from '@/components/SessionPanel'
 import type { Frame } from '@/contracts.gen'
@@ -21,9 +22,16 @@ const said: Frame[] = [
   { seq: 7, at: NOW - 20, event: { type: 'task.finished', task_id: 'b1', outcome: 'failed', summary: 'Exit code 1.' } },
 ]
 
+function Panel() {
+  const [opened, setOpened] = useState<string>()
+  return (
+    <SessionPanel session="s1" transcript={transcript(said)} web={false} opened={opened} onOpen={setOpened} onClose={vi.fn()} />
+  )
+}
+
 const panel = () => {
   vi.useFakeTimers({ now: NOW * 1000 })
-  render(<SessionPanel session="s1" transcript={transcript(said)} web={false} onClose={vi.fn()} />)
+  render(<Panel />)
   return within(screen.getByRole('list'))
 }
 

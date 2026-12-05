@@ -21,9 +21,9 @@ test('the browser and the terminal take turns beside the chat', async () => {
 test('the panel opens the terminal only of a session that has one', async () => {
   const user = userEvent.setup()
   const onTerminal = vi.fn()
-  const { rerender } = render(<SessionPanel session="s1" transcript={EMPTY} web={false} onClose={vi.fn()} />)
+  const { rerender } = render(<SessionPanel session="s1" transcript={EMPTY} web={false} onOpen={vi.fn()} onClose={vi.fn()} />)
   expect(screen.queryByRole('button', { name: 'Open the terminal' })).toBeNull()
-  rerender(<SessionPanel session="s1" transcript={EMPTY} web={false} onClose={vi.fn()} onTerminal={onTerminal} />)
+  rerender(<SessionPanel session="s1" transcript={EMPTY} web={false} onOpen={vi.fn()} onClose={vi.fn()} onTerminal={onTerminal} />)
   await user.click(screen.getByRole('button', { name: 'Open the terminal' }))
   expect(onTerminal).toHaveBeenCalled()
 })

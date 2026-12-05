@@ -5,6 +5,7 @@ import { Elapsed } from '@/components/Elapsed'
 import { Icon } from '@/components/Icon'
 import { SessionPanel } from '@/components/SessionPanel'
 import { Spinner } from '@/components/Spinner'
+import { TaskCall } from '@/components/Tasks'
 import { TranscriptItem } from '@/components/TranscriptItem'
 import { BrowserPick } from '@/components/BrowserPick'
 import { Thinking } from '@/components/Thinking'
@@ -38,7 +39,7 @@ const PAGE = 150
 /** One session: its transcript and the box to answer it. Key it by the session id. */
 export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onTerminal, draft }: Props) {
   const { transcript, connected } = useSession(session.id)
-  const { items, busy, since, last, context, tasks } = transcript
+  const { items, busy, since, last, context, tasks, gauges } = transcript
   const running = tasks.some((task) => !task.outcome)
   const [shown, setShown] = useState(PAGE)
   const [answered, setAnswered] = useState<string[]>([])
@@ -58,6 +59,12 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   const read = useMemo(() => (quiet ? items.filter(({ kind }) => kind !== 'tool') : items), [items, quiet])
   // What the session has beside its chat stays out of the way until it is asked for.
   const [panel, setPanel] = useState(false)
+  const [opened, setOpened] = useState<string>()
+  const close = () => {
+    setPanel(false)
+    setOpened(undefined)
+  }
+  const started = useMemo(() => new Map(tasks.flatMap((task) => (task.call ? [[task.call, task]] : []))), [tasks])
 
   // Follow the newest event, unless the reader scrolled up to read.
   const follow = useCallback(() => {
@@ -147,7 +154,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             aria-label={t(panel ? 'panel.close' : 'panel.open')}
             aria-expanded={panel}
             className="relative grid size-8 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => setPanel((open) => !open)}
+            onClick={() => (panel ? close() : setPanel(true))}
           >
             <Icon name={panel ? 'right_panel_close' : 'right_panel_open'} className="text-[1.125rem]!" />
             {/* The agent is on the web, or has work going beside it: here is where that is seen. */}
@@ -200,17 +207,30 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               {t('chat.earlier')}
             </button>
           )}
-          {read.slice(-shown).map((item) => (
-            <TranscriptItem
-              key={item.seq}
-              session={session.id}
-              item={item}
-              answered={item.kind === 'permission' && answered.includes(item.request.request_id)}
-              onAnswer={answer}
-              onReply={reply}
-              onTerminal={onTerminal}
-            />
-          ))}
+          {read.slice(-shown).map((item) => {
+            const task = item.kind === 'tool' ? started.get(item.call.call_id) : undefined
+            return task ? (
+              <TaskCall
+                key={item.seq}
+                task={task}
+                gauge={task.call ? gauges[task.call] : undefined}
+                onOpen={() => {
+                  setOpened(task.id)
+                  setPanel(true)
+                }}
+              />
+            ) : (
+              <TranscriptItem
+                key={item.seq}
+                session={session.id}
+                item={item}
+                answered={item.kind === 'permission' && answered.includes(item.request.request_id)}
+                onAnswer={answer}
+                onReply={reply}
+                onTerminal={onTerminal}
+              />
+            )
+          })}
           {busy && (
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
               <Spinner className="size-3.5" />
@@ -270,18 +290,20 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         session={session.id}
         transcript={transcript}
         web={web}
-        onClose={() => setPanel(false)}
+        opened={opened}
+        onOpen={setOpened}
+        onClose={close}
         onTerminal={
           onTerminal &&
           (() => {
-            setPanel(false)
+            close()
             onTerminal()
           })
         }
         onWatch={
           onWatch &&
           (() => {
-            setPanel(false)
+            close()
             onWatch()
           })
         }

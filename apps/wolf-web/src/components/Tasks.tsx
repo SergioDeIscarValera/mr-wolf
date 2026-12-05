@@ -87,6 +87,32 @@ export function TaskList({ tasks, gauges, onOpen }: ListProps) {
   )
 }
 
+interface CallProps {
+  task: Task
+  gauge?: Gauge
+  onOpen: () => void
+}
+
+/** The call in the chat that set a task going: it follows the task, and opens it beside. */
+export function TaskCall({ task, gauge, onOpen }: CallProps) {
+  return (
+    <button
+      className="flex w-full items-center gap-2 rounded-lg border bg-card px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={onOpen}
+    >
+      <Icon name={icon(task)} className="text-[1.125rem]! text-muted-foreground" />
+      <span className="min-w-0 truncate font-medium max-sm:flex-1">{task.description}</span>
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground max-sm:hidden">{kind(task, gauge)}</span>
+      {task.started !== undefined && (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          <Elapsed since={task.started} until={task.ended} />
+        </span>
+      )}
+      <Mark task={task} />
+    </button>
+  )
+}
+
 const FACT = 'flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-muted-foreground'
 
 interface DetailProps {
