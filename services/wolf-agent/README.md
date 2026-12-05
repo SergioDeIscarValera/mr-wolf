@@ -34,6 +34,10 @@ the settings do not already allow becomes a `permission.request`, and the turn
 waits for its `permission.answer`. At `auto` the CLI judges each call itself
 and only what it will not decide alone reaches the person.
 
+Each prompt goes to the CLI with a `uuid`, and its turn ends with the result
+that names it. A turn the CLI begins alone, to read the report of a sub-agent
+or the end of a task, ends with its own result; an empty one ends nothing.
+
 ## Sub-agents and context
 
 A sub-agent and a command the turn leaves running come out as `task.started`,
