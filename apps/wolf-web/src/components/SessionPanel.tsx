@@ -1,9 +1,17 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { TaskDetail, TaskList } from '@/components/Tasks'
 import { t } from '@/lib/i18n'
 import { preloadTerminal } from '@/lib/terminal'
+import type { Transcript } from '@/lib/transcript'
+import { cn } from '@/lib/utils'
+
+const PANEL =
+  'absolute inset-y-0 right-0 z-10 flex max-w-full flex-col border-l bg-background shadow-lg lg:static lg:shrink-0 lg:shadow-none'
 
 interface Props {
+  session: string
+  transcript: Pick<Transcript, 'items' | 'inner' | 'tasks' | 'gauges'>
   /** Set when this session holds the browser the server opens: the way to see it. */
   onWatch?: () => void
   /** Whether the agent is on the web, or just was. */
@@ -14,18 +22,33 @@ interface Props {
 }
 
 /** What a session has beside its chat. Each thing it gains is one more part here. */
-export function SessionPanel({ onWatch, web, onTerminal, onClose }: Props) {
+export function SessionPanel({ session, transcript, onWatch, web, onTerminal, onClose }: Props) {
+  const { items, inner, tasks, gauges } = transcript
+  const [opened, setOpened] = useState<string>()
+  const task = tasks.find(({ id }) => id === opened)
   // Open, the panel is a hand on its way to the terminal: it is fetched meanwhile.
   const terminal = Boolean(onTerminal)
   useEffect(() => {
     if (terminal) void preloadTerminal().catch(() => {})
   }, [terminal])
+  if (task)
+    return (
+      // What a sub-agent does reads like a chat: it takes the room of one.
+      <aside aria-label={task.description} className={cn(PANEL, 'w-full sm:w-md')}>
+        <TaskDetail
+          session={session}
+          task={task}
+          gauge={task.call ? gauges[task.call] : undefined}
+          call={items.find((item) => item.kind === 'tool' && item.call.call_id === task.call)}
+          said={(task.call && inner[task.call]) || []}
+          onBack={() => setOpened(undefined)}
+          onClose={onClose}
+        />
+      </aside>
+    )
   return (
-    <aside
-      aria-label={t('panel.label')}
-      className="absolute inset-y-0 right-0 z-10 flex w-72 max-w-full flex-col border-l bg-background shadow-lg lg:static lg:shrink-0 lg:shadow-none"
-    >
-      <header className="flex h-11 shrink-0 items-center border-b pr-2 pl-4">
+    <aside aria-label={t('panel.label')} className={cn(PANEL, 'w-96 overflow-y-auto')}>
+      <header className="sticky top-0 flex h-11 shrink-0 items-center border-b bg-background pr-2 pl-4">
         <h2 className="font-medium">{t('panel.label')}</h2>
         <button
           aria-label={t('panel.close')}
@@ -65,6 +88,10 @@ export function SessionPanel({ onWatch, web, onTerminal, onClose }: Props) {
           <p className="text-xs text-muted-foreground">{t('panel.terminal.hint')}</p>
         </section>
       )}
+      <section className="flex flex-col gap-2 border-t p-4">
+        <h3 className="text-xs font-medium text-muted-foreground">{t('tasks.label')}</h3>
+        <TaskList tasks={tasks} gauges={gauges} onOpen={setOpened} />
+      </section>
     </aside>
   )
 }

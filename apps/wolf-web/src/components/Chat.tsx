@@ -38,7 +38,8 @@ const PAGE = 150
 /** One session: its transcript and the box to answer it. Key it by the session id. */
 export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onTerminal, draft }: Props) {
   const { transcript, connected } = useSession(session.id)
-  const { items, busy, since, last, context } = transcript
+  const { items, busy, since, last, context, tasks } = transcript
+  const running = tasks.some((task) => !task.outcome)
   const [shown, setShown] = useState(PAGE)
   const [answered, setAnswered] = useState<string[]>([])
   const [error, setError] = useState<string>()
@@ -149,8 +150,10 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             onClick={() => setPanel((open) => !open)}
           >
             <Icon name={panel ? 'right_panel_close' : 'right_panel_open'} className="text-[1.125rem]!" />
-            {/* The agent is on the web, and here is where that is seen. */}
-            {onWatch && web && !panel && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
+            {/* The agent is on the web, or has work going beside it: here is where that is seen. */}
+            {((onWatch && web) || running) && !panel && (
+              <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
+            )}
           </button>
         </span>
       </header>
@@ -264,6 +267,8 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
     </section>
     {panel && (
       <SessionPanel
+        session={session.id}
+        transcript={transcript}
         web={web}
         onClose={() => setPanel(false)}
         onTerminal={
