@@ -54,6 +54,10 @@ async def _ask_cli[T](
     return reply  # noqa: RET504
 
 
+async def _one(said: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
+    yield said
+
+
 def _questions(tool_input: dict[str, Any]) -> list[wire.Question]:
     return [
         wire.Question(
@@ -85,9 +89,8 @@ class ClaudeSession(Session):
         # What the session waits to be told, by the id of the request that asked for it.
         self._pending: dict[str, asyncio.Future[wire.Command]] = {}
         self._reading: asyncio.Task[None] | None = None
-        # Whether the CLI is in a turn, and how many ends of turns belong to no prompt.
-        self._working = False
-        self._skip = 0
+        # The uuid of the prompt whose turn has not ended yet.
+        self._asked: str | None = None
         self._started = False
         self._cancel: wire.Cancel | None = None
         self._stderr = _Stderr()
@@ -142,9 +145,8 @@ class ClaudeSession(Session):
         match command:
             case wire.Prompt():
                 self._cancel = None
-                # A turn the CLI began on its own ends first: its end is not the end of this one.
-                self._skip = 1 if self._working else 0
-                await self._client.query(message(command, self._inbox))
+                self._asked = uuid4().hex
+                await self._client.query(_one(message(command, self._inbox, self._asked)))
             case (
                 wire.PermissionAnswer(request_id=request_id)
                 | wire.QuestionAnswer(request_id=request_id)
@@ -177,17 +179,31 @@ class ClaudeSession(Session):
         try:
             async for said in self._client.receive_messages():
                 if isinstance(said, sdk.AssistantMessage):
-                    # A sub-agent left in the background goes on after the turn of its agent.
-                    self._working |= said.parent_tool_use_id is None
                     self._gauge(said)
+                if isinstance(said, sdk.ResultMessage) and not self._ends(said):
+                    continue
                 for event in translate(said):
                     self._emit(event)
         except Exception as error:
             # Whoever listens must always see the turn end.
-            self._working, self._skip = True, 0
             self._emit(wire.TurnFinished(outcome="failed", detail=self._stderr.reason(error)))
         # The CLI is gone: nothing more will come from this session.
         self._events.put_nowait(None)
+
+    def _ends(self, result: sdk.ResultMessage) -> bool:
+        """Whether this result ends a turn anybody waits on.
+
+        The CLI begins turns of its own, when a task it left in the background ends or a
+        sub-agent reports, and may answer a prompt inside one of them: the turn of a prompt ends
+        with the result that names it. A turn of its own that ran nothing, a notice it had
+        already dealt with, ended nothing.
+        """
+        if self._asked is None:
+            return result.num_turns > 0
+        if self._cancel is None and self._asked not in (result.user_message_uuids or []):
+            return False
+        self._asked = None
+        return True
 
     def _gauge(self, said: sdk.AssistantMessage) -> None:
         """Says how full the context of whoever replied is, when its share of it changed."""
@@ -260,11 +276,7 @@ class ClaudeSession(Session):
                 return
             self._started = True
         if isinstance(event, wire.TurnFinished):
-            self._working = False
-            if self._skip > 0:
-                # The end of a turn the CLI was in when the prompt arrived: this one goes on.
-                self._skip -= 1
-                return
+            self._asked = None
             if self._cancel is not None:
                 event = wire.TurnFinished(outcome="cancelled", detail=self._cancel.reason)
         self._events.put_nowait(event)
