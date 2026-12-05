@@ -528,3 +528,28 @@ async def test_screen_a_command_handed_over_waits_at_the_prompt_for_the_key_of_t
         await asyncio.sleep(0.3)
         await screen.press("by('button', 'Open in the terminal')")
         await screen.until("!!by('[role=alert]', 'A program is open in the terminal')")
+
+
+async def test_screen_a_message_sent_takes_the_chat_to_its_end_from_wherever_it_was_read(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        said = [wire.Text(text=f"Step {turn}.\n\n" + "- a line\n" * 12) for turn in range(20)]
+        await stage.session(*said)
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        box = "document.querySelector('section .overflow-y-auto')"
+        await screen.until(f"{box}.scrollHeight > {box}.clientHeight * 3 && gap({box}) <= 2")
+
+        x, y = await screen.js(f"middle({box})")
+        await screen.page.call(
+            "Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y, deltaX=0, deltaY=-1500
+        )
+        await screen.until(f"gap({box}) > 1000")
+        await asyncio.sleep(1.2)
+        await screen.press("by('textarea', '')")
+        await screen.page.call("Input.insertText", text="Now the tyres.")
+        await screen.press("by('button', 'Send')")
+        await screen.until("!!by('p', 'Now the tyres.')")
+        await screen.until(f"gap({box}) <= 2", seconds=3)
