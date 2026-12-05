@@ -1,6 +1,6 @@
 import unittest
 
-from lint_commits import DEPENDABOT, lint
+from lint_commits import DEPENDABOT, MR_WOLF, lint
 
 VALID = "feat(agent): stream the session's tool calls to the chat"
 
@@ -28,6 +28,10 @@ class LintTest(unittest.TestCase):
         )
         for message in broken:
             self.assertEqual(len(lint(message)), 1, message)
+
+    def test_mr_wolf_is_the_one_co_author_allowed(self) -> None:
+        self.assertEqual(lint(f"{VALID}\n\n{MR_WOLF}"), [])
+        self.assertEqual(len(lint(f"{VALID}\n\nA body.\n\n{MR_WOLF}")), 1)
 
     def test_dependabot_may_write_a_body(self) -> None:
         message = "build(repo): bump the action from 1 to 2\n\nBumps the action."

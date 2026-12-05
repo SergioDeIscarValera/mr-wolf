@@ -17,6 +17,8 @@ HEADER = re.compile(r"^(?P<type>[a-z]+)\((?P<scope>[a-z-]+)\)!?: (?P<subject>.+)
 SCISSORS = "# ------------------------ >8 ------------------------"
 GIT_GENERATED = ("Merge ", 'Revert "', "fixup!", "squash!", "amend!")
 DEPENDABOT = "49699333+dependabot[bot]@users.noreply.github.com"
+# Git adds it to every commit of a Mr. Wolf session (WOLF_COAUTHOR): the one trailer allowed.
+MR_WOLF = "Co-Authored-By: Mr. Wolf <365276186+mr-wolf-agent[bot]@users.noreply.github.com>"
 
 
 def lint(text: str, author: str = "") -> list[str]:
@@ -26,6 +28,8 @@ def lint(text: str, author: str = "") -> list[str]:
         return ["the message is empty"]
     if lines[0].startswith(GIT_GENERATED):
         return []
+    if len(lines) > 1 and lines[-1] == MR_WOLF:
+        lines.pop()
 
     problems = []
     if len(lines) > 1 and author != DEPENDABOT:
