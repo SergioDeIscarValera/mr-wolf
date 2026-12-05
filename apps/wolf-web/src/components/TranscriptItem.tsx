@@ -156,7 +156,7 @@ function Command({ item, onTerminal }: { item: Extract<Item, { kind: 'command' }
         <span className="font-medium">{t('command.title')}</span>
       </p>
       {item.note && <p className="text-sm leading-relaxed">{item.note}</p>}
-      <pre className={cn(block, 'whitespace-pre-wrap break-all')}>
+      <pre className={cn(block, '[overflow-wrap:anywhere]')}>
         <span className="text-muted-foreground select-none">$ </span>
         {item.command}
       </pre>
