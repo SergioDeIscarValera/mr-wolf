@@ -103,7 +103,7 @@ async def running(root: Path, browser: bool = False) -> AsyncIterator[Wolf]:
         "WOLF_WEB_DIST": "",
     }
     if not browser:
-        env["WOLF_BROWSERS"] = env["WOLF_BROWSER_COMMAND"] = ""
+        env["WOLF_BROWSERS"] = env["WOLF_BROWSER"] = env["WOLF_BROWSER_COMMAND"] = ""
     settings = Settings.from_env(env)
     guard = UsageGuard(limits=settings.limits, paced=settings.paced)
     app = create_app(GuardedEngine(ClaudeEngine(), guard), settings)

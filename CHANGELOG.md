@@ -4,6 +4,27 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.9.4 (2026-12-05)
+
+A browser that comes when called, and a chat that fits a phone.
+
+- **No more blank tabs.** The browser of the server starts with no page, on a
+  port it writes in its profile. One an earlier run left open, as a restart
+  of the API does with a browser of a snap, is taken over with its tabs; every
+  turn used to start another over it, which only added a blank tab to the one
+  left open and showed nothing.
+- **A profile in use is left alone.** While a window of the browser holds its
+  profile, nothing is started over it, and the view says to close it.
+- **The view says why.** No browser on this server, a profile in use, or a
+  browser that did not start, each with its words and a button to try again.
+  With no tab open, the address bar opens one.
+- **A chat as wide as a phone.** Folded titles truncate, tables scroll inside
+  themselves, long words and links break: nothing moves the chat sideways.
+- **Back to the end on sending.** A message sent from higher up takes the chat
+  to its end, where the answer comes.
+- **Where you are.** The head of a chat names the project and then the
+  session.
+
 ## v0.9.3 (2026-12-05)
 
 Commits signed by Mr. Wolf.
