@@ -11,6 +11,7 @@ import wolf
 from wolf import free, last_update, latest, move, problems, read_env, set_env, unit, update_units
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "infra" / ".env.example"
+PORTS = {"WOLF_WEB_PORT": "8090", "WOLF_API_PORT": "8000"}
 
 
 class WolfTest(unittest.TestCase):
@@ -111,6 +112,7 @@ class WolfTest(unittest.TestCase):
                     settings=lambda: env,
                     healthy=lambda url, seconds: True,
                     lingers=lambda: True,
+                    measured=lambda service: "",
                     git=lambda *arguments: "v1.0.0",
                     last_update=lambda env: {},
                 ),
@@ -119,9 +121,8 @@ class WolfTest(unittest.TestCase):
                 wolf.status()
             return out.getvalue()
 
-        ports = {"WOLF_WEB_PORT": "8090", "WOLF_API_PORT": "8000"}
-        self.assertTrue(said({**ports, "WOLF_NAME": "trial"}).startswith("deployment: trial\n"))
-        self.assertNotIn("deployment:", said(ports))
+        self.assertTrue(said({**PORTS, "WOLF_NAME": "trial"}).startswith("deployment: trial\n"))
+        self.assertNotIn("deployment:", said(PORTS))
 
     def test_the_checkout_a_unit_runs_is_read_back_from_it(self) -> None:
         self.assertEqual(
@@ -145,6 +146,23 @@ class WolfTest(unittest.TestCase):
         self.assertIn('Environment="PATH=/usr/bin:/home/me/.local/bin"\n', text)
         self.assertNotIn("WOLF_WEB_DIST", text)
         self.assertIn('Environment="WOLF_DATA_DIR=/srv/my wolf/100%%/data"\n', text)
+
+    def test_a_process_ended_for_memory_does_not_take_the_api_with_it(self) -> None:
+        text = unit(Path("/srv/wolf"), "/usr/bin")
+        self.assertIn("OOMPolicy=continue\n", text)
+        self.assertIn("MemoryMax=50%\nMemorySwapMax=0\n", text)
+        self.assertIn("MemoryMax=8G\n", unit(Path("/srv/wolf"), "/usr/bin", memory="8G"))
+        self.assertEqual(problems({**PORTS, "WOLF_MEMORY": "8G"}), problems(PORTS))
+        for wrong in ("0%", "150%", "lots", "8"):
+            self.assertIn(
+                f"WOLF_MEMORY is {wrong!r}", "\n".join(problems({**PORTS, "WOLF_MEMORY": wrong}))
+            )
+
+    def test_status_says_the_memory_the_deployment_holds(self) -> None:
+        shown = "MemoryCurrent=1073741824\nMemoryPeak=4831838208\nMemoryMax=8589934592\n"
+        self.assertEqual(wolf.memory(shown), "memory: 1.0G of 8.0G, 4.5G at most since it started")
+        self.assertIn("1.0G of no limit", wolf.memory(shown.replace("8589934592", "infinity")))
+        self.assertEqual(wolf.memory("MemoryCurrent=[not set]\n"), "")
 
     def test_with_the_web_built_here_the_api_serves_it_on_the_port_of_the_web(self) -> None:
         text = unit(Path("/srv/wolf"), "/usr/bin", built=True)
