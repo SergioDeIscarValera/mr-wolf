@@ -4,6 +4,15 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.9.2 (2026-12-05)
+
+The film, for good.
+
+- **A film that stays.** The README points at a copy of the demo film that
+  GitHub keeps: the first one was deleted and left a dead link.
+- **Less at the top.** The film comes after the opening, and the control room
+  has a section of its own after what you get.
+
 ## v0.9.1 (2026-12-05)
 
 A front page that shows the work.
