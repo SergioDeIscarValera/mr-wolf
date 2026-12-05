@@ -1,4 +1,4 @@
-import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
+import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,8 @@ import { t } from '@/lib/i18n'
 
 interface Props {
   busy: boolean
+  /** Text put in the message from elsewhere, such as the terminal; `n` changes with each. */
+  draft?: { text: string; n: number }
   /** What sits beside the send button: the settings of the session. */
   controls?: ReactNode
   /** Hands a file over and answers with what the session now calls it. */
@@ -25,11 +27,22 @@ interface Attached {
   failed?: string
 }
 
-export function Composer({ busy, controls, onAttach, onPrompt, onStop }: Props) {
+export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop }: Props) {
   const [text, setText] = useState('')
   const [attached, setAttached] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
   const next = useRef(0)
+
+  // Put after what is already written, never over it, and left to read before it is sent.
+  const [drafted, setDrafted] = useState(draft?.n)
+  if (draft && draft.n !== drafted) {
+    setDrafted(draft.n)
+    setText((written) => (written.trim() ? `${written.trimEnd()}\n\n${draft.text}` : draft.text))
+  }
+  useEffect(() => {
+    if (draft) field.current?.focus()
+  }, [draft])
 
   const attach = (files: Iterable<File>) => {
     for (const file of files) {
@@ -114,6 +127,7 @@ export function Composer({ busy, controls, onAttach, onPrompt, onStop }: Props) 
         </ul>
       )}
       <textarea
+        ref={field}
         autoFocus
         aria-label={t('composer.message')}
         placeholder={t(busy ? 'composer.busy' : 'composer.idle')}
