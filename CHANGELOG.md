@@ -4,6 +4,24 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.7.0 (2026-12-05)
+
+A deployment that works on itself.
+
+- **An update that goes back.** If the release it moved to does not start,
+  `./wolf update` returns to the one before and starts that. The release is
+  not tried again until asked with `--force`, and `./wolf status` says which
+  of the two happened.
+- **An update asked from a session.** `./wolf update --later` hands the move
+  to a unit of its own and returns: it waits until no session is working, so
+  the session that asked for it ends its turn first.
+- **Two on one machine.** `WOLF_NAME` names a deployment, its units and its
+  containers, so a second checkout runs beside the first on ports of its own.
+  `./wolf status` names it.
+- **Working on it from itself.** `CONTRIBUTING.md` says how a session in a
+  clone of this repository carries the work: a trial under another name, the
+  lanes, and the deploy once the release is merged.
+
 ## v0.6.0 (2026-11-29)
 
 The browser of the server.
