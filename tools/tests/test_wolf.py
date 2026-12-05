@@ -1,8 +1,14 @@
+import json
+import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest import mock
 
-from wolf import latest, problems, read_env, set_env, unit, update_units
+import wolf
+from wolf import free, last_update, latest, move, problems, read_env, set_env, unit, update_units
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "infra" / ".env.example"
 
@@ -51,9 +57,81 @@ class WolfTest(unittest.TestCase):
         self.assertEqual(latest(refs), "v0.10.0")
         self.assertIsNone(latest("eee\trefs/tags/nightly\n"))
 
+    def test_a_release_that_starts_is_where_it_stays(self) -> None:
+        went: list[str] = []
+        self.assertTrue(move("v2", "abc", went.append, lambda: went.append("up")))
+        self.assertEqual(went, ["v2", "up"])
+
+    def test_a_release_that_does_not_start_is_left_for_where_it_was(self) -> None:
+        went: list[str] = []
+
+        def start() -> None:
+            went.append("up")
+            if went[-2] == "v2":
+                raise subprocess.CalledProcessError(1, "wolf up")
+
+        self.assertFalse(move("v2", "abc", went.append, start))
+        self.assertEqual(went, ["v2", "up", "abc", "up"])
+
+    def test_what_the_last_update_did_is_read_from_beside_the_sessions(self) -> None:
+        with tempfile.TemporaryDirectory() as data:
+            env = {"WOLF_DATA_DIR": data}
+            self.assertEqual(last_update(env), {})
+            said = {"tag": "v2", "started": "no", "on": "2026-01-01"}
+            (Path(data) / "update.json").write_text(json.dumps(said))
+            self.assertEqual(last_update(env), said)
+            (Path(data) / "update.json").write_text("half a fi")
+            self.assertEqual(last_update(env), {})
+
+    def test_an_update_waits_for_the_sessions_to_be_done(self) -> None:
+        asked = iter([True, True, False])
+        pauses: list[int] = []
+        self.assertTrue(free(lambda: next(asked), 60, lambda: pauses.append(1)))
+        self.assertEqual(len(pauses), 2)
+
+    def test_an_update_does_not_wait_for_ever(self) -> None:
+        self.assertFalse(free(lambda: True, 0, lambda: None))
+
+    def test_a_deployment_with_a_name_has_units_and_a_project_of_its_own(self) -> None:
+        self.assertEqual(wolf.names({}), ("wolf-api.service", "wolf-update"))
+        self.assertEqual(wolf.names({"WOLF_NAME": "trial"}), ("trial-api.service", "trial-update"))
+        self.assertIn(
+            "trial-update.timer", update_units(Path("/srv/t"), "/usr/bin", "trial-update")
+        )
+        self.assertEqual(wolf.compose({}), wolf.COMPOSE)
+        self.assertEqual(wolf.compose({"WOLF_NAME": "trial"})[-2:], ("--project-name", "trial"))
+        self.assertIn("WOLF_NAME is 'My Wolf'", "\n".join(problems({"WOLF_NAME": "My Wolf"})))
+
+    def test_status_names_a_deployment_that_has_a_name(self) -> None:
+        def said(env: dict[str, str]) -> str:
+            out = StringIO()
+            with (
+                mock.patch.multiple(
+                    wolf,
+                    settings=lambda: env,
+                    healthy=lambda url, seconds: True,
+                    lingers=lambda: True,
+                    git=lambda *arguments: "v1.0.0",
+                    last_update=lambda env: {},
+                ),
+                redirect_stdout(out),
+            ):
+                wolf.status()
+            return out.getvalue()
+
+        ports = {"WOLF_WEB_PORT": "8090", "WOLF_API_PORT": "8000"}
+        self.assertTrue(said({**ports, "WOLF_NAME": "trial"}).startswith("deployment: trial\n"))
+        self.assertNotIn("deployment:", said(ports))
+
+    def test_the_checkout_a_unit_runs_is_read_back_from_it(self) -> None:
+        self.assertEqual(
+            wolf.home(unit(Path("/srv/my wolf/100%"), "/usr/bin")), "/srv/my wolf/100%"
+        )
+        self.assertEqual(wolf.home("[Unit]\n"), "")
+
     def test_the_update_runs_daily_from_the_checkout(self) -> None:
         units = update_units(Path("/srv/my wolf"), "/usr/bin")
-        self.assertIn('ExecStart="/srv/my wolf/wolf" update\n', units["wolf-update.service"])
+        self.assertIn('ExecStart="/srv/my wolf/wolf" update --wait\n', units["wolf-update.service"])
         self.assertIn("Type=oneshot\n", units["wolf-update.service"])
         self.assertIn("OnCalendar=daily\n", units["wolf-update.timer"])
         self.assertIn("Persistent=true\n", units["wolf-update.timer"])

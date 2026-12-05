@@ -28,8 +28,8 @@ user can run, or Node 24 with pnpm for `WOLF_WEB=built`.
 | --- | --- |
 | `./wolf up` | Starts it, or restarts it on the settings of `infra/.env`. Run it after a `git pull` too |
 | `./wolf down` | Stops it and keeps it stopped across a reboot |
-| `./wolf status` | Says which part is up, and whether it survives a logout |
-| `./wolf update` | Moves the checkout to the latest release and restarts on it. `--force` even while a session works |
+| `./wolf status` | Says which part is up, whether it survives a logout, and the `WOLF_NAME` of a deployment that has one |
+| `./wolf update` | Moves the checkout to the latest release and restarts on it. `--force` even while a session works, `--wait` once none does, `--later` the same without staying |
 | `./wolf password` | Sets the password that opens it, and a new key for the session cookie |
 | `./wolf logs [api\|web]` | Follows the logs of one part |
 
@@ -59,9 +59,31 @@ already holds that release, a branch ahead of it for instance, is left alone.
 It also leaves alone a checkout with changes of its own, and a deployment where
 a session is in the middle of a turn.
 
+`./wolf update --wait` stays until no session is working, six hours at most,
+and then moves; the timer runs it that way. `./wolf update --later` hands the
+same to the service of the user and returns. That is the one to run from a
+session of the deployment itself: the session is working while it asks, and a
+restart ends every command the deployment started.
+
+A release that does not answer within a minute of starting is not kept: the
+checkout goes back to where it was and that is started again. `./wolf status`
+says what the last update did, and a release that did not start is not tried
+again until `./wolf update --force`.
+
 With `WOLF_AUTO_UPDATE=daily` a timer of the user runs it once a day. The
 server asks; nothing reaches into it. What it installs is whatever was
 released, unread: leave it empty on a machine where that is not acceptable.
+
+## Two on one machine
+
+A second checkout runs beside the first when its `infra/.env` gives it a
+`WOLF_NAME` and ports of its own: its units are `<name>-api.service` and
+`<name>-update`, and its sessions are kept in its own `data/`. `./wolf up`
+refuses to start a checkout under the name another one already runs.
+
+That is how a change is tried before it is released: the branch runs under
+another name and port, on the machine the released one keeps serving. Leave
+`WOLF_BROWSER_PROFILE` empty in the second: one profile takes one browser.
 
 ## The browser
 
