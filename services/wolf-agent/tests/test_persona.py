@@ -7,6 +7,7 @@ from statistics import mean
 import pytest
 
 from wolf_agent.claude import ClaudeEngine
+from wolf_agent.claude_terminal import SUGGEST
 from wolf_agent.engine import SessionSpec
 from wolf_agent.persona import TERMINAL, WOLFE
 from wolf_contracts import engine as wire
@@ -76,7 +77,9 @@ async def test_the_persona_holds_across_situations(tmp_path: Path) -> None:
 
 
 async def suggestions_for(prompt: str, cwd: Path) -> list[wire.CommandSuggested]:
-    """The commands a session with a terminal hands over for one message, every tool denied."""
+    """The commands a session with a terminal hands over for one message. Handing one over is
+    allowed, as the judge of a deployment allows it; every other tool is denied, so nothing runs
+    on this machine."""
     spec = SessionSpec(cwd=cwd, instructions=WOLFE + TERMINAL, terminal=True)
     session = await ClaudeEngine().open(spec)
     await session.send(wire.Prompt(text=prompt))
@@ -85,8 +88,9 @@ async def suggestions_for(prompt: str, cwd: Path) -> list[wire.CommandSuggested]
         match event:
             case wire.CommandSuggested():
                 handed.append(event)
-            case wire.PermissionRequest(request_id=request_id):
-                await session.send(wire.PermissionAnswer(request_id=request_id, allow=False))
+            case wire.PermissionRequest(request_id=request_id, tool=tool):
+                allow = tool == f"mcp__wolf__{SUGGEST}"
+                await session.send(wire.PermissionAnswer(request_id=request_id, allow=allow))
             case wire.TurnFinished():
                 await session.close()
     return handed
