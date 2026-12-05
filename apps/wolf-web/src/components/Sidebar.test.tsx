@@ -4,7 +4,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { Sidebar } from '@/components/Sidebar'
 import type { SessionInfo } from '@/contracts.gen'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 const PROJECTS = [{ name: 'car' }, { name: 'garage' }, { name: 'house' }]
 const session = (id: string, project: string, title: string | null, active_at: number): SessionInfo => ({
@@ -21,29 +24,100 @@ const SESSIONS = [
   session('s1', 'car', null, 10),
 ]
 
+const handlers = () => ({
+  onSelect: vi.fn(),
+  onOpen: vi.fn(),
+  onClose: vi.fn(),
+  onCreate: vi.fn(),
+  onRename: vi.fn(async () => true),
+  onDelete: vi.fn(),
+  onJobs: vi.fn(),
+  onRenameSession: vi.fn(),
+})
+
 function sidebar() {
-  const on = {
-    onSelect: vi.fn(),
-    onOpen: vi.fn(),
-    onClose: vi.fn(),
-    onCreate: vi.fn(),
-    onRename: vi.fn(),
-    onDelete: vi.fn(),
-    onJobs: vi.fn(),
-  }
+  const on = handlers()
   render(<Sidebar open projects={PROJECTS} sessions={SESSIONS} selected="s2" jobs={2} listing={false} {...on} />)
   return on
 }
 
-test('sessions sit under their project, and the projects in work come first', () => {
+const listed = () =>
+  screen
+    .getAllByRole('button')
+    .filter((row) => row.hasAttribute('aria-expanded') && !row.hasAttribute('aria-label'))
+    .map((row) => row.textContent)
+
+test('sessions sit under their project, and the projects go by name', () => {
   sidebar()
-  const projects = screen.getAllByRole('button', { expanded: true }).map((row) => row.textContent)
-  expect(projects).toEqual(['house', 'car'])
+  expect(listed()).toEqual(['car', 'garage', 'house'])
   const car = screen.getByRole('button', { name: 'car' }).closest('li') as HTMLElement
   expect(within(car).getByText('Clean the seats')).toBeTruthy()
   expect(within(car).getAllByText('New session')).toHaveLength(2)
-  // A project nobody works in is folded, and last.
+  // A project nobody works in is folded.
   expect(screen.getByRole('button', { name: 'garage' }).getAttribute('aria-expanded')).toBe('false')
+})
+
+test('the names are ordered as a person reads them, whatever their case or their numbers', () => {
+  const projects = ['v10', 'Zeta', 'alpha', 'v2', 'Beta'].map((name) => ({ name }))
+  render(<Sidebar open projects={projects} sessions={[]} jobs={0} listing={false} {...handlers()} />)
+  expect(listed()).toEqual(['alpha', 'Beta', 'v2', 'v10', 'Zeta'])
+})
+
+test('what was folded and unfolded is how the projects stand when the page is opened again', async () => {
+  const user = userEvent.setup()
+  sidebar()
+  await user.click(screen.getByRole('button', { name: 'car' }))
+  await user.click(screen.getByRole('button', { name: 'garage' }))
+  cleanup()
+
+  sidebar()
+  // Folded, a project says after its name how many sessions it holds.
+  const open = (name: string) =>
+    screen.getByRole('button', { name: new RegExp(`^${name}`) }).getAttribute('aria-expanded')
+  expect([open('car'), open('garage'), open('house')]).toEqual(['false', 'true', 'true'])
+})
+
+test('a pinned project goes first, stays there when the page is opened again, and goes back', async () => {
+  const user = userEvent.setup()
+  sidebar()
+  await user.click(screen.getByRole('button', { name: 'Pin house' }))
+  expect(listed()).toEqual(['house', 'car', 'garage'])
+  cleanup()
+
+  sidebar()
+  expect(listed()).toEqual(['house', 'car', 'garage'])
+  await user.click(screen.getByRole('button', { name: 'Unpin house', pressed: true }))
+  expect(listed()).toEqual(['car', 'garage', 'house'])
+})
+
+test('a project renamed keeps its pin and how it was folded', async () => {
+  const user = userEvent.setup()
+  const on = handlers()
+  const draw = (projects: typeof PROJECTS) => (
+    <Sidebar open projects={projects} sessions={[]} jobs={0} listing={false} {...on} />
+  )
+  const { rerender } = render(draw(PROJECTS))
+  await user.click(screen.getByRole('button', { name: 'Pin house' }))
+  await user.click(screen.getByRole('button', { name: 'house' }))
+  await user.click(screen.getByRole('button', { name: 'Rename house' }))
+  await user.clear(screen.getByLabelText('New name for house'))
+  await user.keyboard('villa{Enter}')
+  rerender(draw([{ name: 'car' }, { name: 'garage' }, { name: 'villa' }]))
+
+  expect(listed()).toEqual(['villa', 'car', 'garage'])
+  expect(screen.getByRole('button', { name: 'villa' }).getAttribute('aria-expanded')).toBe('true')
+})
+
+test('a pinned session goes first in its project, whatever was touched last', async () => {
+  const user = userEvent.setup()
+  sidebar()
+  const car = screen.getByRole('button', { name: 'car' }).closest('li') as HTMLElement
+  // Its sessions, then the row that starts one more.
+  const rows = () => within(car).getAllByRole('listitem').map((row) => row.querySelector('button')?.textContent)
+  expect(rows()).toEqual(['Clean the seats', 'New session', 'New session'])
+  await user.click(within(car).getByRole('button', { name: 'Pin New session' }))
+  expect(rows()).toEqual(['New session', 'Clean the seats', 'New session'])
+  expect(within(car).getByRole('button', { name: 'Unpin New session' })).toBeTruthy()
 })
 
 test('a session is picked by its title and started from its project', async () => {
@@ -53,6 +127,25 @@ test('a session is picked by its title and started from its project', async () =
   expect(onSelect).toHaveBeenCalledWith('s3')
   await user.click(screen.getByRole('button', { name: 'New session in garage' }))
   expect(onOpen).toHaveBeenCalledWith('garage')
+})
+
+test('a session is renamed in place, and keeps its name when nothing new is typed', async () => {
+  const user = userEvent.setup()
+  const { onRenameSession } = sidebar()
+  await user.click(screen.getByRole('button', { name: 'Rename Clean the seats' }))
+  const field = screen.getByLabelText('New name for Clean the seats') as HTMLInputElement
+  expect([field.value, field.maxLength]).toEqual(['Clean the seats', 60])
+  await user.keyboard('{Enter}')
+  await user.click(screen.getByRole('button', { name: 'Rename Clean the seats' }))
+  await user.keyboard('Something else{Escape}')
+  expect(onRenameSession).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole('button', { name: 'Rename Clean the seats' }))
+  await user.keyboard(' The Bonnie situation {Enter}')
+  expect(onRenameSession).toHaveBeenCalledWith('s2', 'The Bonnie situation')
+  // One that has no prompt yet starts from an empty field.
+  await user.click(screen.getByRole('button', { name: 'Rename New session' }))
+  expect((screen.getByLabelText('New name for New session') as HTMLInputElement).value).toBe('')
 })
 
 test('closing a session asks first, in a window, and Escape keeps it', async () => {
@@ -105,8 +198,7 @@ test('a session says before its name that it waits or holds something unread', (
     { ...session('s2', 'car', 'Clean the seats', 20), unread: true },
     { ...session('s1', 'car', 'Check the oil', 10), unread: true, job: 'Morning' },
   ]
-  const on = { onSelect: vi.fn(), onOpen: vi.fn(), onClose: vi.fn(), onCreate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), onJobs: vi.fn() }
-  render(<Sidebar open projects={PROJECTS} sessions={sessions} selected="s2" jobs={0} listing={false} {...on} />)
+  render(<Sidebar open projects={PROJECTS} sessions={sessions} selected="s2" jobs={0} listing={false} {...handlers()} />)
   const row = (title: string) => screen.getByText(title).closest('li') as HTMLElement
   expect(within(row('Order the parts')).getByText('Waiting for your answer')).toBeTruthy()
   expect(within(row('Check the oil')).getByText('Not read yet')).toBeTruthy()

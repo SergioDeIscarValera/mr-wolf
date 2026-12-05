@@ -35,6 +35,11 @@ export type Event =
   | UsageReported;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "SessionName".
+ */
+export type SessionName = string;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Command".
  */
 export type Command =
@@ -417,7 +422,8 @@ export interface ProjectRequest {
   name: string;
 }
 /**
- * What an open session runs on from its next turn. A field left out stays as it is.
+ * What an open session runs on from its next turn, and what it is called from now on.
+ * A field left out stays as it is.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "SessionChange".
@@ -426,6 +432,7 @@ export interface SessionChange {
   model?: string | null;
   effort?: Effort | null;
   browser?: string | null;
+  title?: SessionName | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
