@@ -21,7 +21,7 @@ def test_the_stream_carries_the_events_and_resumes_after_a_frame(
         emit(client, engine, Text(text="On it."), DONE)
         first = socket.receive_json()
         assert first.pop("at") > 0
-        assert first == {"seq": 1, "event": {"type": "text", "text": "On it."}}
+        assert first == {"seq": 1, "event": {"type": "text", "text": "On it.", "parent": None}}
         assert socket.receive_json()["seq"] == 2
 
     with client.websocket_connect(f"/sessions/{session}/stream?after=1") as socket:
