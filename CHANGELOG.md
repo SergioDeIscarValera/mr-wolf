@@ -4,6 +4,28 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.9.0 (2026-12-05)
+
+A terminal beside the chat.
+
+- **A terminal for each session.** A Terminal tab beside the chat, next to the
+  Browser one, opens the login shell of the server in the project of the
+  session, and `sudo` asks for its password there. The shell outlives the tab
+  and the page, shows what it said to whoever comes back, and closes with its
+  session. On a phone a row of keys gives Esc, Tab, Control C and the arrows.
+  `WOLF_TERMINAL=off` turns it off.
+- **A command handed over.** When a step is the person's alone, such as
+  `sudo` or a password, the agent hands the command over as a card in the
+  chat. Its button opens the terminal with the command written at the prompt,
+  never run: the person presses Enter. With a program open in the terminal
+  nothing is written, and the card says why.
+- **The output back to the session.** "Send to the session" puts what is
+  selected in the terminal, or what it shows, in the message as a code block,
+  to read before it is sent.
+- **Quick to open, light to stream.** The terminal is fetched before it is
+  reached for and opens in about a tenth of a second, and a burst of output
+  goes out in a few large frames instead of thousands of small ones.
+
 ## v0.8.1 (2026-12-05)
 
 A deployment that holds when memory runs out.
