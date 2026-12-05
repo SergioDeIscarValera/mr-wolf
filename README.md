@@ -105,6 +105,14 @@ Not yet. Every agent goes through the engine contract, so a second engine plugs 
 
 </details>
 
+## Under the hood
+
+<div align="center">
+<img src="docs/readme/architecture.svg" width="100%" alt="Under the hood. Your browser talks over a private network, in HTTP and WebSocket, to wolf-web and wolf-api on your server. wolf-api speaks the engine contract to wolf-agent, which holds the usage guard and the permissions and drives Claude Code on your login. Claude Code calls the model over HTTPS and works on your projects, a shell and a browser. Sessions are kept on disk.">
+</div>
+
+Three units, one contract between each pair. The web ([apps/wolf-web](apps/wolf-web/README.md)) talks only to the API. The API ([services/wolf-api](services/wolf-api/README.md)) holds the sessions, the jobs, the terminal and the browser view, and never sees a provider. The agent ([services/wolf-agent](services/wolf-agent/README.md)) is the only one that does, behind the engine contract in [contracts](contracts/README.md): a second engine goes there and nowhere else.
+
 ## Contributing
 
 Pretty please, with sugar on top: read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. The rules are short. The tooling checks each one, so there is nothing to argue about. A change that fails the checks goes back.
