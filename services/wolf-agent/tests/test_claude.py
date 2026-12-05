@@ -30,6 +30,7 @@ class FakeClient:
         self.interrupted = asyncio.Event()
         self.prompted = asyncio.Event()
         self.decision: Any = None
+        self.gone: Exception | None = None
 
     async def connect(self) -> None:
         if self.script and isinstance(self.script[0], Exception):
@@ -38,6 +39,8 @@ class FakeClient:
     async def disconnect(self) -> None: ...
 
     async def query(self, prompt: Any) -> None:
+        if self.gone is not None:
+            raise self.gone
         self.prompted.set()
 
     async def interrupt(self) -> None:
@@ -108,6 +111,14 @@ def test_a_session_gets_the_browser_only_when_its_spec_says_so() -> None:
 async def test_a_turn_that_breaks_still_ends() -> None:
     seen, _ = await turn([INIT, RuntimeError("the process died")])
     assert seen[-1] == wire.TurnFinished(outcome="failed", detail="the process died")
+
+
+async def test_a_prompt_for_a_cli_that_is_gone_fails_as_an_engine_does() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    client.gone = sdk.CLIConnectionError("Not connected. Call connect() first.")
+    with pytest.raises(EngineError, match="Not connected"):
+        await session.send(wire.Prompt(text="Clean the car."))
 
 
 async def test_a_failure_carries_what_the_cli_said_and_not_the_wrapper_of_the_sdk() -> None:
