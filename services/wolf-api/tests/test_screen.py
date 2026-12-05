@@ -528,3 +528,34 @@ async def test_screen_a_command_handed_over_waits_at_the_prompt_for_the_key_of_t
         await asyncio.sleep(0.3)
         await screen.press("by('button', 'Open in the terminal')")
         await screen.until("!!by('[role=alert]', 'A program is open in the terminal')")
+
+
+async def test_screen_the_head_of_a_chat_names_project_and_session_and_never_spills(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session()
+        title = "Clean the trunk, the seats and the floor mats before the boss arrives"
+        await stage.http.patch(f"/api/sessions/{session}", json={"title": title[:60]})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Clean the trunk')")
+        path = "by('nav', 'Where this session is')"
+        await screen.until(f"{path} && {path}.textContent === 'car' + {title[:60]!r}")
+
+        await screen.page.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=360,
+            height=740,
+            deviceScaleFactor=1,
+            mobile=True,
+        )
+        fits = (
+            f"(({{ right }}, room) => right <= room.right + 0.5)({path}.getBoundingClientRect(), "
+            f"{path}.closest('header').getBoundingClientRect())"
+        )
+        assert await screen.until(fits)
+        name = f"{path}.querySelector('h2')"
+        assert await screen.js(f"{name}.scrollWidth > {name}.clientWidth")
+        panel = "by('button', 'Show the panel').getBoundingClientRect().left"
+        assert await screen.js(f"{path}.getBoundingClientRect().right <= {panel}")
