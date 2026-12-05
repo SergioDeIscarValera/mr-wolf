@@ -4,6 +4,17 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.9.3 (2026-12-05)
+
+Commits signed by Mr. Wolf.
+
+- **Mr. Wolf as co-author.** Git signs every commit a session makes with a
+  co-author trailer for the bot of the Mr. Wolf GitHub App, and GitHub shows
+  the wolf beside the person. Git writes it, not the model, so it is there
+  whatever made the commit: the agent, a script, a merge, an amend. The
+  repository's own hooks still run first. `WOLF_COAUTHOR=off` turns it off,
+  and a clone with `git config wolf.coauthor false` is left alone.
+
 ## v0.9.2 (2026-12-05)
 
 The film, for good.
