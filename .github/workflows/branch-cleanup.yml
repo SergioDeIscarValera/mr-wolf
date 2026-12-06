@@ -1,8 +1,7 @@
 name: Branch cleanup
 
 # GitHub deletes the branch of a merged pull request (a repository setting).
-# This does the same for one closed without merging. A back-merge is spared:
-# it is closed and reopened to run its checks, and must keep its branch.
+# This does the same for one closed without merging.
 
 on:
   pull_request:
@@ -17,8 +16,7 @@ jobs:
     if: >-
       github.event.pull_request.merged == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref != 'main' && github.head_ref != 'develop' &&
-      !startsWith(github.head_ref, 'backmerge/')
+      github.head_ref != 'main' && github.head_ref != 'develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

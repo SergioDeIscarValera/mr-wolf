@@ -115,7 +115,8 @@ WOLF_BROWSER_COMMAND=chromium uv run --frozen pytest services -m screen
 
 Update `CHANGELOG.md`, open the pull request into `main` and merge it. The
 release workflow tags the merge, publishes the notes and opens the back-merge
-into `develop`. Never open a pull request from `main` itself.
+into `develop`, starts its checks and sets it to merge itself once they pass.
+Never open a pull request from `main` itself.
 
 ## Working on it from itself
 

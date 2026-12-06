@@ -2,7 +2,7 @@ name: Release
 
 # When a release or hotfix pull request merges into main: tag the merge commit
 # with the version the branch declared, publish the release, and open the
-# back-merge into develop.
+# back-merge into develop, which merges itself once its checks pass.
 
 on:
   pull_request:
@@ -10,6 +10,7 @@ on:
     branches: [main]
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -49,6 +50,11 @@ jobs:
           set -euo pipefail
           source="backmerge/$VERSION"
           gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$source" -f sha="$MERGE_SHA" >/dev/null
-          gh pr create --repo "$REPO" --base develop --head "$source" \
+          url="$(gh pr create --repo "$REPO" --base develop --head "$source" \
             --title "chore(repo): back-merge $VERSION into develop" \
-            --body "Carries release \`$VERSION\` and its merge commit back into develop. GitHub starts no workflow for a pull request a workflow opens: close and reopen this one to run its checks, then merge it."
+            --body "Carries release \`$VERSION\` and its merge commit back into develop. It merges itself once its checks pass.")"
+          # GitHub starts no workflow for a pull request a workflow opens, but
+          # does start the ones a workflow asks for by name.
+          gh workflow run ci.yml --repo "$REPO" --ref "$source"
+          gh workflow run pr-policy.yml --repo "$REPO" --ref "$source" -f number="${url##*/}"
+          gh pr merge "$url" --repo "$REPO" --merge --auto
