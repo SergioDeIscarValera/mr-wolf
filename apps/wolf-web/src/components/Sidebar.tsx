@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Archive } from '@/components/Archive'
 import { type Asking, Confirm } from '@/components/Confirm'
 import { Icon } from '@/components/Icon'
 import { Name } from '@/components/Name'
@@ -29,7 +30,9 @@ interface Props {
   /** Says whether the project took the name. */
   onRename: (name: string, next: string) => Promise<boolean>
   onDelete: (name: string) => void
+  onArchive: (name: string, archived: boolean) => void
   onRenameSession: (id: string, title: string) => void
+  onArchiveSession: (id: string, archived: boolean) => void
 }
 
 // As a person reads names: "beta" before "Car", "v2" before "v10".
@@ -54,20 +57,42 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   }
 
   const wanted = filter.trim().toLowerCase()
-  const groups = projects
-    .map(({ name }) => ({
+  const found = (text?: string | null) => Boolean(text?.toLowerCase().includes(wanted))
+  const working = new Set(projects.filter(({ archived }) => !archived).map(({ name }) => name))
+  const groups = [...working]
+    .map((name) => ({
       name,
       pinned: pins.projects.includes(name),
       sessions: sessions
-        .filter(({ project }) => project === name)
+        .filter(({ project, archived }) => project === name && !archived)
         .sort(pinnedFirst(({ id }) => pins.sessions.includes(id))),
     }))
-    .filter(
-      ({ name, sessions }) =>
-        name.toLowerCase().includes(wanted) ||
-        sessions.some(({ title }) => title?.toLowerCase().includes(wanted)),
-    )
+    .filter(({ name, sessions }) => found(name) || sessions.some(({ title }) => found(title)))
     .sort((one, other) => pinnedProjectsFirst(one, other) || alphabet.compare(one.name, other.name))
+  const archived = {
+    projects: projects
+      .filter(({ name, archived }) => archived && found(name))
+      .map(({ name }) => name)
+      .sort(alphabet.compare),
+    sessions: sessions.filter(
+      ({ project, title, archived }) => archived && working.has(project) && (found(project) || found(title)),
+    ),
+  }
+
+  const askClose = (session: SessionInfo) =>
+    setAsking({
+      title: t('confirm.close.title'),
+      body: t('confirm.close.body', { title: session.title ?? t('side.session.new'), name: session.project }),
+      action: t('confirm.close.action'),
+      onConfirm: () => onClose(session.id),
+    })
+  const askBin = (name: string) =>
+    setAsking({
+      title: t('confirm.bin.title', { name }),
+      body: t('confirm.bin.body'),
+      action: t('confirm.bin.action'),
+      onConfirm: () => on.onDelete(name),
+    })
 
   return (
     <nav
@@ -134,35 +159,30 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
             onPin={() => toggle('projects', name)}
             onPinSession={(id) => toggle('sessions', id)}
             onRenameSession={on.onRenameSession}
+            onArchiveSession={(id) => on.onArchiveSession(id, true)}
             onToggle={() => setToggled((held) => ({ ...held, [name]: !(held[name] ?? sessions.length > 0) }))}
             onSelect={onSelect}
             onOpen={() => {
               setToggled((held) => ({ ...held, [name]: true }))
               onOpen(name)
             }}
-            onClose={(session) =>
-              setAsking({
-                title: t('confirm.close.title'),
-                body: t('confirm.close.body', {
-                  title: session.title ?? t('side.session.new'),
-                  name,
-                }),
-                action: t('confirm.close.action'),
-                onConfirm: () => onClose(session.id),
-              })
-            }
+            onClose={askClose}
             onRename={(next) => void rename(name, next)}
-            onDelete={() =>
-              setAsking({
-                title: t('confirm.bin.title', { name }),
-                body: t('confirm.bin.body'),
-                action: t('confirm.bin.action'),
-                onConfirm: () => on.onDelete(name),
-              })
-            }
+            onArchive={() => on.onArchive(name, true)}
+            onDelete={() => askBin(name)}
           />
         ))}
-        {groups.length === 0 && (
+        <Archive
+          {...archived}
+          unfolded={Boolean(wanted)}
+          selected={selected}
+          onSelect={onSelect}
+          onRestore={(name) => on.onArchive(name, false)}
+          onDelete={askBin}
+          onRestoreSession={(id) => on.onArchiveSession(id, false)}
+          onClose={askClose}
+        />
+        {groups.length === 0 && archived.projects.length + archived.sessions.length === 0 && (
           <li className="px-2 py-1.5 text-xs text-muted-foreground">
             {projects.length === 0 ? t('side.none') : t('side.nothing', { filter: filter.trim() })}
           </li>

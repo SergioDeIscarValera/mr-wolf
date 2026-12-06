@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Icon } from '@/components/Icon'
-import { More } from '@/components/More'
 import { Name } from '@/components/Name'
-import { Pin } from '@/components/Pin'
-import { actions, row, small } from '@/components/row'
+import { row } from '@/components/row'
+import { RowButton } from '@/components/RowButton'
+import { RowTools } from '@/components/RowTools'
 import { SessionRow } from '@/components/SessionRow'
 import type { SessionInfo } from '@/contracts.gen'
 import { calls } from '@/lib/attention'
@@ -26,7 +26,9 @@ interface Props {
   onPin: () => void
   onPinSession: (id: string) => void
   onRenameSession: (id: string, title: string) => void
+  onArchiveSession: (id: string) => void
   onRename: (next: string) => void
+  onArchive: () => void
   onDelete: () => void
 }
 
@@ -34,7 +36,6 @@ interface Props {
 export function ProjectGroup(props: Props) {
   const { name, sessions, open, selected, onToggle, onSelect, onOpen, onClose } = props
   const [renaming, setRenaming] = useState(false)
-  const [more, setMore] = useState(false)
 
   return (
     <li>
@@ -72,27 +73,21 @@ export function ProjectGroup(props: Props) {
                 </span>
               )}
             </button>
-            <span className={cn(actions, 'mr-0.5')}>
-              <button aria-label={t('side.session.new.in', { name })} title={t('side.session.new')} className={small} onClick={onOpen}>
-                <Icon name="add" className="text-[1.125rem]!" />
-              </button>
-              <span className={cn('contents', !more && 'pointer-coarse:hidden')}>
-                <button aria-label={t('side.project.rename.of', { name })} title={t('side.project.rename')} className={small} onClick={() => setRenaming(true)}>
-                  <Icon name="edit" className="text-[1rem]!" />
-                </button>
-                <button aria-label={t('side.project.bin.of', { name })} title={t('side.project.bin')} className={small} onClick={props.onDelete}>
-                  <Icon name="delete" className="text-[1rem]!" />
-                </button>
-              </span>
-              <More label={t('side.project.more', { name })} open={more} onToggle={() => setMore(!more)} />
-            </span>
-            {/* Under a finger it waits with the others, unless it has something to say. */}
-            <Pin
-              pinned={props.pinned}
-              name={name}
-              className={cn(!more && !props.pinned && 'pointer-coarse:hidden')}
-              onToggle={props.onPin}
-            />
+            <RowTools
+              pin={{ pinned: props.pinned, name, onToggle: props.onPin }}
+              more={{
+                label: t('side.project.more', { name }),
+                tools: (
+                  <>
+                    <RowButton label={t('side.project.rename.of', { name })} hint={t('side.project.rename')} icon="edit" onClick={() => setRenaming(true)} />
+                    <RowButton label={t('side.archive.of', { name })} hint={t('side.archive')} icon="archive" onClick={props.onArchive} />
+                    <RowButton label={t('side.project.bin.of', { name })} hint={t('side.project.bin')} icon="delete" onClick={props.onDelete} />
+                  </>
+                ),
+              }}
+            >
+              <RowButton label={t('side.session.new.in', { name })} hint={t('side.session.new')} icon="add" large onClick={onOpen} />
+            </RowTools>
           </>
         )}
       </div>
@@ -108,6 +103,7 @@ export function ProjectGroup(props: Props) {
               onClose={() => onClose(session)}
               onPin={() => props.onPinSession(session.id)}
               onRename={(title) => props.onRenameSession(session.id, title)}
+              onArchive={() => props.onArchiveSession(session.id)}
             />
           ))}
           <li>

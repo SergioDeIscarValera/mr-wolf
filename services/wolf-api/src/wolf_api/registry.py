@@ -110,10 +110,12 @@ class DiskRegistry(MemoryRegistry):
                 info.job,
                 journal.marked(),
                 info.title,
+                info.archived,
             )
             session.journal = journal
             await session.interrupted()
             super().add(session)
+            session.unload()
 
     def add(self, session: LiveSession) -> None:
         session.keep(Journal(self._root / session.id))

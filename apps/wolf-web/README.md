@@ -59,7 +59,9 @@ ship with the app: nothing is fetched from another host.
 
 Below 768 px the sessions and projects are a drawer behind the menu button,
 the usage meters lose their labels, and anything that only showed on hover is
-always there, sized for a finger.
+always there, sized for a finger. Under a finger the buttons of a sidebar row
+that do not fit wait behind its More button, which stays last in the row: one
+tap brings them out on the side of the name.
 
 ## Cost
 
@@ -83,6 +85,10 @@ parsed once however many frames follow it.
   by its code stays in English, and so does the reason a turn was refused.
 - A project is binned, not erased: it moves to `.trash` under the projects
   root, and nothing in the web brings it back or empties that folder.
+- A project or a session archived leaves the list for the Archived section
+  at its end, and comes back from there or with the next message a person
+  sends to it. The sessions of an archived project wait with it, out of sight,
+  until it comes back; a scheduled job still runs in it.
 - The login is asked for when a call is refused, so a page left open notices
   an ended session on its next refresh, up to 30 seconds later.
 - The image needs the network of the host, which Docker only gives on Linux.
