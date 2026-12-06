@@ -733,6 +733,30 @@ async def test_screen_the_bar_under_the_message_is_one_row_on_a_phone(
             assert one["right"] <= after["left"] + 0.5, (one, after)
 
 
+@pytest.mark.parametrize("finger", [False, True])
+async def test_screen_enter_sends_under_a_mouse_and_starts_a_line_under_a_finger(
+    tmp_path: Path, finger: bool
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        if finger:
+            await screen.page.call("Emulation.setTouchEmulationEnabled", enabled=True)
+        field = "document.querySelector('textarea')"
+        await screen.js(f"({field}.focus(), true)")
+        await screen.page.call("Input.insertText", text="Clean the car.")
+        await screen.enter()
+        if finger:
+            await screen.page.call("Input.insertText", text="Then the house.")
+            await screen.until(f"{field}.value === 'Clean the car.\\nThen the house.'")
+            assert not await screen.js("!!by('p', 'Clean the car.')")
+        else:
+            await screen.until("!!by('p', 'Clean the car.')")
+            assert await screen.js(f"{field}.value") == ""
+
+
 async def test_screen_the_chat_says_for_how_long_the_agent_has_been_working(tmp_path: Path) -> None:
     async with staged(tmp_path) as stage:
         session = await stage.session(wire.Text(text="Ready."))

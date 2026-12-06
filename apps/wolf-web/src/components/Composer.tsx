@@ -5,6 +5,10 @@ import { Button } from '@/components/ui/button'
 import type { Media } from '@/contracts.gen'
 import { t } from '@/lib/i18n'
 
+// Under a finger the keyboard has no Shift to hold for a new line: there Enter is one, and the
+// button sends.
+const TOUCH = '(pointer: coarse)'
+
 interface Props {
   busy: boolean
   /** Text put in the message from elsewhere, such as the terminal; `n` changes with each. */
@@ -76,7 +80,8 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop }: 
     setText('')
   }
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    const typed = event.shiftKey || event.nativeEvent.isComposing || window.matchMedia(TOUCH).matches
+    if (event.key === 'Enter' && !typed) {
       event.preventDefault()
       submit()
     }
