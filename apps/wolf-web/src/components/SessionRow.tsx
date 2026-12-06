@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { Icon } from '@/components/Icon'
-import { More } from '@/components/More'
 import { Name } from '@/components/Name'
-import { Pin } from '@/components/Pin'
-import { actions, row, small } from '@/components/row'
+import { row, small } from '@/components/row'
+import { RowTools } from '@/components/RowTools'
 import { Spinner } from '@/components/Spinner'
 import type { SessionInfo } from '@/contracts.gen'
 import { unread } from '@/lib/attention'
@@ -26,7 +25,6 @@ interface Props {
 /** A session under its project: what it is doing, its name, and what can be done with it. */
 export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin, onRename }: Props) {
   const [renaming, setRenaming] = useState(false)
-  const [more, setMore] = useState(false)
   const title = session.title ?? t('side.session.new')
   const news = unread(session, selected)
 
@@ -63,17 +61,22 @@ export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin
           </span>
         )}
       </button>
-      <span className={cn(actions, 'mr-0.5')}>
-        <span className={cn('contents', !more && 'pointer-coarse:hidden')}>
-          <button
-            aria-label={t('side.session.rename.of', { title })}
-            title={t('side.session.rename')}
-            className={small}
-            onClick={() => setRenaming(true)}
-          >
-            <Icon name="edit" className="text-[1rem]!" />
-          </button>
-        </span>
+      <RowTools
+        pin={{ pinned, name: title, onToggle: onPin }}
+        more={{
+          label: t('side.session.more', { title }),
+          tools: (
+            <button
+              aria-label={t('side.session.rename.of', { title })}
+              title={t('side.session.rename')}
+              className={small}
+              onClick={() => setRenaming(true)}
+            >
+              <Icon name="edit" className="text-[1rem]!" />
+            </button>
+          ),
+        }}
+      >
         <button
           aria-label={t('side.session.close.of', { title })}
           title={t('side.session.close')}
@@ -82,14 +85,7 @@ export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin
         >
           <Icon name="close" className="text-[1rem]!" />
         </button>
-        <More label={t('side.session.more', { title })} open={more} onToggle={() => setMore(!more)} />
-      </span>
-      <Pin
-        pinned={pinned}
-        name={title}
-        className={cn(!more && !pinned && 'pointer-coarse:hidden')}
-        onToggle={onPin}
-      />
+      </RowTools>
     </li>
   )
 }

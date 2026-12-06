@@ -190,6 +190,23 @@ class Screen:
         """Presses the middle of what `element` finds, once it is there."""
         await self.press_at(*await self.until(f"middle({element})"))
 
+    async def phone(self, width: int = 390) -> None:
+        """From here on the page is on a phone: narrow, and pressed with a finger."""
+        await self.page.call("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+        await self.page.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=width,
+            height=800,
+            deviceScaleFactor=1,
+            mobile=True,
+        )
+
+    async def tap(self, element: str) -> None:
+        """A finger on the middle of what `element` finds, and off it."""
+        x, y = await self.until(f"middle({element})")
+        for kind, points in (("touchStart", [{"x": x, "y": y}]), ("touchEnd", [])):
+            await self.page.call("Input.dispatchTouchEvent", type=kind, touchPoints=points)
+
 
 class Offered(FakeEngine):
     """An engine with the models every level names, as the login of a machine has."""
@@ -392,6 +409,35 @@ async def test_screen_a_pinned_project_goes_first_and_is_still_first_when_opened
         await screen.until(f"{listed}.includes('alley')")
         assert await screen.js(listed) == "car,alley"
         assert await screen.js("!!by('nav button', 'Unpin car')")
+
+
+@pytest.mark.parametrize("name", ["Fill the basket.", "car"])
+async def test_screen_one_tap_on_more_shows_the_rest_of_a_row_and_more_stays_under_the_finger(
+    tmp_path: Path, name: str
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        await screen.phone()
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.tap("by('header button', 'Projects and sessions')")
+        await screen.until("document.querySelector('nav').getBoundingClientRect().left === 0")
+        more = f"by('nav button', 'More for {name}')"
+        box = f"(({{ left, top }}) => [left, top])({more}.getBoundingClientRect())"
+        held = await screen.js(box)
+        rename, pin = f"by('nav button', 'Rename {name}')", f"by('nav button', 'Pin {name}')"
+        # A finger focuses what it touches: that alone brings nothing out.
+        await screen.js(f"({more}.focus(), true)")
+        assert await screen.js(f"!{pin}.offsetParent")
+
+        await screen.tap(more)
+        await screen.until(f"!!{rename}?.offsetParent")
+        assert await screen.js(f"{more}.getAttribute('aria-expanded')") == "true"
+        assert await screen.js(box) == held
+        # What comes out comes out on the side of the name, the pin first.
+        assert await screen.js(
+            f"{pin}.getBoundingClientRect().right <= {rename}.getBoundingClientRect().left"
+        )
 
 
 async def test_screen_a_session_renamed_in_its_row_is_listed_under_its_new_name(

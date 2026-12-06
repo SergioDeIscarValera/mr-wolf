@@ -59,7 +59,9 @@ ship with the app: nothing is fetched from another host.
 
 Below 768 px the sessions and projects are a drawer behind the menu button,
 the usage meters lose their labels, and anything that only showed on hover is
-always there, sized for a finger.
+always there, sized for a finger. Under a finger the buttons of a sidebar row
+that do not fit wait behind its More button, which stays last in the row: one
+tap brings them out on the side of the name.
 
 ## Cost
 
