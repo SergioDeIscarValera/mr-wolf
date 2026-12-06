@@ -54,11 +54,13 @@ import { cn } from '@/lib/utils'
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
 const SYMBOLS = { add, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, check, check_circle, chevron_right, close, content_copy, delete: delete_, draft, edit, error, folder, forum, forward_to_inbox, help, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, logout, menu, more_horiz, pause, play_arrow, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, shield, shield_question, smart_toy, stop, stop_circle, tab_close, tab_close_right, terminal, touch_app, tune, visibility }
 
+export type SymbolName = keyof typeof SYMBOLS
+
 /**
  * A Material Symbol by its name: https://fonts.google.com/icons
  * It is a square the size of its font, so it centres, spins and aligns like any box.
  */
-export function Icon({ name, className }: { name: keyof typeof SYMBOLS; className?: string }) {
+export function Icon({ name, className }: { name: SymbolName; className?: string }) {
   return (
     <span
       aria-hidden

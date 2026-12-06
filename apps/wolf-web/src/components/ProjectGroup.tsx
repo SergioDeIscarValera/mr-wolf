@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Name } from '@/components/Name'
-import { row, small } from '@/components/row'
+import { row } from '@/components/row'
+import { RowButton } from '@/components/RowButton'
 import { RowTools } from '@/components/RowTools'
 import { SessionRow } from '@/components/SessionRow'
 import type { SessionInfo } from '@/contracts.gen'
@@ -76,19 +77,13 @@ export function ProjectGroup(props: Props) {
                 label: t('side.project.more', { name }),
                 tools: (
                   <>
-                    <button aria-label={t('side.project.rename.of', { name })} title={t('side.project.rename')} className={small} onClick={() => setRenaming(true)}>
-                      <Icon name="edit" className="text-[1rem]!" />
-                    </button>
-                    <button aria-label={t('side.project.bin.of', { name })} title={t('side.project.bin')} className={small} onClick={props.onDelete}>
-                      <Icon name="delete" className="text-[1rem]!" />
-                    </button>
+                    <RowButton label={t('side.project.rename.of', { name })} hint={t('side.project.rename')} icon="edit" onClick={() => setRenaming(true)} />
+                    <RowButton label={t('side.project.bin.of', { name })} hint={t('side.project.bin')} icon="delete" onClick={props.onDelete} />
                   </>
                 ),
               }}
             >
-              <button aria-label={t('side.session.new.in', { name })} title={t('side.session.new')} className={small} onClick={onOpen}>
-                <Icon name="add" className="text-[1.125rem]!" />
-              </button>
+              <RowButton label={t('side.session.new.in', { name })} hint={t('side.session.new')} icon="add" large onClick={onOpen} />
             </RowTools>
           </>
         )}
