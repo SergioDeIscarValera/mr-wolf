@@ -25,6 +25,8 @@ VERSION = 1
 
 class Project(Message):
     name: str
+    # Put away as concluded: kept whole, listed apart from the projects at work.
+    archived: bool = False
 
 
 # A project is a directory: its name is one path segment, never hidden, never a way out.
@@ -35,6 +37,13 @@ class ProjectRequest(Message):
     """The name a new project gets, or the new name of one that exists."""
 
     name: Annotated[str, StringConstraints(pattern=PROJECT_NAME)]
+
+
+class ProjectChange(Message):
+    """The new name of a project, and whether it is archived. A field left out stays as it is."""
+
+    name: Annotated[str, StringConstraints(pattern=PROJECT_NAME)] | None = None
+    archived: bool | None = None
 
 
 class SessionRequest(Message):
@@ -63,6 +72,7 @@ class SessionChange(Message):
     # A browser by name, or empty for none.
     browser: str | None = None
     title: SessionName | None = None
+    archived: bool | None = None
 
 
 class SessionInfo(Message):
@@ -82,6 +92,8 @@ class SessionInfo(Message):
     # Whether it said something nobody has read yet, and whether it waits for an answer.
     unread: bool = False
     waiting: bool = False
+    # Put away as concluded: it holds no engine and is listed apart.
+    archived: bool = False
 
 
 class JobChange(Message):
@@ -302,6 +314,7 @@ def schema() -> dict[str, Any]:
     """Every model a client needs, as the definitions of one JSON Schema."""
     models = (
         Project,
+        ProjectChange,
         ProjectRequest,
         SessionRequest,
         SessionChange,

@@ -27,7 +27,7 @@ class Journal:
     def describe(self, info: SessionInfo) -> None:
         """Writes who the session is, again when that changes."""
         meta = info.model_dump(
-            include={"id", "project", "model", "effort", "job", "browser", "title"}
+            include={"id", "project", "model", "effort", "job", "browser", "title", "archived"}
         )
         (self._directory / META).write_text(json.dumps(meta))
 

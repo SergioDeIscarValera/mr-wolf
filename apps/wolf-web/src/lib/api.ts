@@ -7,6 +7,7 @@ import type {
   Options,
   Problem,
   Project,
+  ProjectChange,
   SessionChange,
   SessionInfo,
   SessionRequest,
@@ -57,8 +58,8 @@ export const api = {
   logout: () => call<void>('POST', '/logout'),
   projects: () => call<Project[]>('GET', '/projects'),
   createProject: (name: string) => call<Project>('POST', '/projects', { name }),
-  renameProject: (name: string, next: string) =>
-    call<Project>('PATCH', `/projects/${encodeURIComponent(name)}`, { name: next }),
+  changeProject: (name: string, change: ProjectChange) =>
+    call<Project>('PATCH', `/projects/${encodeURIComponent(name)}`, change),
   deleteProject: (name: string) => call<void>('DELETE', `/projects/${encodeURIComponent(name)}`),
   options: () => call<Options>('GET', '/options'),
   usage: () => call<UsageStatus>('GET', '/usage'),

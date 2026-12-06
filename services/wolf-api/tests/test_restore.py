@@ -165,3 +165,47 @@ def test_what_a_person_had_read_is_still_read_after_a_restart(tmp_path: Path) ->
     third, _ = process(tmp_path)
     with third:
         assert third.get(f"/sessions/{opened}").json()["unread"] is False
+
+
+def test_what_was_archived_comes_back_archived(tmp_path: Path) -> None:
+    first, _ = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car"}).json()["id"]
+        first.patch(f"/sessions/{opened}", json={"archived": True})
+        first.patch("/projects/car", json={"archived": True})
+    second, _ = process(tmp_path)
+    with second:
+        assert second.get(f"/sessions/{opened}").json()["archived"] is True
+        assert second.get("/projects").json() == [{"name": "car", "archived": True}]
+
+
+def test_an_archived_session_nobody_reads_keeps_its_transcript_only_on_disk(
+    tmp_path: Path,
+) -> None:
+    first, engine = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car"}).json()["id"]
+        first.post(f"/sessions/{opened}/commands", json=PROMPT)
+        for event in (Text(text="It's handled."), TurnFinished(outcome="completed")):
+            engine.session.queue.put_nowait(event)
+        said = frames(first, opened, 3)
+        first.patch(f"/sessions/{opened}", json={"archived": True})
+        held = first.app.state.context.registry.get(opened)  # type: ignore[attr-defined]
+        assert held._frames is None
+        assert frames(first, opened, 3) == said
+        assert held._frames is None
+
+    second, engine = process(tmp_path)
+    with second:
+        held = second.app.state.context.registry.get(opened)  # type: ignore[attr-defined]
+        assert held._frames is None
+        assert second.get(f"/sessions/{opened}").json()["unread"] is False
+        second.post(f"/sessions/{opened}/commands", json=PROMPT)
+        engine.session.queue.put_nowait(TurnFinished(outcome="completed"))
+        assert [event["type"] for event in frames(second, opened, 5)] == [
+            "prompt",
+            "text",
+            "turn.finished",
+            "prompt",
+            "turn.finished",
+        ]

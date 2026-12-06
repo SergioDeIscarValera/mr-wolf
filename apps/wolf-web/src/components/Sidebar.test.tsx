@@ -33,6 +33,8 @@ const handlers = () => ({
   onDelete: vi.fn(),
   onJobs: vi.fn(),
   onRenameSession: vi.fn(),
+  onArchive: vi.fn(),
+  onArchiveSession: vi.fn(),
 })
 
 function sidebar() {
@@ -211,4 +213,52 @@ test('the list of jobs is asked for from the top of the sidebar, which says how 
   const { onJobs } = sidebar()
   await userEvent.click(screen.getByRole('button', { name: 'Scheduled jobs, 2' }))
   expect(onJobs).toHaveBeenCalled()
+})
+
+test('a project and a session are archived from their rows', async () => {
+  const user = userEvent.setup()
+  const { onArchive, onArchiveSession } = sidebar()
+  await user.click(screen.getByRole('button', { name: 'Archive car' }))
+  expect(onArchive).toHaveBeenCalledWith('car', true)
+  await user.click(screen.getByRole('button', { name: 'Archive Clean the seats' }))
+  expect(onArchiveSession).toHaveBeenCalledWith('s2', true)
+})
+
+test('what is archived leaves the list for a folded section at its end, and comes back from it', async () => {
+  const user = userEvent.setup()
+  const on = handlers()
+  const projects = [{ name: 'car' }, { name: 'garage' }, { name: 'house', archived: true }]
+  const sessions = SESSIONS.map((one) => (one.id === 's2' ? { ...one, archived: true } : one))
+  const draw = () => render(<Sidebar open projects={projects} sessions={sessions} jobs={0} listing={false} {...on} />)
+  draw()
+  expect(listed()).toEqual(['car', 'garage'])
+  expect(screen.queryByText('Clean the seats')).toBeNull()
+  // A session of an archived project waits with it: it comes back when the project does.
+  expect(screen.queryByText('Fix the tap')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Archived, 2', expanded: false }))
+  await user.click(screen.getByRole('button', { name: 'Bring back house' }))
+  expect(on.onArchive).toHaveBeenCalledWith('house', false)
+  await user.click(screen.getByRole('button', { name: 'Clean the seats' }))
+  expect(on.onSelect).toHaveBeenCalledWith('s2')
+  await user.click(screen.getByRole('button', { name: 'Bring back Clean the seats' }))
+  expect(on.onArchiveSession).toHaveBeenCalledWith('s2', false)
+  cleanup()
+
+  draw()
+  expect(screen.getByRole('button', { name: 'Archived, 2' }).getAttribute('aria-expanded')).toBe('true')
+})
+
+test('the search looks in the archive too, and opens it on what it finds', async () => {
+  const user = userEvent.setup()
+  const sessions = SESSIONS.map((one) => (one.id === 's2' ? { ...one, archived: true } : one))
+  render(<Sidebar open projects={PROJECTS} sessions={sessions} jobs={0} listing={false} {...handlers()} />)
+  await user.type(screen.getByLabelText('Find a project or a session'), 'seats')
+  expect(screen.getByRole('button', { name: 'Archived, 1', expanded: true })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Clean the seats' })).toBeTruthy()
+  expect(screen.queryByText('Nothing matches “seats”.')).toBeNull()
+  await user.clear(screen.getByLabelText('Find a project or a session'))
+  await user.type(screen.getByLabelText('Find a project or a session'), 'zzz')
+  expect(screen.queryByRole('button', { name: /^Archived/ })).toBeNull()
+  expect(screen.getByText('Nothing matches “zzz”.')).toBeTruthy()
 })

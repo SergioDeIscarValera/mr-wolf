@@ -1,8 +1,10 @@
-"""The projects of a deployment: the directories right under its root, made, renamed and binned."""
+"""The projects of a deployment: the directories right under its root, made, renamed, archived
+and binned."""
 
 from datetime import datetime
 from pathlib import Path
 
+from wolf_api.archive import Archive
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.registry import SessionRegistry
@@ -37,15 +39,38 @@ def create(settings: Settings, name: str) -> None:
     _free(settings, name).mkdir()
 
 
-def rename(settings: Settings, registry: SessionRegistry, jobs: Jobs, name: str, new: str) -> None:
-    """Its jobs go with it. Its sessions cannot: each works inside the directory it opened."""
+def rename(
+    settings: Settings,
+    registry: SessionRegistry,
+    jobs: Jobs,
+    archive: Archive,
+    name: str,
+    new: str,
+) -> None:
+    """Its jobs and its mark go with it. Its sessions cannot: each works inside the directory
+    it opened."""
     directory = _existing(settings, name)
     _unused(registry, name)
     directory.rename(_free(settings, new))
     jobs.moved(name, new)
+    archive.moved(name, new)
 
 
-async def discard(settings: Settings, registry: SessionRegistry, jobs: Jobs, name: str) -> Path:
+def mark(
+    settings: Settings, registry: SessionRegistry, archive: Archive, name: str, archived: bool
+) -> None:
+    """Archives a project, or brings it back. Archived, its sessions let go of their engines."""
+    _existing(settings, name)
+    archive.mark(name, archived)
+    if archived:
+        for session in registry.all():
+            if session.project == name:
+                session.let_go()
+
+
+async def discard(
+    settings: Settings, registry: SessionRegistry, jobs: Jobs, archive: Archive, name: str
+) -> Path:
     """Moves the project out of sight instead of deleting it: a click must not destroy work.
 
     What only made sense with the project goes for good: its sessions are closed and its
@@ -53,6 +78,7 @@ async def discard(settings: Settings, registry: SessionRegistry, jobs: Jobs, nam
     """
     directory = _existing(settings, name)
     jobs.forget(name)
+    archive.mark(name, False)
     for session in registry.all():
         if session.project == name:
             await registry.remove(session.id).close()

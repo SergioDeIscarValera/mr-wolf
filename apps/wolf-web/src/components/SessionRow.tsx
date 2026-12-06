@@ -1,12 +1,10 @@
 import { useState } from 'react'
-import { Icon } from '@/components/Icon'
-import { More } from '@/components/More'
 import { Name } from '@/components/Name'
-import { Pin } from '@/components/Pin'
-import { actions, row, small } from '@/components/row'
-import { Spinner } from '@/components/Spinner'
+import { row } from '@/components/row'
+import { RowButton } from '@/components/RowButton'
+import { RowTools } from '@/components/RowTools'
+import { SessionLink } from '@/components/SessionLink'
 import type { SessionInfo } from '@/contracts.gen'
-import { unread } from '@/lib/attention'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -21,14 +19,13 @@ interface Props {
   onClose: () => void
   onPin: () => void
   onRename: (title: string) => void
+  onArchive: () => void
 }
 
-/** A session under its project: what it is doing, its name, and what can be done with it. */
-export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin, onRename }: Props) {
+/** A session at work under its project, and what can be done with it. */
+export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin, onRename, onArchive }: Props) {
   const [renaming, setRenaming] = useState(false)
-  const [more, setMore] = useState(false)
   const title = session.title ?? t('side.session.new')
-  const news = unread(session, selected)
 
   if (renaming)
     return (
@@ -47,66 +44,26 @@ export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin
     )
   return (
     <li className={cn(row, selected && 'bg-accent')}>
-      <button
-        aria-current={selected}
-        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none pointer-coarse:py-2.5"
-        onClick={onSelect}
+      <SessionLink session={session} selected={selected} onSelect={onSelect} />
+      <RowTools
+        pin={{ pinned, name: title, onToggle: onPin }}
+        more={{
+          label: t('side.session.more', { title }),
+          tools: (
+            <>
+              <RowButton
+                label={t('side.session.rename.of', { title })}
+                hint={t('side.session.rename')}
+                icon="edit"
+                onClick={() => setRenaming(true)}
+              />
+              <RowButton label={t('side.archive.of', { name: title })} hint={t('side.archive')} icon="archive" onClick={onArchive} />
+            </>
+          ),
+        }}
       >
-        <Mark session={session} unread={news} />
-        <span className={cn('truncate', !session.title && 'text-muted-foreground', news && 'font-medium')}>
-          {title}
-        </span>
-        {session.job && (
-          <span title={t('side.session.job', { name: session.job })} className="ml-auto flex">
-            <Icon name="schedule" className="text-[0.875rem]! text-muted-foreground" />
-            <span className="sr-only">{t('side.session.job', { name: session.job })}</span>
-          </span>
-        )}
-      </button>
-      <span className={cn(actions, 'mr-0.5')}>
-        <span className={cn('contents', !more && 'pointer-coarse:hidden')}>
-          <button
-            aria-label={t('side.session.rename.of', { title })}
-            title={t('side.session.rename')}
-            className={small}
-            onClick={() => setRenaming(true)}
-          >
-            <Icon name="edit" className="text-[1rem]!" />
-          </button>
-        </span>
-        <button
-          aria-label={t('side.session.close.of', { title })}
-          title={t('side.session.close')}
-          className={small}
-          onClick={onClose}
-        >
-          <Icon name="close" className="text-[1rem]!" />
-        </button>
-        <More label={t('side.session.more', { title })} open={more} onToggle={() => setMore(!more)} />
-      </span>
-      <Pin
-        pinned={pinned}
-        name={title}
-        className={cn(!more && !pinned && 'pointer-coarse:hidden')}
-        onToggle={onPin}
-      />
+        <RowButton label={t('side.session.close.of', { title })} hint={t('side.session.close')} icon="close" onClick={onClose} />
+      </RowTools>
     </li>
-  )
-}
-
-/** What a session is doing, before its name: waiting for the person, working, unread, or nothing. */
-function Mark({ session, unread }: { session: SessionInfo; unread: boolean }) {
-  const said = session.waiting ? t('side.session.waiting') : unread ? t('side.session.unread') : ''
-  return (
-    <span className="grid size-4 shrink-0 place-items-center" title={said || undefined}>
-      {session.waiting ? (
-        <Icon name="help" className="text-[1rem]! text-warning" />
-      ) : session.state === 'busy' ? (
-        <Spinner className="size-3.5 text-primary" />
-      ) : (
-        <span className={cn('rounded-full', unread ? 'size-2 bg-primary' : 'size-1.5 bg-muted-foreground/60')} />
-      )}
-      {said && <span className="sr-only">{said}</span>}
-    </span>
   )
 }
