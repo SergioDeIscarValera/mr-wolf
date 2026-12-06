@@ -41,6 +41,7 @@ async def _send(socket: WebSocket, session: LiveSession, after: int) -> None:
     finally:
         session.readers -= 1
         session.tell()
+        session.unload()
 
 
 @router.websocket("/changes")

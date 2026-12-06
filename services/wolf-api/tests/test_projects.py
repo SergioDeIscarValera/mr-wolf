@@ -1,8 +1,15 @@
+import asyncio
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from wolf_agent.fake import FakeEngine
+from wolf_agent.engine import SessionSpec
+from wolf_agent.fake import FakeEngine, FakeSession
+from wolf_agent.guarded import GuardedEngine
+from wolf_agent.usage import UsageGuard
+from wolf_api.app import create_app
+from wolf_api.settings import Settings
 
 
 def names(client: TestClient) -> list[str]:
@@ -129,3 +136,28 @@ def test_an_archived_project_rests_its_sessions_and_a_prompt_takes_it_back_to_wo
     client.post(f"/sessions/{car}/commands", json=prompt)
     assert len(engine.opened) == 3
     assert archived(client) == []
+
+
+class Lingering(FakeSession):
+    """An engine whose process takes a while to end, as one of Claude Code does."""
+
+    async def close(self) -> None:
+        await asyncio.sleep(2)
+        await super().close()
+
+
+class LingeringEngine(FakeEngine):
+    async def open(self, spec: SessionSpec) -> FakeSession:
+        self.opened.append((spec, Lingering()))
+        return self.session
+
+
+def test_archiving_answers_without_waiting_for_engines_to_end(tmp_path: Path) -> None:
+    (tmp_path / "car").mkdir()
+    engine = GuardedEngine(LingeringEngine(), UsageGuard(limits={}))
+    with TestClient(create_app(engine, Settings(projects_root=tmp_path))) as client:
+        ids = [client.post("/sessions", json={"project": "car"}).json()["id"] for _ in range(2)]
+        started = time.monotonic()
+        client.patch(f"/sessions/{ids[0]}", json={"archived": True})
+        client.patch("/projects/car", json={"archived": True})
+        assert time.monotonic() - started < 1

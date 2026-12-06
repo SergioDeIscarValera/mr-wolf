@@ -56,7 +56,7 @@ def rename(
     archive.moved(name, new)
 
 
-async def mark(
+def mark(
     settings: Settings, registry: SessionRegistry, archive: Archive, name: str, archived: bool
 ) -> None:
     """Archives a project, or brings it back. Archived, its sessions let go of their engines."""
@@ -65,7 +65,7 @@ async def mark(
     if archived:
         for session in registry.all():
             if session.project == name:
-                await session.rest(0)
+                session.let_go()
 
 
 async def discard(

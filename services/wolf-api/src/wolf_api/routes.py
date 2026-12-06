@@ -96,7 +96,7 @@ async def change_project(name: str, change: ProjectChange, wolf: Wolf) -> Projec
         shelf.rename(wolf.settings, wolf.registry, wolf.jobs, wolf.archive, name, change.name)
         name = change.name
     if change.archived is not None:
-        await shelf.mark(wolf.settings, wolf.registry, wolf.archive, name, change.archived)
+        shelf.mark(wolf.settings, wolf.registry, wolf.archive, name, change.archived)
     wolf.changes.tell("projects")
     return Project(name=name, archived=name in wolf.archive)
 
@@ -133,7 +133,7 @@ async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> 
     if change.title is not None:
         session.rename(change.title)
     if change.archived is not None:
-        await session.archive(change.archived)
+        session.archive(change.archived)
     # A name is only a name: the engine is let go for what the session runs on, and nothing else.
     if change.model or change.effort or change.browser is not None:
         # What is not named stays as the session has it.
@@ -186,13 +186,13 @@ async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wo
     session = wolf.registry.get(session_id)
     await session.send(command)
     if isinstance(command, Prompt):
-        await _reopen(session, wolf)
+        _reopen(session, wolf)
 
 
-async def _reopen(session: LiveSession, wolf: Wolf) -> None:
+def _reopen(session: LiveSession, wolf: Wolf) -> None:
     """A person who writes to what was archived takes it, and its project, back to work."""
     if session.archived:
-        await session.archive(False)
+        session.archive(False)
     if session.project in wolf.archive:
         wolf.archive.mark(session.project, False)
         wolf.changes.tell("projects")
