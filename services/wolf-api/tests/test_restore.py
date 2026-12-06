@@ -165,3 +165,15 @@ def test_what_a_person_had_read_is_still_read_after_a_restart(tmp_path: Path) ->
     third, _ = process(tmp_path)
     with third:
         assert third.get(f"/sessions/{opened}").json()["unread"] is False
+
+
+def test_what_was_archived_comes_back_archived(tmp_path: Path) -> None:
+    first, _ = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car"}).json()["id"]
+        first.patch(f"/sessions/{opened}", json={"archived": True})
+        first.patch("/projects/car", json={"archived": True})
+    second, _ = process(tmp_path)
+    with second:
+        assert second.get(f"/sessions/{opened}").json()["archived"] is True
+        assert second.get("/projects").json() == [{"name": "car", "archived": True}]

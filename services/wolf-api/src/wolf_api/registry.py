@@ -110,6 +110,7 @@ class DiskRegistry(MemoryRegistry):
                 info.job,
                 journal.marked(),
                 info.title,
+                info.archived,
             )
             session.journal = journal
             await session.interrupted()

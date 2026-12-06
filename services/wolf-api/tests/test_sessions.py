@@ -368,3 +368,15 @@ async def test_a_sub_agent_left_working_after_the_turn_does_not_make_its_session
     for _ in range(4):
         await anext(frames)
     assert session.info.state == "idle"
+
+
+def test_an_archived_session_rests_until_a_person_writes_to_it(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    opened = client.post("/sessions", json={"project": "car"}).json()["id"]
+    marked = client.patch(f"/sessions/{opened}", json={"archived": True}).json()
+    assert (marked["archived"], marked["state"]) == (True, "idle")
+
+    client.post(f"/sessions/{opened}/commands", json={"type": "prompt", "text": "Clean it."})
+    assert len(engine.opened) == 2
+    assert client.get(f"/sessions/{opened}").json()["archived"] is False

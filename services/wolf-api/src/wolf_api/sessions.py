@@ -154,11 +154,13 @@ class LiveSession:
         job: str | None = None,
         read: int = 0,
         title: str | None = None,
+        archived: bool = False,
     ) -> None:
         self.id = session_id or uuid4().hex
         self.project, self.spec = project, spec
         # The job that opened it, by name, and where the jobs are once it is among the sessions.
         self.job = job
+        self.archived = archived
         # Awaited before each turn: whatever the session needs up before it starts.
         self.waking: Callable[[LiveSession], Awaitable[None]] | None = None
         # Called when what the session says of itself changes, and what it last said.
@@ -289,6 +291,7 @@ class LiveSession:
             # With a stream open, what was just recorded is on its way to somebody.
             unread=len(self._frames) > self._seen and self.readers == 0,
             waiting=bool(self._waits),
+            archived=self.archived,
         )
 
     def rename(self, title: str) -> None:
@@ -298,6 +301,15 @@ class LiveSession:
         if self.journal is not None:
             self.journal.describe(self.info)
         self.tell()
+
+    async def archive(self, archived: bool) -> None:
+        """Puts the session away as concluded, or brings it back. Away, it holds no engine."""
+        self.archived = archived
+        if self.journal is not None:
+            self.journal.describe(self.info)
+        self.tell()
+        if archived:
+            await self.rest(0)
 
     def read(self, seq: int) -> None:
         """Notes that a person was shown the transcript up to that frame."""

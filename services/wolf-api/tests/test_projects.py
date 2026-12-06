@@ -2,6 +2,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from wolf_agent.fake import FakeEngine
+
 
 def names(client: TestClient) -> list[str]:
     return [project["name"] for project in client.get("/projects").json()]
@@ -84,3 +86,46 @@ def test_binning_a_project_closes_its_sessions_and_deletes_its_jobs(client: Test
     assert names(client) == ["house"]
     (binned,) = (root(client) / ".trash").iterdir()
     assert binned.name.startswith("car.")
+
+
+def archived(client: TestClient) -> list[str]:
+    return [project["name"] for project in client.get("/projects").json() if project["archived"]]
+
+
+def test_an_archived_project_keeps_its_mark_under_a_new_name_until_it_is_brought_back(
+    client: TestClient,
+) -> None:
+    marked = client.patch("/projects/car", json={"archived": True})
+    assert (marked.status_code, marked.json()) == (200, {"name": "car", "archived": True})
+    assert client.patch("/projects/car", json={"name": "van"}).json()["archived"] is True
+    assert archived(client) == ["van"]
+
+    assert client.patch("/projects/van", json={"archived": False}).json()["archived"] is False
+    assert archived(client) == []
+    unknown = client.patch("/projects/nowhere", json={"archived": True})
+    assert (unknown.status_code, unknown.json()["code"]) == (404, "project_not_found")
+
+
+def test_a_project_binned_while_archived_leaves_no_mark_for_the_next_of_its_name(
+    client: TestClient,
+) -> None:
+    client.patch("/projects/car", json={"archived": True})
+    client.delete("/projects/car")
+    client.post("/projects", json={"name": "car"})
+    assert archived(client) == []
+
+
+def test_an_archived_project_rests_its_sessions_and_a_prompt_takes_it_back_to_work(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    car = client.post("/sessions", json={"project": "car"}).json()["id"]
+    house = client.post("/sessions", json={"project": "house"}).json()["id"]
+    client.patch("/projects/car", json={"archived": True})
+
+    prompt = {"type": "prompt", "text": "Clean it."}
+    client.post(f"/sessions/{house}/commands", json=prompt)
+    assert len(engine.opened) == 2
+    # Its engine was let go: the prompt starts another, and the project is at work again.
+    client.post(f"/sessions/{car}/commands", json=prompt)
+    assert len(engine.opened) == 3
+    assert archived(client) == []
