@@ -489,6 +489,17 @@ export interface Problem {
  */
 export interface Project {
   name: string;
+  archived?: boolean;
+}
+/**
+ * The new name of a project, and whether it is archived. A field left out stays as it is.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ProjectChange".
+ */
+export interface ProjectChange {
+  name?: string | null;
+  archived?: boolean | null;
 }
 /**
  * The name a new project gets, or the new name of one that exists.
@@ -511,6 +522,7 @@ export interface SessionChange {
   effort?: Effort | null;
   browser?: string | null;
   title?: SessionName | null;
+  archived?: boolean | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -528,6 +540,7 @@ export interface SessionInfo {
   job?: string | null;
   unread?: boolean;
   waiting?: boolean;
+  archived?: boolean;
 }
 /**
  * Unset, the model and the effort are the ones the deployment set.
