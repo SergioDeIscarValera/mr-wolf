@@ -786,3 +786,27 @@ async def test_screen_a_sub_agent_is_followed_in_the_panel_and_kept_out_of_the_c
         await screen.until("!!by('aside p', 'Three shops found.')")
         await screen.press("by('button', 'Back to the panel')")
         await screen.until("!!by('aside h3', 'Sub-agents and tasks')")
+
+
+async def test_screen_the_symbol_of_a_button_sits_in_its_middle(tmp_path: Path) -> None:
+    async with staged(tmp_path, Offered(*[USAGE] * 50)) as stage:
+        await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('button', 'Send')")
+        await screen.page.call("Input.insertText", text="Clean the car.")
+        off = await screen.js(
+            """[...document.querySelectorAll('button')]
+              .filter((one) => !one.innerText.trim())
+              .filter((one) => one.querySelector(':scope > :only-child > svg'))
+              .filter((one) => {
+                const [button, symbol] = [one, one.querySelector('svg')]
+                  .map((box) => box.getBoundingClientRect())
+                const x = symbol.x + symbol.width / 2 - button.x - button.width / 2
+                const y = symbol.y + symbol.height / 2 - button.y - button.height / 2
+                return symbol.width > 0 && Math.hypot(x, y) > 0.5
+              })
+              .map((one) => one.getAttribute('aria-label'))"""
+        )
+        assert off == []
