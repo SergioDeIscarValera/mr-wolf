@@ -85,3 +85,15 @@ test('text from the terminal goes after what is written, and waits there to be s
   rerender(<Composer busy={false} draft={{ text: 'again', n: 2 }} {...on} />)
   expect(field.value.endsWith('\n\nagain')).toBe(true)
 })
+
+test('under a finger Enter starts a new line, and the button sends', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) => ({ matches: query === '(pointer: coarse)', media: query }) as MediaQueryList,
+  )
+  const { onPrompt } = composer()
+  await user.type(screen.getByLabelText('Message'), 'Clean the car.{Enter}Then the house.')
+  expect(onPrompt).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Send' }))
+  expect(onPrompt).toHaveBeenCalledWith('Clean the car.\nThen the house.', [])
+})
