@@ -4,6 +4,26 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.11.0 (2026-12-06)
+
+Work put away without deleting it, and a sidebar that answers a finger.
+
+- **Archive.** A project or a session is archived from its More tools: it
+  leaves the main list for a folded Archived section at its end, with the
+  count, and comes back from there. A search looks in it too. Writing to an
+  archived session brings it, and its project, back to work.
+- **Light when archived.** An archived session nobody is reading holds no
+  engine and keeps its transcript on disk only: 22 archived sessions out of
+  27 hold 8.7 MB instead of 24.8 MB. Archiving answers at once, where a
+  project with five open sessions used to take four seconds.
+- **One tap on More.** Under a finger, More brings out the rest of a row at
+  the first tap and stays where it is; the pin shows to the left of the tools
+  instead of pushing them.
+- **Centred symbols.** The symbol of every button sits in the middle of its
+  box, the send arrow among them.
+- **Lines on a phone.** Under a finger, Enter starts a new line in the
+  message and the send button sends it. A mouse still sends with Enter.
+
 ## v0.10.0 (2026-12-06)
 
 Sub-agents in sight, and how much context is left.
