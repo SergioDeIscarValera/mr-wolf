@@ -440,6 +440,31 @@ async def test_screen_one_tap_on_more_shows_the_rest_of_a_row_and_more_stays_und
         )
 
 
+async def test_screen_a_session_archived_from_its_row_waits_in_the_archive_until_brought_back(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session()
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        row = "by('nav button', 'Fill the basket.')"
+        await screen.until(f"!!{row}")
+        await screen.js(f"({row}.focus(), true)")
+        await screen.press("by('nav button', 'Archive Fill the basket.')")
+
+        await screen.until(f"!{row}")
+        shelf = "by('nav button', 'Archived, 1')"
+        await screen.page.call("Page.reload")
+        await screen.press(shelf)
+        await screen.until(f"!!{row}")
+        await screen.js(f"({row}.focus(), true)")
+        await screen.press("by('nav button', 'Bring back Fill the basket.')")
+        await screen.until(f"!{shelf}")
+        assert await screen.js(f"!!{row}")
+        back = (await stage.http.get(f"/api/sessions/{session}")).json()
+        assert back["archived"] is False
+
+
 async def test_screen_a_session_renamed_in_its_row_is_listed_under_its_new_name(
     tmp_path: Path,
 ) -> None:

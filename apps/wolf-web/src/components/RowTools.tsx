@@ -4,11 +4,11 @@ import { Pin } from '@/components/Pin'
 import { cn } from '@/lib/utils'
 
 interface Props {
-  pin: { pinned: boolean; name: string; onToggle: () => void }
+  pin?: { pinned: boolean; name: string; onToggle: () => void }
   /** At hand on every row. */
   children: ReactNode
   /** Under a finger they wait behind a More button named `label`, and come out on the side of the name. */
-  more: { label: string; tools: ReactNode }
+  more?: { label: string; tools: ReactNode }
 }
 
 /**
@@ -20,11 +20,11 @@ export function RowTools({ pin, children, more }: Props) {
   return (
     <>
       <span className="mr-0.5 hidden gap-0.5 group-hover:flex group-focus-within:flex pointer-coarse:order-last pointer-coarse:flex">
-        <span className={cn('contents', !out && 'pointer-coarse:hidden')}>{more.tools}</span>
+        {more && <span className={cn('contents', !out && 'pointer-coarse:hidden')}>{more.tools}</span>}
         {children}
-        <More label={more.label} open={out} onToggle={() => setOut(!out)} />
+        {more && <More label={more.label} open={out} onToggle={() => setOut(!out)} />}
       </span>
-      <Pin {...pin} className={cn(!out && !pin.pinned && 'pointer-coarse:hidden')} />
+      {pin && <Pin {...pin} className={cn(!out && !pin.pinned && 'pointer-coarse:hidden')} />}
     </>
   )
 }

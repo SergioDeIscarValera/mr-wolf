@@ -26,7 +26,9 @@ interface Props {
   onPin: () => void
   onPinSession: (id: string) => void
   onRenameSession: (id: string, title: string) => void
+  onArchiveSession: (id: string) => void
   onRename: (next: string) => void
+  onArchive: () => void
   onDelete: () => void
 }
 
@@ -78,6 +80,7 @@ export function ProjectGroup(props: Props) {
                 tools: (
                   <>
                     <RowButton label={t('side.project.rename.of', { name })} hint={t('side.project.rename')} icon="edit" onClick={() => setRenaming(true)} />
+                    <RowButton label={t('side.archive.of', { name })} hint={t('side.archive')} icon="archive" onClick={props.onArchive} />
                     <RowButton label={t('side.project.bin.of', { name })} hint={t('side.project.bin')} icon="delete" onClick={props.onDelete} />
                   </>
                 ),
@@ -100,6 +103,7 @@ export function ProjectGroup(props: Props) {
               onClose={() => onClose(session)}
               onPin={() => props.onPinSession(session.id)}
               onRename={(title) => props.onRenameSession(session.id, title)}
+              onArchive={() => props.onArchiveSession(session.id)}
             />
           ))}
           <li>

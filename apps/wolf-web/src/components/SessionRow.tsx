@@ -19,10 +19,11 @@ interface Props {
   onClose: () => void
   onPin: () => void
   onRename: (title: string) => void
+  onArchive: () => void
 }
 
-/** A session under its project, and what can be done with it. */
-export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin, onRename }: Props) {
+/** A session at work under its project, and what can be done with it. */
+export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin, onRename, onArchive }: Props) {
   const [renaming, setRenaming] = useState(false)
   const title = session.title ?? t('side.session.new')
 
@@ -49,12 +50,15 @@ export function SessionRow({ session, selected, pinned, onSelect, onClose, onPin
         more={{
           label: t('side.session.more', { title }),
           tools: (
-            <RowButton
-              label={t('side.session.rename.of', { title })}
-              hint={t('side.session.rename')}
-              icon="edit"
-              onClick={() => setRenaming(true)}
-            />
+            <>
+              <RowButton
+                label={t('side.session.rename.of', { title })}
+                hint={t('side.session.rename')}
+                icon="edit"
+                onClick={() => setRenaming(true)}
+              />
+              <RowButton label={t('side.archive.of', { name: title })} hint={t('side.archive')} icon="archive" onClick={onArchive} />
+            </>
           ),
         }}
       >
