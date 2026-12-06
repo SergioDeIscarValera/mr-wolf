@@ -67,8 +67,9 @@ export function Icon({ name, className }: { name: SymbolName; className?: string
   return (
     <span
       aria-hidden
+      // A button or a select sizes the symbols in it, smaller than this box and off its middle.
       className={cn(
-        'inline-flex size-[1em] shrink-0 text-[1.25rem]! select-none [&>svg]:size-full [&>svg]:fill-current',
+        'inline-flex size-[1em] shrink-0 text-[1.25rem]! select-none [&>svg]:size-full! [&>svg]:fill-current',
         className,
       )}
       // The markup of the package, built in: nothing a person wrote reaches it.
