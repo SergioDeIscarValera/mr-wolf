@@ -6,7 +6,7 @@ import binascii
 import contextlib
 import time
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -154,11 +154,13 @@ class LiveSession:
         job: str | None = None,
         read: int = 0,
         title: str | None = None,
+        archived: bool = False,
     ) -> None:
         self.id = session_id or uuid4().hex
         self.project, self.spec = project, spec
         # The job that opened it, by name, and where the jobs are once it is among the sessions.
         self.job = job
+        self.archived = archived
         # Awaited before each turn: whatever the session needs up before it starts.
         self.waking: Callable[[LiveSession], Awaitable[None]] | None = None
         # Called when what the session says of itself changes, and what it last said.
@@ -174,12 +176,15 @@ class LiveSession:
         self.journal: Journal | None = None
         self._opener = opener
         self._session: Session | None = None
-        self._frames = list(frames)
+        # Every frame, or None while only the journal holds them; how many there are, either way.
+        self._frames: list[Frame] | None = list(frames)
+        self._count = len(frames)
         self._changed = asyncio.Condition()
         self._collecting: asyncio.Task[None] | None = None
         # Where the other sessions are, once this one is among them, and what it asks of them.
         self.board: Board | None = None
-        self._relays: set[asyncio.Task[None]] = set()
+        # What the session started and does not wait for, held until it is done.
+        self._errands: set[asyncio.Task[object]] = set()
         # Whether the session is being closed on purpose, and not left by its engine.
         self._closing = False
         # Messages from other sessions that arrived during a turn, in the order they came.
@@ -195,18 +200,18 @@ class LiveSession:
         # What each media of the session is, by its id: from its frames, and from what is attached.
         self._known: dict[str, Media] = {
             media.id: media
-            for frame in self._frames
+            for frame in frames
             if isinstance(frame.event, Prompt | ToolResult | MediaShared)
             for media in frame.event.media
             if media.id
         }
-        prompts = (frame.event.text for frame in self._frames if isinstance(frame.event, Prompt))
+        prompts = (frame.event.text for frame in frames if isinstance(frame.event, Prompt))
         # The name a person gave it, or else how its first prompt starts.
         self.title = title or _title(next(prompts, None))
 
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
-        started = (frame.event for frame in reversed(self._frames))
+        started = (frame.event for frame in reversed(self._transcript))
         last = next((event for event in started if isinstance(event, SessionStarted)), None)
         resume = last.session_id if last else self.spec.resume
         self._session = await self._opener(replace(self.spec, resume=resume))
@@ -215,7 +220,7 @@ class LiveSession:
     def keep(self, journal: Journal) -> None:
         """From here on every frame is written down too."""
         self.journal = journal
-        journal.start(self.info, self._frames)
+        journal.start(self.info, self._transcript)
         for media_id, data in self._media.items():
             journal.put(media_id, data)
         self._media.clear()
@@ -268,7 +273,7 @@ class LiveSession:
     async def interrupted(self) -> None:
         """Ends a turn the process died in the middle of, so no reader waits for it."""
         running = False
-        for frame in self._frames:
+        for frame in self._transcript:
             if isinstance(frame.event, Prompt | TurnFinished):
                 running = isinstance(frame.event, Prompt)
         if running:
@@ -287,8 +292,9 @@ class LiveSession:
             browser=self.spec.browser.name if self.spec.browser else "",
             job=self.job,
             # With a stream open, what was just recorded is on its way to somebody.
-            unread=len(self._frames) > self._seen and self.readers == 0,
+            unread=self._count > self._seen and self.readers == 0,
             waiting=bool(self._waits),
+            archived=self.archived,
         )
 
     def rename(self, title: str) -> None:
@@ -298,6 +304,35 @@ class LiveSession:
         if self.journal is not None:
             self.journal.describe(self.info)
         self.tell()
+
+    def archive(self, archived: bool) -> None:
+        """Puts the session away as concluded, or brings it back. Away, it holds no engine."""
+        self.archived = archived
+        if self.journal is not None:
+            self.journal.describe(self.info)
+        self.tell()
+        if archived:
+            self.unload()
+            self.let_go()
+
+    def let_go(self) -> None:
+        """Lets go of the engine of an idle session without waiting for its process to end,
+        which takes about a second. The next prompt starts another either way."""
+        self._soon(self.rest(0))
+
+    @property
+    def _transcript(self) -> list[Frame]:
+        """Every frame, read back from the journal when it was let go."""
+        if self._frames is None:
+            assert self.journal is not None
+            _, self._frames = self.journal.read()
+        return self._frames
+
+    def unload(self) -> None:
+        """Lets go of the transcript of an archived session nobody is reading: it stays on
+        disk, and is read back when somebody opens it or it says something again."""
+        if self.archived and self.readers == 0 and self.state == "idle" and self.journal:
+            self._frames = None
 
     def read(self, seq: int) -> None:
         """Notes that a person was shown the transcript up to that frame."""
@@ -357,9 +392,9 @@ class LiveSession:
         """Every frame past `after`, then the new ones until the session closes."""
         while True:
             async with self._changed:
-                while after >= len(self._frames) and self.state != "closed":
+                while after >= self._count and self.state != "closed":
                     await self._changed.wait()
-            ready = self._frames[after:]
+            ready = self._transcript[after:]
             if not ready:
                 return
             for frame in ready:
@@ -421,9 +456,12 @@ class LiveSession:
             with contextlib.suppress(ApiError):
                 await to.deliver(letter)
 
-        task = asyncio.create_task(post())
-        self._relays.add(task)
-        task.add_done_callback(self._relays.discard)
+        self._soon(post())
+
+    def _soon(self, work: Coroutine[None, None, object]) -> None:
+        task = asyncio.create_task(work)
+        self._errands.add(task)
+        task.add_done_callback(self._errands.discard)
 
     async def _after(self, end: TurnFinished) -> None:
         """What a turn leaves to do: send back the answer it owed, and read what waited."""
@@ -530,9 +568,7 @@ class LiveSession:
                 continue
             if isinstance(event, PeerMessage):
                 # Apart from the reading of events: delivering may start a session.
-                relay = asyncio.create_task(self._relay(session, event))
-                self._relays.add(relay)
-                relay.add_done_callback(self._relays.discard)
+                self._soon(self._relay(session, event))
                 continue
             if isinstance(event, JobsRequest):
                 jobs = self.jobs.all() if self.jobs else []
@@ -585,8 +621,9 @@ class LiveSession:
                 self.active_at = time.time()
                 if self.title is None and isinstance(entry, Prompt):
                     self.title = _title(entry.text)
-                frame = Frame(seq=len(self._frames) + 1, event=entry, at=self.active_at)
-                self._frames.append(frame)
+                self._count += 1
+                frame = Frame(seq=self._count, event=entry, at=self.active_at)
+                self._transcript.append(frame)
                 if self.journal is not None:
                     self.journal.append(frame)
             self._changed.notify_all()

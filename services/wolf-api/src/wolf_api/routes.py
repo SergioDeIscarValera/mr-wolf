@@ -19,13 +19,14 @@ from wolf_contracts.api import (
     Login,
     Options,
     Project,
+    ProjectChange,
     ProjectRequest,
     SessionChange,
     SessionInfo,
     SessionRequest,
     UsageStatus,
 )
-from wolf_contracts.engine import Command, Job, Media
+from wolf_contracts.engine import Command, Job, Media, Prompt
 
 # What anybody may call: is it up, does it ask for a login, and the login itself.
 door = APIRouter()
@@ -78,7 +79,8 @@ async def logout(response: Response) -> None:
 
 @router.get("/projects")
 async def projects(wolf: Wolf) -> list[Project]:
-    return [Project(name=name) for name in projects_of(wolf.settings)]
+    names = projects_of(wolf.settings)
+    return [Project(name=name, archived=name in wolf.archive) for name in names]
 
 
 @router.post("/projects", status_code=201)
@@ -89,15 +91,19 @@ async def create_project(request: ProjectRequest, wolf: Wolf) -> Project:
 
 
 @router.patch("/projects/{name}")
-async def rename_project(name: str, request: ProjectRequest, wolf: Wolf) -> Project:
-    shelf.rename(wolf.settings, wolf.registry, wolf.jobs, name, request.name)
+async def change_project(name: str, change: ProjectChange, wolf: Wolf) -> Project:
+    if change.name is not None:
+        shelf.rename(wolf.settings, wolf.registry, wolf.jobs, wolf.archive, name, change.name)
+        name = change.name
+    if change.archived is not None:
+        shelf.mark(wolf.settings, wolf.registry, wolf.archive, name, change.archived)
     wolf.changes.tell("projects")
-    return Project(name=request.name)
+    return Project(name=name, archived=name in wolf.archive)
 
 
 @router.delete("/projects/{name}", status_code=204)
 async def discard_project(name: str, wolf: Wolf) -> None:
-    binned = await shelf.discard(wolf.settings, wolf.registry, wolf.jobs, name)
+    binned = await shelf.discard(wolf.settings, wolf.registry, wolf.jobs, wolf.archive, name)
     wolf.changes.tell("projects")
     log.info("project %s moved to %s", name, binned)
 
@@ -126,6 +132,8 @@ async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> 
     session = wolf.registry.get(session_id)
     if change.title is not None:
         session.rename(change.title)
+    if change.archived is not None:
+        session.archive(change.archived)
     # A name is only a name: the engine is let go for what the session runs on, and nothing else.
     if change.model or change.effort or change.browser is not None:
         # What is not named stays as the session has it.
@@ -175,7 +183,19 @@ async def media(session_id: str, media_id: str, wolf: Wolf) -> Response:
 
 @router.post("/sessions/{session_id}/commands", status_code=202)
 async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wolf) -> None:
-    await wolf.registry.get(session_id).send(command)
+    session = wolf.registry.get(session_id)
+    await session.send(command)
+    if isinstance(command, Prompt):
+        _reopen(session, wolf)
+
+
+def _reopen(session: LiveSession, wolf: Wolf) -> None:
+    """A person who writes to what was archived takes it, and its project, back to work."""
+    if session.archived:
+        session.archive(False)
+    if session.project in wolf.archive:
+        wolf.archive.mark(session.project, False)
+        wolf.changes.tell("projects")
 
 
 @router.get("/jobs")

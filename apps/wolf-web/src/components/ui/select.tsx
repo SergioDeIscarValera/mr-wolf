@@ -49,7 +49,7 @@ function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <Icon name="keyboard_arrow_down" className="pointer-events-none text-muted-foreground" />
+        <Icon name="keyboard_arrow_down" className="pointer-events-none text-[1rem]! text-muted-foreground" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   )
@@ -117,7 +117,7 @@ function SelectItem({
     >
       <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
-          <Icon name="check" className="pointer-events-none" />
+          <Icon name="check" className="pointer-events-none text-[1rem]!" />
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
@@ -151,7 +151,7 @@ function SelectScrollUpButton({
       )}
       {...props}
     >
-      <Icon name="keyboard_arrow_up" />
+      <Icon name="keyboard_arrow_up" className="text-[1rem]!" />
     </SelectPrimitive.ScrollUpButton>
   )
 }
@@ -169,7 +169,7 @@ function SelectScrollDownButton({
       )}
       {...props}
     >
-      <Icon name="keyboard_arrow_down" />
+      <Icon name="keyboard_arrow_down" className="text-[1rem]!" />
     </SelectPrimitive.ScrollDownButton>
   )
 }

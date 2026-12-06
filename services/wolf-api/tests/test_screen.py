@@ -190,6 +190,23 @@ class Screen:
         """Presses the middle of what `element` finds, once it is there."""
         await self.press_at(*await self.until(f"middle({element})"))
 
+    async def phone(self, width: int = 390) -> None:
+        """From here on the page is on a phone: narrow, and pressed with a finger."""
+        await self.page.call("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+        await self.page.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=width,
+            height=800,
+            deviceScaleFactor=1,
+            mobile=True,
+        )
+
+    async def tap(self, element: str) -> None:
+        """A finger on the middle of what `element` finds, and off it."""
+        x, y = await self.until(f"middle({element})")
+        for kind, points in (("touchStart", [{"x": x, "y": y}]), ("touchEnd", [])):
+            await self.page.call("Input.dispatchTouchEvent", type=kind, touchPoints=points)
+
 
 class Offered(FakeEngine):
     """An engine with the models every level names, as the login of a machine has."""
@@ -392,6 +409,60 @@ async def test_screen_a_pinned_project_goes_first_and_is_still_first_when_opened
         await screen.until(f"{listed}.includes('alley')")
         assert await screen.js(listed) == "car,alley"
         assert await screen.js("!!by('nav button', 'Unpin car')")
+
+
+@pytest.mark.parametrize("name", ["Fill the basket.", "car"])
+async def test_screen_one_tap_on_more_shows_the_rest_of_a_row_and_more_stays_under_the_finger(
+    tmp_path: Path, name: str
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        await screen.phone()
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.tap("by('header button', 'Projects and sessions')")
+        await screen.until("document.querySelector('nav').getBoundingClientRect().left === 0")
+        more = f"by('nav button', 'More for {name}')"
+        box = f"(({{ left, top }}) => [left, top])({more}.getBoundingClientRect())"
+        held = await screen.js(box)
+        rename, pin = f"by('nav button', 'Rename {name}')", f"by('nav button', 'Pin {name}')"
+        # A finger focuses what it touches: that alone brings nothing out.
+        await screen.js(f"({more}.focus(), true)")
+        assert await screen.js(f"!{pin}.offsetParent")
+
+        await screen.tap(more)
+        await screen.until(f"!!{rename}?.offsetParent")
+        assert await screen.js(f"{more}.getAttribute('aria-expanded')") == "true"
+        assert await screen.js(box) == held
+        # What comes out comes out on the side of the name, the pin first.
+        assert await screen.js(
+            f"{pin}.getBoundingClientRect().right <= {rename}.getBoundingClientRect().left"
+        )
+
+
+async def test_screen_a_session_archived_from_its_row_waits_in_the_archive_until_brought_back(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session()
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        row = "by('nav button', 'Fill the basket.')"
+        await screen.until(f"!!{row}")
+        await screen.js(f"({row}.focus(), true)")
+        await screen.press("by('nav button', 'Archive Fill the basket.')")
+
+        await screen.until(f"!{row}")
+        shelf = "by('nav button', 'Archived, 1')"
+        await screen.page.call("Page.reload")
+        await screen.press(shelf)
+        await screen.until(f"!!{row}")
+        await screen.js(f"({row}.focus(), true)")
+        await screen.press("by('nav button', 'Bring back Fill the basket.')")
+        await screen.until(f"!{shelf}")
+        assert await screen.js(f"!!{row}")
+        back = (await stage.http.get(f"/api/sessions/{session}")).json()
+        assert back["archived"] is False
 
 
 async def test_screen_a_session_renamed_in_its_row_is_listed_under_its_new_name(
@@ -733,6 +804,30 @@ async def test_screen_the_bar_under_the_message_is_one_row_on_a_phone(
             assert one["right"] <= after["left"] + 0.5, (one, after)
 
 
+@pytest.mark.parametrize("finger", [False, True])
+async def test_screen_enter_sends_under_a_mouse_and_starts_a_line_under_a_finger(
+    tmp_path: Path, finger: bool
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        if finger:
+            await screen.page.call("Emulation.setTouchEmulationEnabled", enabled=True)
+        field = "document.querySelector('textarea')"
+        await screen.js(f"({field}.focus(), true)")
+        await screen.page.call("Input.insertText", text="Clean the car.")
+        await screen.enter()
+        if finger:
+            await screen.page.call("Input.insertText", text="Then the house.")
+            await screen.until(f"{field}.value === 'Clean the car.\\nThen the house.'")
+            assert not await screen.js("!!by('p', 'Clean the car.')")
+        else:
+            await screen.until("!!by('p', 'Clean the car.')")
+            assert await screen.js(f"{field}.value") == ""
+
+
 async def test_screen_the_chat_says_for_how_long_the_agent_has_been_working(tmp_path: Path) -> None:
     async with staged(tmp_path) as stage:
         session = await stage.session(wire.Text(text="Ready."))
@@ -786,3 +881,27 @@ async def test_screen_a_sub_agent_is_followed_in_the_panel_and_kept_out_of_the_c
         await screen.until("!!by('aside p', 'Three shops found.')")
         await screen.press("by('button', 'Back to the panel')")
         await screen.until("!!by('aside h3', 'Sub-agents and tasks')")
+
+
+async def test_screen_the_symbol_of_a_button_sits_in_its_middle(tmp_path: Path) -> None:
+    async with staged(tmp_path, Offered(*[USAGE] * 50)) as stage:
+        await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('button', 'Send')")
+        await screen.page.call("Input.insertText", text="Clean the car.")
+        off = await screen.js(
+            """[...document.querySelectorAll('button')]
+              .filter((one) => !one.innerText.trim())
+              .filter((one) => one.querySelector(':scope > :only-child > svg'))
+              .filter((one) => {
+                const [button, symbol] = [one, one.querySelector('svg')]
+                  .map((box) => box.getBoundingClientRect())
+                const x = symbol.x + symbol.width / 2 - button.x - button.width / 2
+                const y = symbol.y + symbol.height / 2 - button.y - button.height / 2
+                return symbol.width > 0 && Math.hypot(x, y) > 0.5
+              })
+              .map((one) => one.getAttribute('aria-label'))"""
+        )
+        assert off == []

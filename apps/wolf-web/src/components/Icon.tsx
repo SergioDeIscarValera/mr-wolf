@@ -9,6 +9,7 @@ import terminal from '@material-symbols/svg-400/outlined/terminal.svg?raw'
 import touch_app from '@material-symbols/svg-400/outlined/touch_app.svg?raw'
 import visibility from '@material-symbols/svg-400/outlined/visibility.svg?raw'
 import add from '@material-symbols/svg-400/outlined/add.svg?raw'
+import archive from '@material-symbols/svg-400/outlined/archive.svg?raw'
 import attach_file from '@material-symbols/svg-400/outlined/attach_file.svg?raw'
 import arrow_upward from '@material-symbols/svg-400/outlined/arrow_upward.svg?raw'
 import block from '@material-symbols/svg-400/outlined/block.svg?raw'
@@ -24,6 +25,7 @@ import error from '@material-symbols/svg-400/outlined/error.svg?raw'
 import folder from '@material-symbols/svg-400/outlined/folder.svg?raw'
 import forum from '@material-symbols/svg-400/outlined/forum.svg?raw'
 import help from '@material-symbols/svg-400/outlined/help.svg?raw'
+import inventory_2 from '@material-symbols/svg-400/outlined/inventory_2.svg?raw'
 import keep from '@material-symbols/svg-400/outlined/keep.svg?raw'
 import keep_fill from '@material-symbols/svg-400/outlined/keep-fill.svg?raw'
 import keyboard_arrow_down from '@material-symbols/svg-400/outlined/keyboard_arrow_down.svg?raw'
@@ -42,6 +44,7 @@ import shield from '@material-symbols/svg-400/outlined/shield.svg?raw'
 import shield_question from '@material-symbols/svg-400/outlined/shield_question.svg?raw'
 import smart_toy from '@material-symbols/svg-400/outlined/smart_toy.svg?raw'
 import tune from '@material-symbols/svg-400/outlined/tune.svg?raw'
+import unarchive from '@material-symbols/svg-400/outlined/unarchive.svg?raw'
 import stop from '@material-symbols/svg-400/outlined/stop.svg?raw'
 import stop_circle from '@material-symbols/svg-400/outlined/stop_circle.svg?raw'
 import arrow_downward from '@material-symbols/svg-400/outlined/arrow_downward.svg?raw'
@@ -52,18 +55,21 @@ import restart_alt from '@material-symbols/svg-400/outlined/restart_alt.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, check, check_circle, chevron_right, close, content_copy, delete: delete_, draft, edit, error, folder, forum, forward_to_inbox, help, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, logout, menu, more_horiz, pause, play_arrow, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, shield, shield_question, smart_toy, stop, stop_circle, tab_close, tab_close_right, terminal, touch_app, tune, visibility }
+const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, check, check_circle, chevron_right, close, content_copy, delete: delete_, draft, edit, error, folder, forum, forward_to_inbox, help, inventory_2, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, logout, menu, more_horiz, pause, play_arrow, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, shield, shield_question, smart_toy, stop, stop_circle, tab_close, tab_close_right, terminal, touch_app, tune, unarchive, visibility }
+
+export type SymbolName = keyof typeof SYMBOLS
 
 /**
  * A Material Symbol by its name: https://fonts.google.com/icons
  * It is a square the size of its font, so it centres, spins and aligns like any box.
  */
-export function Icon({ name, className }: { name: keyof typeof SYMBOLS; className?: string }) {
+export function Icon({ name, className }: { name: SymbolName; className?: string }) {
   return (
     <span
       aria-hidden
+      // A button or a select sizes the symbols in it, smaller than this box and off its middle.
       className={cn(
-        'inline-flex size-[1em] shrink-0 text-[1.25rem]! select-none [&>svg]:size-full [&>svg]:fill-current',
+        'inline-flex size-[1em] shrink-0 text-[1.25rem]! select-none [&>svg]:size-full! [&>svg]:fill-current',
         className,
       )}
       // The markup of the package, built in: nothing a person wrote reaches it.

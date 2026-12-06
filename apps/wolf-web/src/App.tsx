@@ -198,9 +198,11 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           }}
           onClose={(id) => void close(id)}
           onCreate={(name) => void shelve(() => api.createProject(name))}
-          onRename={(name, next) => shelve(() => api.renameProject(name, next))}
+          onRename={(name, next) => shelve(() => api.changeProject(name, { name: next }))}
           onDelete={(name) => void shelve(() => api.deleteProject(name))}
+          onArchive={(name, archived) => void shelve(() => api.changeProject(name, { archived }))}
           onRenameSession={(id, title) => void shelve(() => api.change(id, { title }))}
+          onArchiveSession={(id, archived) => void shelve(() => api.change(id, { archived }))}
         />
         {listing ? (
           <Jobs

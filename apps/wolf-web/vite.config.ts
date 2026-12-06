@@ -13,5 +13,5 @@ export default defineConfig({
     // The browser only ever talks to this origin; the API stays behind it.
     proxy: { '/api': { target: api, ws: true, rewrite: (path) => path.replace(/^\/api/, '') } },
   },
-  test: { environment: 'jsdom', restoreMocks: true },
+  test: { environment: 'jsdom', restoreMocks: true, setupFiles: ['src/testing.ts'] },
 })

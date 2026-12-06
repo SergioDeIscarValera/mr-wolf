@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from wolf_api.errors import ApiError
+from wolf_api.files import write_whole
 from wolf_api.schedule import next_after
 from wolf_contracts.engine import Effort, Job
 
@@ -126,10 +127,5 @@ class Jobs:
     def _save(self) -> None:
         if self.changed is not None:
             self.changed()
-        if self._path is None:
-            return
-        # Written whole beside the file and moved over it: a crash leaves the old one or the new.
-        self._path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fresh = self._path.with_suffix(".new")
-        fresh.write_text(json.dumps([job.model_dump() for job in self.all()]))
-        fresh.replace(self._path)
+        if self._path is not None:
+            write_whole(self._path, json.dumps([job.model_dump() for job in self.all()]))
