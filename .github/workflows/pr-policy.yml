@@ -6,9 +6,16 @@ name: PR policy
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+  # GitHub starts no workflow for a pull request a workflow opens, as the
+  # back-merge is: the release workflow starts this one for it by number.
+  workflow_dispatch:
+    inputs:
+      number:
+        description: The pull request to check
+        required: true
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || inputs.number }}
   cancel-in-progress: true
 
 permissions:
@@ -23,24 +30,32 @@ jobs:
     timeout-minutes: 5
     env:
       PYTHONPATH: tools
-      # Whoever opens the pull request chooses these: they reach the scripts
-      # through the environment, never inlined into the shell.
-      HEAD_REF: ${{ github.head_ref }}
-      # In a stack github.base_ref is the stack's trunk; this is the branch below.
-      BASE_REF: ${{ github.event.pull_request.base.ref }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      PR_TITLE: ${{ github.event.pull_request.title }}
-      PR_BODY: ${{ github.event.pull_request.body }}
-      PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.number }}
     steps:
+      # Whoever opens the pull request chooses these: they reach the scripts
+      # through the environment, never inlined into the shell. Read from the
+      # pull request itself, however the run was started. In a stack the base
+      # is the branch below, not the stack's trunk.
+      - name: Read the pull request
+        run: |
+          set -euo pipefail
+          pr="$(gh pr view "$PR_NUMBER" --repo "$REPO" \
+            --json headRefName,baseRefName,headRefOid,title,body,labels)"
+          end="END_$(openssl rand -hex 16)"
+          {
+            jq -r '"HEAD_REF=\(.headRefName)", "BASE_REF=\(.baseRefName)", "HEAD_SHA=\(.headRefOid)"' <<<"$pr"
+            jq -r '"PR_TITLE=\(.title)", "PR_LABELS=\([.labels[].name] | join(","))"' <<<"$pr"
+            echo "PR_BODY<<$end"
+            jq -r '.body // ""' <<<"$pr"
+            echo "$end"
+          } >> "$GITHUB_ENV"
+
       # The release notes group pull requests by label (.github/release.yml).
       - name: Apply the changelog label from the title
         if: github.event.action == 'opened' || github.event.action == 'edited'
         continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           case "$PR_TITLE" in
@@ -67,7 +82,7 @@ jobs:
         run: python3 tools/check_branch.py --branch "$HEAD_REF" --base "$BASE_REF"
 
       - name: Title follows the commit convention
-        if: ${{ !cancelled() && github.base_ref != 'main' && !startsWith(github.head_ref, 'dependabot/') }}
+        if: ${{ !cancelled() && env.BASE_REF != 'main' && !startsWith(env.HEAD_REF, 'dependabot/') }}
         run: python3 tools/lint_commits.py --message "$PR_TITLE"
 
       - name: Commits follow the commit convention

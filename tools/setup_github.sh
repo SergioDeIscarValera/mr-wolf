@@ -24,8 +24,8 @@ attempt() {
   fi
 }
 
-attempt "merge commits only, merged branches deleted" \
-  gh api -X PATCH "repos/$REPO" --silent \
+attempt "merge commits only, merged branches deleted, auto-merge for the back-merge" \
+  gh api -X PATCH "repos/$REPO" --silent -F allow_auto_merge=true \
     -F allow_merge_commit=true -F allow_squash_merge=false -F allow_rebase_merge=false \
     -F delete_branch_on_merge=true -F has_wiki=false -F has_projects=false \
     -f merge_commit_title=MERGE_MESSAGE -f merge_commit_message=PR_TITLE
