@@ -11,6 +11,7 @@ from wolf_contracts.api import (
     JobChange,
     Key,
     Pointer,
+    ProjectChange,
     ProjectRequest,
     Scale,
     Seen,
@@ -71,12 +72,15 @@ def test_a_question_and_its_answer_are_both_part_of_the_transcript() -> None:
     assert {"QuestionRequest", "QuestionAnswer", "Question", "Choice"} <= schema()["$defs"].keys()
 
 
-def test_a_project_name_is_one_visible_path_segment() -> None:
+@pytest.mark.parametrize("model", [ProjectRequest, ProjectChange])
+def test_a_project_name_is_one_visible_path_segment(
+    model: type[ProjectRequest] | type[ProjectChange],
+) -> None:
     for name in ("car", "The Bonnie situation", "wolf-web_2.0"):
-        assert ProjectRequest(name=name).name == name
+        assert model(name=name).name == name
     for name in ("", ".hidden", "..", "a/b", "../etc", "-rf", " car", "x" * 65):
         with pytest.raises(ValidationError):
-            ProjectRequest(name=name)
+            model(name=name)
 
 
 def test_a_session_change_names_only_what_changes() -> None:

@@ -23,7 +23,7 @@ export function Pin({ pinned, name, className, onToggle }: Props) {
         'mr-1',
         pinned
           ? 'text-primary hover:text-primary'
-          : 'hidden group-hover:grid group-focus-within:grid pointer-coarse:grid',
+          : 'hidden group-hover:grid not-pointer-coarse:group-focus-within:grid pointer-coarse:grid',
         className,
       )}
       onClick={onToggle}

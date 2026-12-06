@@ -8,6 +8,7 @@ from starlette.requests import HTTPConnection
 
 from wolf_agent.guarded import GuardedEngine
 from wolf_api import auth
+from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
 from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
@@ -28,6 +29,7 @@ class Context:
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, when the deployment gives them one.
     terminals: Terminals | None = None
+    archive: Archive = field(default_factory=Archive)
     attempts: auth.Attempts = field(default_factory=auth.Attempts)
 
 

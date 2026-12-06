@@ -63,7 +63,7 @@ def test_the_password_opens_it_with_a_cookie_scripts_cannot_read(locked: TestCli
     assert opened.json() == {"login": True, "authenticated": True}
     cookie = opened.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "max-age=2592000" in cookie
-    assert locked.get("/projects").json() == [{"name": "car"}]
+    assert locked.get("/projects").json() == [{"name": "car", "archived": False}]
     with locked.websocket_connect("/sessions/nope/stream") as stream:
         assert stream.receive()["code"] == 4404
 

@@ -8,7 +8,10 @@ from wolf_contracts.engine import Prompt
 
 
 def test_projects_are_the_visible_directories_under_the_root(client: TestClient) -> None:
-    assert client.get("/projects").json() == [{"name": "car"}, {"name": "house"}]
+    assert client.get("/projects").json() == [
+        {"name": "car", "archived": False},
+        {"name": "house", "archived": False},
+    ]
 
 
 def test_a_session_opens_in_its_project_as_wolfe_and_closes(
@@ -30,6 +33,7 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
             "job": None,
             "unread": False,
             "waiting": False,
+            "archived": False,
         },
     )
     spec = engine.opened[0][0]
