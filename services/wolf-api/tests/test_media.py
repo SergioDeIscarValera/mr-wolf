@@ -159,3 +159,34 @@ def test_a_file_the_agent_hands_over_is_kept_like_any_other(
     served = client.get(f"/sessions/{session}/media/{kept['id']}")
     assert (served.content, served.headers["content-type"]) == (b"%PDF", "application/pdf")
     assert "invoice.pdf" in served.headers["content-disposition"]
+
+
+def test_a_film_is_served_in_the_parts_a_player_asks_for(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    film = bytes(range(256)) * 64
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    engine.session.queue.put_nowait(shot(film, "video/mp4"))
+    (kept,) = frame(client, session)["media"]
+    url = f"/sessions/{session}/media/{kept['id']}"
+
+    assert client.get(url).headers["accept-ranges"] == "bytes"
+    part = client.get(url, headers={"range": "bytes=1000-1999"})
+    assert (part.status_code, part.content) == (206, film[1000:2000])
+    assert part.headers["content-range"] == f"bytes 1000-1999/{len(film)}"
+    assert "sandbox" in part.headers["content-security-policy"]
+    beyond = client.get(url, headers={"range": f"bytes={len(film)}-"})
+    assert beyond.status_code == 416
+
+
+def test_the_media_of_a_session_without_a_journal_go_when_it_closes(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    engine.session.queue.put_nowait(shot())
+    (kept,) = frame(client, session)["media"]
+    _, path = client.app.state.context.registry.get(session).media(kept["id"])  # type: ignore[attr-defined]
+    assert path.read_bytes() == PNG
+
+    client.delete(f"/sessions/{session}")
+    assert not path.parent.exists()
