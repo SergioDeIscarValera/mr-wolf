@@ -58,7 +58,7 @@ how long the agent has worked is counted from it.
 | `WOLF_PACED` | `seven_day` | The windows whose limit is earned as they go by: a day's worth from the reset, the whole limit only at the end. Empty paces none |
 | `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
 | `WOLF_MODEL` | the login's default | The model every session runs on |
-| `WOLF_PASSWORD_HASH`, `WOLF_SECRET` | unset | The hash of the password and the key that signs the session cookie. Set both and every route asks for the cookie, except `/health`, `/access`, `/login` and `/logout`. `./wolf password` writes them |
+| `WOLF_PASSWORD_HASH`, `WOLF_SECRET` | unset | The hash of the password and the key that signs the session cookie. Set both and every route asks for the cookie, except `/health`, `/access`, `/login` and `/logout`. `./wolf password` writes them. Read once at start and taken out of the environment of the API: no session, terminal or browser it starts inherits them |
 | `WOLF_PERMISSIONS` | `auto` | `auto`: the engine judges each tool call, runs what it finds safe and asks about the rest. `ask`: every tool the settings do not allow waits for an answer in the chat |
 | `WOLF_BROWSERS` | unset | The browsers a session may be given: `server=<device id>,laptop=<device id>`, or `on` for any that is connected, unnamed. Unset or `off`, sessions have no browser |
 | `WOLF_BROWSER` | the first of them | The browser a session gets when it asks for none by name, and the one every job gets |
