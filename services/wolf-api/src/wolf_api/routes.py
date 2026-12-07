@@ -149,7 +149,7 @@ async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> 
 
 @router.delete("/sessions/{session_id}", status_code=204)
 async def close_session(session_id: str, wolf: Wolf) -> None:
-    await wolf.registry.remove(session_id).close()
+    await wolf.registry.remove(session_id).end()
     if wolf.terminals is not None:
         await wolf.terminals.close(session_id)
 

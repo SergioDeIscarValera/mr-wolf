@@ -4,6 +4,7 @@ import asyncio
 import base64
 import binascii
 import contextlib
+import logging
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
@@ -15,6 +16,7 @@ from uuid import uuid4
 
 from wolf_agent.engine import Browser, EngineError, Session, SessionSpec
 from wolf_agent.persona import TERMINAL, WOLFE, browser_note
+from wolf_api import leftovers
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
@@ -51,6 +53,7 @@ from wolf_contracts.engine import (
 )
 
 type Opener = Callable[[SessionSpec], Awaitable[Session]]
+log = logging.getLogger(__name__)
 INTERRUPTED = "The API restarted during this turn."
 
 
@@ -221,7 +224,7 @@ class LiveSession:
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
         resume = self._resumes or self.spec.resume
-        self._session = await self._opener(replace(self.spec, resume=resume))
+        self._session = await self._opener(replace(self.spec, resume=resume, mark=self.id))
         self._collecting = asyncio.create_task(self._collect(self._session))
 
     def keep(self, journal: Journal) -> None:
@@ -312,7 +315,8 @@ class LiveSession:
         self.tell()
 
     def archive(self, archived: bool) -> None:
-        """Puts the session away as concluded, or brings it back. Away, it holds no engine."""
+        """Puts the session away as concluded, or brings it back. Away, it holds no engine and
+        leaves nothing running."""
         self.archived = archived
         if self.journal is not None:
             self.journal.describe(self.info)
@@ -322,9 +326,24 @@ class LiveSession:
             self.let_go()
 
     def let_go(self) -> None:
-        """Lets go of the engine of an idle session without waiting for its process to end,
-        which takes about a second. The next prompt starts another either way."""
-        self._soon(self.rest(0))
+        """Lets go of the engine of an idle session and of whatever it left running, without
+        waiting for them to end, which takes a second or more. The next prompt starts another
+        engine either way."""
+        self._soon(self._put_away())
+
+    async def _put_away(self) -> None:
+        await self.rest(0)
+        if self._session is None and self.state == "idle":
+            await self._end_leftovers()
+
+    async def end(self) -> None:
+        """Closes the session for good: whatever it left running goes with it."""
+        await self.close()
+        await self._end_leftovers()
+
+    async def _end_leftovers(self) -> None:
+        if ended := await leftovers.end(self.id):
+            log.info("session %s ended %d processes it left running", self.id, ended)
 
     @property
     def _transcript(self) -> list[Frame]:
