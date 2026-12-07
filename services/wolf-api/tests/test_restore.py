@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -179,20 +180,24 @@ def test_what_was_archived_comes_back_archived(tmp_path: Path) -> None:
         assert second.get("/projects").json() == [{"name": "car", "archived": True}]
 
 
-def test_an_archived_session_nobody_reads_keeps_its_transcript_only_on_disk(
+def test_a_session_nobody_reads_keeps_its_transcript_only_on_disk_while_it_works(
     tmp_path: Path,
 ) -> None:
     first, engine = process(tmp_path)
     with first:
         opened = first.post("/sessions", json={"project": "car"}).json()["id"]
-        first.post(f"/sessions/{opened}/commands", json=PROMPT)
-        for event in (Text(text="It's handled."), TurnFinished(outcome="completed")):
-            engine.session.queue.put_nowait(event)
-        said = frames(first, opened, 3)
-        first.patch(f"/sessions/{opened}", json={"archived": True})
         held = first.app.state.context.registry.get(opened)  # type: ignore[attr-defined]
+        first.post(f"/sessions/{opened}/commands", json=PROMPT)
+        for event in (
+            SessionStarted(session_id="engine-1", engine="fake", model="haiku"),
+            Text(text="It's handled."),
+            TurnFinished(outcome="completed"),
+        ):
+            engine.session.queue.put_nowait(event)
+        said = frames(first, opened, 4)
         assert held._frames is None
-        assert frames(first, opened, 3) == said
+        first.patch(f"/sessions/{opened}", json={"archived": True})
+        assert frames(first, opened, 4) == said
         assert held._frames is None
 
     second, engine = process(tmp_path)
@@ -201,11 +206,20 @@ def test_an_archived_session_nobody_reads_keeps_its_transcript_only_on_disk(
         assert held._frames is None
         assert second.get(f"/sessions/{opened}").json()["unread"] is False
         second.post(f"/sessions/{opened}/commands", json=PROMPT)
+        assert engine.opened[-1][0].resume == "engine-1"
+        engine.session.queue.put_nowait(Text(text="Again."))
         engine.session.queue.put_nowait(TurnFinished(outcome="completed"))
-        assert [event["type"] for event in frames(second, opened, 5)] == [
+        for _ in range(500):
+            if second.get(f"/sessions/{opened}").json()["state"] == "idle":
+                break
+            time.sleep(0.01)
+        assert held._frames is None
+        assert [event["type"] for event in frames(second, opened, 7)] == [
             "prompt",
+            "session.started",
             "text",
             "turn.finished",
             "prompt",
+            "text",
             "turn.finished",
         ]

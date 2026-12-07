@@ -213,12 +213,14 @@ class LiveSession:
         prompts = (frame.event.text for frame in frames if isinstance(frame.event, Prompt))
         # The name a person gave it, or else how its first prompt starts.
         self.title = title or _title(next(prompts, None))
+        started = (frame.event for frame in reversed(frames))
+        last = next((event for event in started if isinstance(event, SessionStarted)), None)
+        # The engine session the next engine picks up from.
+        self._resumes = last.session_id if last else None
 
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
-        started = (frame.event for frame in reversed(self._transcript))
-        last = next((event for event in started if isinstance(event, SessionStarted)), None)
-        resume = last.session_id if last else self.spec.resume
+        resume = self._resumes or self.spec.resume
         self._session = await self._opener(replace(self.spec, resume=resume))
         self._collecting = asyncio.create_task(self._collect(self._session))
 
@@ -333,9 +335,9 @@ class LiveSession:
         return self._frames
 
     def unload(self) -> None:
-        """Lets go of the transcript of an archived session nobody is reading: it stays on
-        disk, and is read back when somebody opens it or it says something again."""
-        if self.archived and self.readers == 0 and self.state == "idle" and self.journal:
+        """Lets go of the transcript of a session nobody is reading: it stays on disk, takes
+        what the session says next there, and is read back when somebody opens it."""
+        if self.readers == 0 and self.journal:
             self._frames = None
 
     def read(self, seq: int) -> None:
@@ -632,9 +634,12 @@ class LiveSession:
                 self.active_at = time.time()
                 if self.title is None and isinstance(entry, Prompt):
                     self.title = _title(entry.text)
+                if isinstance(entry, SessionStarted):
+                    self._resumes = entry.session_id
                 self._count += 1
                 frame = Frame(seq=self._count, event=entry, at=self.active_at)
-                self._transcript.append(frame)
+                if self._frames is not None:
+                    self._frames.append(frame)
                 if self.journal is not None:
                     self.journal.append(frame)
             self._changed.notify_all()

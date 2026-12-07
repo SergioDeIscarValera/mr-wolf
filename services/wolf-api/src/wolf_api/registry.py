@@ -120,6 +120,7 @@ class DiskRegistry(MemoryRegistry):
     def add(self, session: LiveSession) -> None:
         session.keep(Journal(self._root / session.id))
         super().add(session)
+        session.unload()
 
     def remove(self, session_id: str) -> LiveSession:
         session = super().remove(session_id)
