@@ -11,6 +11,8 @@ from wolf_agent.engine import Permissions
 from wolf_agent.usage import LIMITS, PACED
 from wolf_contracts.engine import Effort
 
+# What lets anybody in: the API keeps them, and no process it starts inherits them.
+SECRETS = ("WOLF_PASSWORD_HASH", "WOLF_SECRET")
 # The bot of the Mr. Wolf GitHub App: GitHub shows its logo beside the person on a commit.
 COAUTHOR = "Mr. Wolf <365276186+mr-wolf-agent[bot]@users.noreply.github.com>"
 
