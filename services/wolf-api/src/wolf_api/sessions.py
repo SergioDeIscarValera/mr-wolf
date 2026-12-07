@@ -42,6 +42,8 @@ from wolf_contracts.engine import (
     QuestionAnswer,
     QuestionRequest,
     SessionStarted,
+    TaskFinished,
+    TaskStarted,
     Text,
     ToolCall,
     ToolResult,
@@ -172,6 +174,8 @@ class LiveSession:
         # How far into the transcript a person has read, and the requests that wait for one.
         self._seen = read
         self._waits: set[str] = set()
+        # The tasks the agent left running beside its turns: they end with its engine.
+        self._tasks: set[str] = set()
         self.jobs: Jobs | None = None
         self.state: Literal["idle", "busy", "closed"] = "idle"
         self.journal: Journal | None = None
@@ -526,11 +530,12 @@ class LiveSession:
         """Lets go of the engine of a session nobody has touched for `after` seconds.
 
         An engine session is a process holding memory. The next prompt starts another, which
-        resumes this one, so nothing is lost but a second of waiting.
+        resumes this one, so nothing is lost but a second of waiting. Unless it is let go on
+        purpose, an engine with tasks running is kept, or they would end with it.
         """
-        waited = not quiet or time.monotonic() - self._active_at >= after
+        due = not quiet or (time.monotonic() - self._active_at >= after and not self._tasks)
         session, collecting = self._session, self._collecting
-        if self.state != "idle" or not waited or session is None or collecting is None:
+        if self.state != "idle" or not due or session is None or collecting is None:
             return False
         self._session = self._collecting = None
         await session.close()
@@ -590,6 +595,7 @@ class LiveSession:
             await self._record(event)
             if isinstance(event, TurnFinished):
                 await self._after(event)
+        self._tasks.clear()
         if self._session is not session:
             # Put to rest: it stays open for its readers, and wakes on its next prompt.
             return
@@ -617,6 +623,10 @@ class LiveSession:
         if isinstance(entry, TurnFinished):
             # Nothing waits for an answer once its turn is over.
             self._waits.clear()
+        if isinstance(entry, TaskStarted):
+            self._tasks.add(entry.task_id)
+        if isinstance(entry, TaskFinished):
+            self._tasks.discard(entry.task_id)
         async with self._changed:
             if entry is not None:
                 self.active_at = time.time()

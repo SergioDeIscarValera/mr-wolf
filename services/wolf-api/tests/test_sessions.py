@@ -21,6 +21,7 @@ from wolf_contracts.engine import (
     QuestionRequest,
     SessionStarted,
     TaskFinished,
+    TaskStarted,
     Text,
     TurnFinished,
 )
@@ -172,6 +173,42 @@ async def test_a_session_in_a_turn_is_never_put_to_rest() -> None:
     session, _ = await live()
     await session.send(PROMPT)
     assert not await session.rest(after=0)
+
+
+BUILD = TaskStarted(task_id="t1", kind="command", description="Build the car.")
+
+
+async def test_an_engine_with_a_task_running_is_kept_until_the_task_ends() -> None:
+    session, inner = await live()
+    frames = session.frames()
+    await session.send(PROMPT)
+    for event in (BUILD, DONE):
+        inner.queue.put_nowait(event)
+    for _ in range(3):
+        await anext(frames)
+    assert not await session.rest(after=0)
+
+    inner.queue.put_nowait(TaskFinished(task_id="t1", outcome="completed"))
+    await anext(frames)
+    assert await session.rest(after=0)
+
+
+async def test_the_tasks_of_an_engine_that_went_away_do_not_keep_the_next_one() -> None:
+    engine = FakeEngine()
+    session = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open)
+    await session.connect()
+    frames = session.frames()
+    await session.send(PROMPT)
+    for event in (BUILD, None):
+        engine.session.queue.put_nowait(event)
+    for _ in range(3):
+        await anext(frames)
+
+    await session.send(PROMPT)
+    engine.session.queue.put_nowait(DONE)
+    for _ in range(2):
+        await anext(frames)
+    assert await session.rest(after=0)
 
 
 async def test_the_answer_to_a_question_is_kept_in_the_transcript() -> None:
