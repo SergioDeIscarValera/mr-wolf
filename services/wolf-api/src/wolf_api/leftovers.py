@@ -14,18 +14,17 @@ PROCESSES = Path("/proc")
 GRACE = 5.0
 
 
+def _carries(process: Path, wanted: bytes) -> bool:
+    try:
+        return wanted in (process / "environ").read_bytes().split(b"\0")
+    except OSError:
+        return False
+
+
 def marked(mark: str, processes: Path = PROCESSES) -> list[int]:
     """The processes that carry the mark, where the machine lists them: none elsewhere."""
     wanted = f"{MARK}={mark}".encode()
-    found = []
-    for entry in processes.glob("[0-9]*"):
-        try:
-            environment = (entry / "environ").read_bytes()
-        except OSError:
-            continue
-        if wanted in environment.split(b"\0"):
-            found.append(int(entry.name))
-    return found
+    return [int(entry.name) for entry in processes.glob("[0-9]*") if _carries(entry, wanted)]
 
 
 def _signal(pids: list[int], sent: signal.Signals) -> None:
@@ -36,11 +35,17 @@ def _signal(pids: list[int], sent: signal.Signals) -> None:
 
 def _end(mark: str, grace: float) -> int:
     pids = marked(mark)
+    if not pids:
+        return 0
     _signal(pids, signal.SIGTERM)
-    deadline = time.monotonic() + grace
-    while (left := marked(mark)) and time.monotonic() < deadline:
+    # Waited on one by one, cheaper than a look at every process of the machine.
+    wanted, deadline = f"{MARK}={mark}".encode(), time.monotonic() + grace
+    while time.monotonic() < deadline:
+        if not any(_carries(PROCESSES / str(pid), wanted) for pid in pids):
+            break
         time.sleep(0.1)
-    _signal(left, signal.SIGKILL)
+    # One last look at them all: a process started while the others ended goes too.
+    _signal(marked(mark), signal.SIGKILL)
     return len(pids)
 
 
