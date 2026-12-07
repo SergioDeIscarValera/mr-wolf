@@ -11,7 +11,7 @@ import pytest
 from wolf_agent.claude import ClaudeEngine, ClaudeSession
 from wolf_agent.claude_context import Limits
 from wolf_agent.coauthor import git_env
-from wolf_agent.engine import Browser, Engine, EngineError, SessionSpec
+from wolf_agent.engine import MARK, Browser, Engine, EngineError, SessionSpec
 from wolf_contracts import engine as wire
 
 INIT = sdk.SystemMessage(subtype="init", data={"session_id": "s1", "model": "opus"})
@@ -136,6 +136,12 @@ def test_a_session_with_a_co_author_has_git_sign_and_the_cli_stay_quiet() -> Non
     signed: FakeClient = ClaudeSession(spec, client=FakeClient)._client  # type: ignore[arg-type, assignment]
     assert signed.options.env == git_env("Mr. Wolf <1+wolf[bot]@example.com>")
     assert json.loads(signed.options.settings or "") == {"attribution": {"commit": ""}}
+
+
+def test_every_process_of_a_marked_session_carries_its_mark() -> None:
+    spec = SessionSpec(cwd=Path("/srv/project"), mark="3f2a")
+    marked: FakeClient = ClaudeSession(spec, client=FakeClient)._client  # type: ignore[arg-type, assignment]
+    assert marked.options.env == {MARK: "3f2a"}
 
 
 async def test_a_turn_that_breaks_still_ends() -> None:

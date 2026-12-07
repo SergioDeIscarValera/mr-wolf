@@ -11,6 +11,8 @@ from wolf_agent.engine import Permissions
 from wolf_agent.usage import LIMITS, PACED
 from wolf_contracts.engine import Effort
 
+# What lets anybody in: the API keeps them, and no process it starts inherits them.
+SECRETS = ("WOLF_PASSWORD_HASH", "WOLF_SECRET")
 # The bot of the Mr. Wolf GitHub App: GitHub shows its logo beside the person on a commit.
 COAUTHOR = "Mr. Wolf <365276186+mr-wolf-agent[bot]@users.noreply.github.com>"
 
@@ -28,7 +30,7 @@ class Settings:
     web_dist: Path | None = None
     data_dir: Path | None = None
     # How long a session sits untouched before its engine process is let go.
-    idle_seconds: float = 900
+    idle_seconds: float = 60
     # Browsers a session may drive, by the name a person calls each: empty, none at all.
     browsers: Mapping[str, str] | None = None
     # The one a session gets when it asks for none by name. Unset: the first of them.
@@ -69,7 +71,7 @@ class Settings:
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
             permissions=_permissions(env.get("WOLF_PERMISSIONS") or "auto"),
-            idle_seconds=float(env.get("WOLF_IDLE_SECONDS") or 900),
+            idle_seconds=float(env.get("WOLF_IDLE_SECONDS") or 60),
             browsers=_named(env.get("WOLF_BROWSERS", "")),
             browser=env.get("WOLF_BROWSER", "").strip(),
             browser_command=tuple(shlex.split(env.get("WOLF_BROWSER_COMMAND", ""))),

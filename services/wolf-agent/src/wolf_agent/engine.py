@@ -10,6 +10,9 @@ from wolf_contracts.engine import Command, Effort, Event, ModelOption, UsageRepo
 # `ask`: every tool the settings do not allow waits for the person. `auto`: the engine
 # judges each one itself, runs what it finds safe and asks about the rest.
 type Permissions = Literal["ask", "auto"]
+# The variable every process an engine starts for a session carries, set to the session's mark:
+# what it leaves running can be found when the session goes.
+MARK = "WOLF_SESSION"
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,8 @@ class SessionSpec:
     terminal: bool = False
     # Who signs every commit of the session beside the person, as `Name <email>`. None: nobody.
     coauthor: str | None = None
+    # What its processes carry in `MARK`. Empty: they carry nothing.
+    mark: str = ""
 
 
 class EngineError(Exception):

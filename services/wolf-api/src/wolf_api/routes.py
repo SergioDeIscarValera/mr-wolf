@@ -2,9 +2,9 @@
 
 import logging
 from typing import Annotated
-from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, Request, Response
+from fastapi.responses import FileResponse
 
 from wolf_api import auth
 from wolf_api import projects as shelf
@@ -149,7 +149,7 @@ async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> 
 
 @router.delete("/sessions/{session_id}", status_code=204)
 async def close_session(session_id: str, wolf: Wolf) -> None:
-    await wolf.registry.remove(session_id).close()
+    await wolf.registry.remove(session_id).end()
     if wolf.terminals is not None:
         await wolf.terminals.close(session_id)
 
@@ -163,15 +163,16 @@ async def attach(session_id: str, request: Request, wolf: Wolf, name: str = "") 
 
 
 @router.get("/sessions/{session_id}/media/{media_id}")
-async def media(session_id: str, media_id: str, wolf: Wolf) -> Response:
-    known, data = wolf.registry.get(session_id).media(media_id)
-    name = quote(known.name or media_id)
-    return Response(
-        data,
+async def media(session_id: str, media_id: str, wolf: Wolf) -> FileResponse:
+    """Read from disk a part at a time, and in the parts a player asks for to seek."""
+    known, path = wolf.registry.get(session_id).media(media_id)
+    return FileResponse(
+        path,
         media_type=known.mime,
+        # A browser that saves it gives it the name it came with.
+        filename=known.name or media_id,
+        content_disposition_type="inline",
         headers={
-            # A browser that saves it gives it the name it came with.
-            "content-disposition": f"inline; filename*=UTF-8''{name}",
             # It came from wherever the agent looked: shown, never run as a page of this site.
             "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             "x-content-type-options": "nosniff",
@@ -187,6 +188,12 @@ async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wo
     await session.send(command)
     if isinstance(command, Prompt):
         _reopen(session, wolf)
+
+
+@router.post("/sessions/{session_id}/wake", status_code=202)
+async def wake(session_id: str, wolf: Wolf) -> None:
+    """A person is writing to the session: its engine is started before the prompt is sent."""
+    await wolf.registry.get(session_id).wake()
 
 
 def _reopen(session: LiveSession, wolf: Wolf) -> None:

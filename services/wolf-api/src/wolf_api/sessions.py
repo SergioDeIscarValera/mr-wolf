@@ -4,6 +4,7 @@ import asyncio
 import base64
 import binascii
 import contextlib
+import logging
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
@@ -15,9 +16,11 @@ from uuid import uuid4
 
 from wolf_agent.engine import Browser, EngineError, Session, SessionSpec
 from wolf_agent.persona import TERMINAL, WOLFE, browser_note
+from wolf_api import leftovers
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
+from wolf_api.scratch import Scratch
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
 from wolf_contracts.engine import (
@@ -41,6 +44,8 @@ from wolf_contracts.engine import (
     QuestionAnswer,
     QuestionRequest,
     SessionStarted,
+    TaskFinished,
+    TaskStarted,
     Text,
     ToolCall,
     ToolResult,
@@ -48,6 +53,7 @@ from wolf_contracts.engine import (
 )
 
 type Opener = Callable[[SessionSpec], Awaitable[Session]]
+log = logging.getLogger(__name__)
 INTERRUPTED = "The API restarted during this turn."
 
 
@@ -171,11 +177,15 @@ class LiveSession:
         # How far into the transcript a person has read, and the requests that wait for one.
         self._seen = read
         self._waits: set[str] = set()
+        # The tasks the agent left running beside its turns: they end with its engine.
+        self._tasks: set[str] = set()
         self.jobs: Jobs | None = None
         self.state: Literal["idle", "busy", "closed"] = "idle"
         self.journal: Journal | None = None
         self._opener = opener
         self._session: Session | None = None
+        # Held while an engine starts: whoever else wants one waits for that one.
+        self._starting = asyncio.Lock()
         # Every frame, or None while only the journal holds them; how many there are, either way.
         self._frames: list[Frame] | None = list(frames)
         self._count = len(frames)
@@ -195,8 +205,8 @@ class LiveSession:
         self._active_at = time.monotonic()
         # The same moment on the clock a person reads, to tell sessions apart by age.
         self.active_at = active_at if active_at is not None else time.time()
-        # The bytes of the media of a session without a journal. With one, they are on disk.
-        self._media: dict[str, bytes] = {}
+        # The media of a session without a journal. With one, they are in the journal.
+        self._scratch = Scratch()
         # What each media of the session is, by its id: from its frames, and from what is attached.
         self._known: dict[str, Media] = {
             media.id: media
@@ -208,30 +218,45 @@ class LiveSession:
         prompts = (frame.event.text for frame in frames if isinstance(frame.event, Prompt))
         # The name a person gave it, or else how its first prompt starts.
         self.title = title or _title(next(prompts, None))
+        started = (frame.event for frame in reversed(frames))
+        last = next((event for event in started if isinstance(event, SessionStarted)), None)
+        # The engine session the next engine picks up from.
+        self._resumes = last.session_id if last else None
 
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
-        started = (frame.event for frame in reversed(self._transcript))
-        last = next((event for event in started if isinstance(event, SessionStarted)), None)
-        resume = last.session_id if last else self.spec.resume
-        self._session = await self._opener(replace(self.spec, resume=resume))
+        resume = self._resumes or self.spec.resume
+        self._session = await self._opener(replace(self.spec, resume=resume, mark=self.id))
         self._collecting = asyncio.create_task(self._collect(self._session))
+
+    async def _engine(self) -> None:
+        async with self._starting:
+            if self._session is None:
+                await self.connect()
+
+    async def wake(self) -> None:
+        """Starts the engine of an idle session ahead of the prompt a person is writing, so
+        the prompt finds it up. Untouched for as long as any other, it is let go again."""
+        self._active_at = time.monotonic()
+        if not self._closing:
+            await self._engine()
 
     def keep(self, journal: Journal) -> None:
         """From here on every frame is written down too."""
         self.journal = journal
         journal.start(self.info, self._transcript)
-        for media_id, data in self._media.items():
-            journal.put(media_id, data)
-        self._media.clear()
+        for kept in self._scratch.kept():
+            journal.put(kept.name, kept.read_bytes())
+        self._scratch.delete()
 
-    def media(self, media_id: str) -> tuple[Media, bytes]:
-        """A media of this session and its bytes. Only what the session knows can be read."""
+    def media(self, media_id: str) -> tuple[Media, Path]:
+        """A media of this session and the file of its bytes. Only what the session knows can
+        be read."""
         known = self._known.get(media_id)
-        data = self.journal.get(media_id) if self.journal else self._media.get(media_id)
-        if known is None or data is None:
+        path = (self.journal or self._scratch).path(media_id)
+        if known is None or path is None:
             raise ApiError(404, "media_not_found", "That file is not part of this session.")
-        return known, data
+        return known, path
 
     def upload(self, mime: str, name: str, data: bytes) -> Media:
         """Takes a file the person wants to attach to a prompt, and names it by a new id."""
@@ -243,10 +268,7 @@ class LiveSession:
 
     def _keep(self, media: Media, data: bytes) -> Media:
         media_id = uuid4().hex
-        if self.journal is not None:
-            self.journal.put(media_id, data)
-        else:
-            self._media[media_id] = data
+        (self.journal or self._scratch).put(media_id, data)
         kept = media.model_copy(update={"data": None, "id": media_id, "size": len(data)})
         self._known[media_id] = kept
         return kept
@@ -265,9 +287,10 @@ class LiveSession:
         """A prompt as the transcript keeps it, by id, and as the engine needs it, with bytes."""
         kept, sent = [], []
         for asked in prompt.media:
-            media, data = self.media(asked.id or "")
+            media, path = self.media(asked.id or "")
             kept.append(media)
-            sent.append(media.model_copy(update={"data": base64.b64encode(data).decode()}))
+            data = base64.b64encode(path.read_bytes()).decode()
+            sent.append(media.model_copy(update={"data": data}))
         return prompt.model_copy(update={"media": kept}), prompt.model_copy(update={"media": sent})
 
     async def interrupted(self) -> None:
@@ -306,7 +329,8 @@ class LiveSession:
         self.tell()
 
     def archive(self, archived: bool) -> None:
-        """Puts the session away as concluded, or brings it back. Away, it holds no engine."""
+        """Puts the session away as concluded, or brings it back. Away, it holds no engine and
+        leaves nothing running."""
         self.archived = archived
         if self.journal is not None:
             self.journal.describe(self.info)
@@ -316,9 +340,24 @@ class LiveSession:
             self.let_go()
 
     def let_go(self) -> None:
-        """Lets go of the engine of an idle session without waiting for its process to end,
-        which takes about a second. The next prompt starts another either way."""
-        self._soon(self.rest(0))
+        """Lets go of the engine of an idle session and of whatever it left running, without
+        waiting for them to end, which takes a second or more. The next prompt starts another
+        engine either way."""
+        self._soon(self._put_away())
+
+    async def _put_away(self) -> None:
+        await self.rest(0)
+        if self._session is None and self.state == "idle":
+            await self._end_leftovers()
+
+    async def end(self) -> None:
+        """Closes the session for good: whatever it left running goes with it."""
+        await self.close()
+        await self._end_leftovers()
+
+    async def _end_leftovers(self) -> None:
+        if ended := await leftovers.end(self.id):
+            log.info("session %s ended %d processes it left running", self.id, ended)
 
     @property
     def _transcript(self) -> list[Frame]:
@@ -329,9 +368,9 @@ class LiveSession:
         return self._frames
 
     def unload(self) -> None:
-        """Lets go of the transcript of an archived session nobody is reading: it stays on
-        disk, and is read back when somebody opens it or it says something again."""
-        if self.archived and self.readers == 0 and self.state == "idle" and self.journal:
+        """Lets go of the transcript of a session nobody is reading: it stays on disk, takes
+        what the session says next there, and is read back when somebody opens it."""
+        if self.readers == 0 and self.journal:
             self._frames = None
 
     def read(self, seq: int) -> None:
@@ -373,8 +412,7 @@ class LiveSession:
             try:
                 if self.waking is not None:
                     await self.waking(self)
-                if self._session is None:
-                    await self.connect()
+                await self._engine()
             except BaseException:
                 self.state = "idle"
                 raise
@@ -411,10 +449,12 @@ class LiveSession:
             raise ApiError(409, "session_closed", "This session is closed.")
         if self.state == "busy":
             raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
-        self.spec = replace(spec, resume=self.spec.resume)
-        if self.journal is not None:
-            self.journal.describe(self.info)
-        await self.rest(after=0, quiet=False)
+        # An engine on its way starts on the settings it was given: it is let go once it is up.
+        async with self._starting:
+            self.spec = replace(spec, resume=self.spec.resume)
+            if self.journal is not None:
+                self.journal.describe(self.info)
+            await self.rest(after=0, quiet=False)
         await self._record()
 
     def _peers(self) -> list[LiveSession]:
@@ -526,11 +566,12 @@ class LiveSession:
         """Lets go of the engine of a session nobody has touched for `after` seconds.
 
         An engine session is a process holding memory. The next prompt starts another, which
-        resumes this one, so nothing is lost but a second of waiting.
+        resumes this one, so nothing is lost but a second of waiting. Unless it is let go on
+        purpose, an engine with tasks running is kept, or they would end with it.
         """
-        waited = not quiet or time.monotonic() - self._active_at >= after
+        due = not quiet or (time.monotonic() - self._active_at >= after and not self._tasks)
         session, collecting = self._session, self._collecting
-        if self.state != "idle" or not waited or session is None or collecting is None:
+        if self.state != "idle" or not due or session is None or collecting is None:
             return False
         self._session = self._collecting = None
         await session.close()
@@ -545,12 +586,13 @@ class LiveSession:
         self._inbox.clear()
         self._owes = None
         self._closing = True
-        if self._session is None or self._collecting is None:
+        if self._session is not None and self._collecting is not None:
+            await self._session.close()
+            await self._collecting
+        else:
             self.state = "closed"
             await self._record()
-            return
-        await self._session.close()
-        await self._collecting
+        self._scratch.delete()
 
     async def _collect(self, session: Session) -> None:
         async for event in session.events():
@@ -589,6 +631,7 @@ class LiveSession:
             await self._record(event)
             if isinstance(event, TurnFinished):
                 await self._after(event)
+        self._tasks.clear()
         if self._session is not session:
             # Put to rest: it stays open for its readers, and wakes on its next prompt.
             return
@@ -616,14 +659,21 @@ class LiveSession:
         if isinstance(entry, TurnFinished):
             # Nothing waits for an answer once its turn is over.
             self._waits.clear()
+        if isinstance(entry, TaskStarted):
+            self._tasks.add(entry.task_id)
+        if isinstance(entry, TaskFinished):
+            self._tasks.discard(entry.task_id)
         async with self._changed:
             if entry is not None:
                 self.active_at = time.time()
                 if self.title is None and isinstance(entry, Prompt):
                     self.title = _title(entry.text)
+                if isinstance(entry, SessionStarted):
+                    self._resumes = entry.session_id
                 self._count += 1
                 frame = Frame(seq=self._count, event=entry, at=self.active_at)
-                self._transcript.append(frame)
+                if self._frames is not None:
+                    self._frames.append(frame)
                 if self.journal is not None:
                     self.journal.append(frame)
             self._changed.notify_all()

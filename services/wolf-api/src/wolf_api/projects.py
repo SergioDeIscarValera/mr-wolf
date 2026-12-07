@@ -59,7 +59,8 @@ def rename(
 def mark(
     settings: Settings, registry: SessionRegistry, archive: Archive, name: str, archived: bool
 ) -> None:
-    """Archives a project, or brings it back. Archived, its sessions let go of their engines."""
+    """Archives a project, or brings it back. Archived, its sessions let go of their engines
+    and of what they left running."""
     _existing(settings, name)
     archive.mark(name, archived)
     if archived:
@@ -81,7 +82,7 @@ async def discard(
     archive.mark(name, False)
     for session in registry.all():
         if session.project == name:
-            await registry.remove(session.id).close()
+            await registry.remove(session.id).end()
     bin_ = settings.projects_root / BIN
     bin_.mkdir(exist_ok=True)
     target = bin_ / f"{name}.{datetime.now():%Y%m%d-%H%M%S}"

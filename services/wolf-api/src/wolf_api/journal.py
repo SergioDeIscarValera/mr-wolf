@@ -67,11 +67,9 @@ class Journal:
         (self._directory / MEDIA).mkdir(mode=0o700, exist_ok=True)
         (self._directory / MEDIA / media_id).write_bytes(data)
 
-    def get(self, media_id: str) -> bytes | None:
-        try:
-            return (self._directory / MEDIA / media_id).read_bytes()
-        except OSError:
-            return None
+    def path(self, media_id: str) -> Path | None:
+        kept = self._directory / MEDIA / media_id
+        return kept if kept.is_file() else None
 
     def written_at(self) -> float:
         """When the last frame was written, as the clock of the machine had it."""

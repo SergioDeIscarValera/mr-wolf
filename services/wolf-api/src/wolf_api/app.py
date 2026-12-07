@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 
 # The share of its memory a deployment may hold before its idle engines go at once.
 SHORT = 0.8
+# How often, in seconds, the sessions are looked over for an engine to let go.
+TICK = 10
 
 
 async def let_go(registry: SessionRegistry, after: float, taken: float) -> None:
@@ -45,7 +47,7 @@ async def let_go(registry: SessionRegistry, after: float, taken: float) -> None:
 
 async def _rest(registry: SessionRegistry, after: float) -> None:
     while True:
-        await asyncio.sleep(60)
+        await asyncio.sleep(TICK)
         await let_go(registry, after, memory.taken())
 
 

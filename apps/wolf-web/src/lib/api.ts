@@ -72,6 +72,8 @@ export const api = {
     call<SessionInfo>('PATCH', `/sessions/${id}`, change),
   close: (id: string) => call<void>('DELETE', `/sessions/${id}`),
   send: (id: string, command: Command) => call<void>('POST', `/sessions/${id}/commands`, command),
+  /** Says a person is writing to the session, so its engine is up for the prompt. */
+  wake: (id: string) => call<void>('POST', `/sessions/${id}/wake`),
   attach: (id: string, file: File) =>
     call<Media>('POST', `/sessions/${id}/media?name=${encodeURIComponent(file.name)}`, file),
   /** Where the bytes of a media of a session are: an address an image or a link can point at. */
