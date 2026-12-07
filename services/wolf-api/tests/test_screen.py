@@ -15,6 +15,7 @@ import shutil
 import socket
 import statistics
 import struct
+import subprocess
 import tempfile
 import zlib
 from collections.abc import AsyncIterator
@@ -905,3 +906,42 @@ async def test_screen_the_symbol_of_a_button_sits_in_its_middle(tmp_path: Path) 
               .map((one) => one.getAttribute('aria-label'))"""
         )
         assert off == []
+
+
+FFMPEG = shutil.which("ffmpeg")
+
+
+def film(path: Path, seconds: int) -> bytes:
+    """A film of the test picture, long enough not to arrive whole at once."""
+    filter_ = f"testsrc=size=320x180:rate=25:duration={seconds}"
+    encode = ["-c:v", "libvpx", "-b:v", "400k", "-y", str(path)]
+    assert FFMPEG is not None
+    subprocess.run([FFMPEG, "-v", "error", "-f", "lavfi", "-i", filter_, *encode], check=True)  # noqa: S603
+    return path.read_bytes()
+
+
+# Takes the film to a second and says where it went, once it is there to be played.
+SEEK = """new Promise((done) => {
+  const film = document.querySelector('video');
+  const tell = () => done(film.currentTime);
+  film.addEventListener('seeked', tell, { once: true });
+  setTimeout(tell, 5000);
+  film.currentTime = SECOND;
+})"""
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="no ffmpeg to make the film")
+async def test_screen_a_film_handed_over_plays_again_from_wherever_the_person_takes_it(
+    tmp_path: Path,
+) -> None:
+    data = base64.b64encode(film(tmp_path / "film.webm", 30)).decode()
+    shared = wire.MediaShared(media=[wire.Media(mime="video/webm", name="film.webm", data=data)])
+    async with staged(tmp_path) as stage:
+        await stage.session(shared)
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("document.querySelector('video')?.readyState >= 1")
+        for second in (29.5, 1, 15):
+            went = await screen.js(SEEK.replace("SECOND", str(second)))
+            assert abs(went - second) < 0.5, f"asked for {second}s, it went to {went}s"

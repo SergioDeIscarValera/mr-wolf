@@ -18,6 +18,7 @@ from wolf_agent.persona import TERMINAL, WOLFE, browser_note
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
+from wolf_api.scratch import Scratch
 from wolf_api.settings import Settings
 from wolf_contracts.api import Frame, SessionInfo, SessionRequest
 from wolf_contracts.engine import (
@@ -195,8 +196,8 @@ class LiveSession:
         self._active_at = time.monotonic()
         # The same moment on the clock a person reads, to tell sessions apart by age.
         self.active_at = active_at if active_at is not None else time.time()
-        # The bytes of the media of a session without a journal. With one, they are on disk.
-        self._media: dict[str, bytes] = {}
+        # The media of a session without a journal. With one, they are in the journal.
+        self._scratch = Scratch()
         # What each media of the session is, by its id: from its frames, and from what is attached.
         self._known: dict[str, Media] = {
             media.id: media
@@ -221,17 +222,18 @@ class LiveSession:
         """From here on every frame is written down too."""
         self.journal = journal
         journal.start(self.info, self._transcript)
-        for media_id, data in self._media.items():
-            journal.put(media_id, data)
-        self._media.clear()
+        for kept in self._scratch.kept():
+            journal.put(kept.name, kept.read_bytes())
+        self._scratch.delete()
 
-    def media(self, media_id: str) -> tuple[Media, bytes]:
-        """A media of this session and its bytes. Only what the session knows can be read."""
+    def media(self, media_id: str) -> tuple[Media, Path]:
+        """A media of this session and the file of its bytes. Only what the session knows can
+        be read."""
         known = self._known.get(media_id)
-        data = self.journal.get(media_id) if self.journal else self._media.get(media_id)
-        if known is None or data is None:
+        path = (self.journal or self._scratch).path(media_id)
+        if known is None or path is None:
             raise ApiError(404, "media_not_found", "That file is not part of this session.")
-        return known, data
+        return known, path
 
     def upload(self, mime: str, name: str, data: bytes) -> Media:
         """Takes a file the person wants to attach to a prompt, and names it by a new id."""
@@ -243,10 +245,7 @@ class LiveSession:
 
     def _keep(self, media: Media, data: bytes) -> Media:
         media_id = uuid4().hex
-        if self.journal is not None:
-            self.journal.put(media_id, data)
-        else:
-            self._media[media_id] = data
+        (self.journal or self._scratch).put(media_id, data)
         kept = media.model_copy(update={"data": None, "id": media_id, "size": len(data)})
         self._known[media_id] = kept
         return kept
@@ -265,9 +264,10 @@ class LiveSession:
         """A prompt as the transcript keeps it, by id, and as the engine needs it, with bytes."""
         kept, sent = [], []
         for asked in prompt.media:
-            media, data = self.media(asked.id or "")
+            media, path = self.media(asked.id or "")
             kept.append(media)
-            sent.append(media.model_copy(update={"data": base64.b64encode(data).decode()}))
+            data = base64.b64encode(path.read_bytes()).decode()
+            sent.append(media.model_copy(update={"data": data}))
         return prompt.model_copy(update={"media": kept}), prompt.model_copy(update={"media": sent})
 
     async def interrupted(self) -> None:
@@ -545,12 +545,13 @@ class LiveSession:
         self._inbox.clear()
         self._owes = None
         self._closing = True
-        if self._session is None or self._collecting is None:
+        if self._session is not None and self._collecting is not None:
+            await self._session.close()
+            await self._collecting
+        else:
             self.state = "closed"
             await self._record()
-            return
-        await self._session.close()
-        await self._collecting
+        self._scratch.delete()
 
     async def _collect(self, session: Session) -> None:
         async for event in session.events():
