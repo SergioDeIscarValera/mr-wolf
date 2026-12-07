@@ -17,16 +17,17 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | --- | --- |
 | `GET /projects` | Lists the directories right under the root, each saying whether it is archived |
 | `POST /projects` | Makes an empty project |
-| `PATCH /projects/{name}` | Renames one that no session is open in: its jobs and its archived mark follow it. Archives it, which lets go of the engines of its idle sessions, or brings it back. A prompt a person sends to one of its sessions brings it back too |
+| `PATCH /projects/{name}` | Renames one that no session is open in: its jobs and its archived mark follow it. Archives it, which lets go of the engines of its idle sessions and ends what they left running, or brings it back. A prompt a person sends to one of its sessions brings it back too |
 | `DELETE /projects/{name}` | Moves it to `.trash` under the root, with the time in its name: no file is erased. Its sessions are closed and its jobs deleted |
 | `GET /options` | Lists the models and efforts a session can run on, the defaults, and the levels: Low, Medium and High, each a model and an effort the login offers |
 | `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
 | `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title: the name a person gave it, or else the start of its first prompt; reads one |
-| `PATCH /sessions/{id}` | Sets the model, the effort or the browser of a session that is not in a turn, from its next prompt. Sets its `title` at any time: the name it is listed by, and the one the other sessions know it by. Archives it, which lets go of its engine, or brings it back: so does the next prompt a person sends it |
-| `DELETE /sessions/{id}` | Closes a session and forgets it |
+| `PATCH /sessions/{id}` | Sets the model, the effort or the browser of a session that is not in a turn, from its next prompt. Sets its `title` at any time: the name it is listed by, and the one the other sessions know it by. Archives it, which lets go of its engine and ends what it left running, or brings it back: so does the next prompt a person sends it |
+| `DELETE /sessions/{id}` | Closes a session and forgets it. Every process its engine started carries `WOLF_SESSION=<id>`, and whatever of them is still running is ended with it |
 | `POST /sessions/{id}/media?name=` | Takes one file, as the body, typed by `content-type`, and returns it as a `Media` with an `id` to attach to a prompt |
 | `GET /sessions/{id}/media/{media}` | Serves a media of the session by the `id` in its frame: attached by the person, brought back by a tool or handed over by the agent |
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer`, a `question.answer` or a `cancel` |
+| `POST /sessions/{id}/wake` | Says a person is writing to the session: an idle one starts its engine, so the prompt finds it up. Left untouched, it is let go again |
 | `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
 | `GET /jobs` | Lists the scheduled jobs, by name |
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
@@ -66,7 +67,7 @@ how long the agent has worked is counted from it.
 | `WOLF_BROWSER_PROFILE` | one of its own | The directory of the profile that browser runs on. Set to the profile the browser already uses, it comes with its extension and its logins, and nothing else may have that profile open |
 | `WOLF_COAUTHOR` | `on` | Git signs every commit a session makes with `Co-Authored-By: Mr. Wolf`, the bot of the Mr. Wolf GitHub App, whose logo GitHub shows beside the person. A clone with `git config wolf.coauthor false` is left alone. `off`, nobody |
 | `WOLF_TERMINAL` | `on` | Gives each session a terminal of this machine for the person to type in. `off`, none |
-| `WOLF_IDLE_SECONDS` | `900` | How long a session sits untouched before its engine process is let go. Its next prompt starts another, which resumes it. With four fifths of `WOLF_MEMORY` taken, every idle one is let go at once |
+| `WOLF_IDLE_SECONDS` | `60` | How long a session sits untouched before its engine process is let go: only the sessions at work hold one. Its next prompt starts another, which resumes it in under a second. An engine with tasks running is kept until they end. With four fifths of `WOLF_MEMORY` taken, every idle one is let go at once |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
 | `WOLF_EFFORT` | `medium` | How hard every session thinks: `low`, `medium`, `high`, `xhigh` or `max` |

@@ -18,7 +18,7 @@ from wolf_agent.claude_jobs import job_tools
 from wolf_agent.claude_peers import NATIVE, peer_tools
 from wolf_agent.claude_terminal import suggester
 from wolf_agent.coauthor import git_env
-from wolf_agent.engine import Engine, EngineError, Session, SessionSpec
+from wolf_agent.engine import MARK, Engine, EngineError, Session, SessionSpec
 from wolf_contracts import engine as wire
 
 # The largest message read from the CLI: the largest file, as base64, with room to spare.
@@ -122,7 +122,8 @@ class ClaudeSession(Session):
                 max_buffer_size=MESSAGE_BYTES,
                 # Git signs the commits, so the CLI's own line, written by the model, would be a
                 # second co-author.
-                env=git_env(spec.coauthor) if spec.coauthor else {},
+                env=(git_env(spec.coauthor) if spec.coauthor else {})
+                | ({MARK: spec.mark} if spec.mark else {}),
                 settings=json.dumps({"attribution": {"commit": ""}}) if spec.coauthor else None,
             )
         )

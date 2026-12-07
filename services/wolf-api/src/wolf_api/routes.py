@@ -149,7 +149,7 @@ async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> 
 
 @router.delete("/sessions/{session_id}", status_code=204)
 async def close_session(session_id: str, wolf: Wolf) -> None:
-    await wolf.registry.remove(session_id).close()
+    await wolf.registry.remove(session_id).end()
     if wolf.terminals is not None:
         await wolf.terminals.close(session_id)
 
@@ -188,6 +188,12 @@ async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wo
     await session.send(command)
     if isinstance(command, Prompt):
         _reopen(session, wolf)
+
+
+@router.post("/sessions/{session_id}/wake", status_code=202)
+async def wake(session_id: str, wolf: Wolf) -> None:
+    """A person is writing to the session: its engine is started before the prompt is sent."""
+    await wolf.registry.get(session_id).wake()
 
 
 def _reopen(session: LiveSession, wolf: Wolf) -> None:

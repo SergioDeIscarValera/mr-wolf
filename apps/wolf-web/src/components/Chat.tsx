@@ -35,6 +35,8 @@ const NEAR_PX = 80
 const HAND_MS = 1000
 // A long session is drawn from its end: the rest comes when asked for.
 const PAGE = 150
+// How often, in ms, a person writing says so: under the minute the server keeps an engine.
+const WAKE_EVERY = 30_000
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
 export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onTerminal, draft }: Props) {
@@ -96,6 +98,14 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
       ),
     [session.id],
   )
+  // The server lets go of an engine left alone for a minute, and one takes a moment to start
+  // again: it starts while the person writes, and is kept up while they go on.
+  const woken = useRef(-Infinity)
+  const wake = () => {
+    if (busy || performance.now() - woken.current < WAKE_EVERY) return
+    woken.current = performance.now()
+    api.wake(session.id).catch(() => undefined)
+  }
   // The same function on every draw, so an item that did not change is not drawn again.
   const answer = useCallback(
     (requestId: string, allow: boolean) => {
@@ -282,6 +292,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             void send({ type: 'prompt', text, media })
           }}
           onStop={() => void send({ type: 'cancel' })}
+          onWrite={wake}
         />
       </div>
     </section>
