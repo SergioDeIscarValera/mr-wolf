@@ -19,6 +19,8 @@ interface Props {
   onAttach: (file: File) => Promise<Media>
   onPrompt: (text: string, media: Media[]) => void
   onStop: () => void
+  /** The person writes: what the message goes to may get ready for it. */
+  onWrite?: () => void
 }
 
 /** A file on its way to the session: waiting for its id, holding it, or refused. */
@@ -31,7 +33,7 @@ interface Attached {
   failed?: string
 }
 
-export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop }: Props) {
+export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
   const [text, setText] = useState('')
   const [attached, setAttached] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)
@@ -139,7 +141,10 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop }: 
         rows={1}
         className="field-sizing-content block max-h-48 min-h-10 w-full resize-none bg-transparent px-3.5 pt-3 text-base leading-relaxed outline-none placeholder:text-muted-foreground md:text-sm"
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value)
+          if (event.target.value.trim()) onWrite?.()
+        }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
