@@ -190,6 +190,12 @@ async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wo
         _reopen(session, wolf)
 
 
+@router.post("/sessions/{session_id}/wake", status_code=202)
+async def wake(session_id: str, wolf: Wolf) -> None:
+    """A person is writing to the session: its engine is started before the prompt is sent."""
+    await wolf.registry.get(session_id).wake()
+
+
 def _reopen(session: LiveSession, wolf: Wolf) -> None:
     """A person who writes to what was archived takes it, and its project, back to work."""
     if session.archived:

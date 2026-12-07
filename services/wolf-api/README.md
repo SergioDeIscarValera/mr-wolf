@@ -27,6 +27,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `POST /sessions/{id}/media?name=` | Takes one file, as the body, typed by `content-type`, and returns it as a `Media` with an `id` to attach to a prompt |
 | `GET /sessions/{id}/media/{media}` | Serves a media of the session by the `id` in its frame: attached by the person, brought back by a tool or handed over by the agent |
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer`, a `question.answer` or a `cancel` |
+| `POST /sessions/{id}/wake` | Says a person is writing to the session: an idle one starts its engine, so the prompt finds it up. Left untouched, it is let go again |
 | `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
 | `GET /jobs` | Lists the scheduled jobs, by name |
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |

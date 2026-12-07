@@ -1,3 +1,5 @@
+import asyncio
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -417,3 +419,64 @@ def test_an_archived_session_rests_until_a_person_writes_to_it(
     client.post(f"/sessions/{opened}/commands", json={"type": "prompt", "text": "Clean it."})
     assert len(engine.opened) == 2
     assert client.get(f"/sessions/{opened}").json()["archived"] is False
+
+
+class SlowEngine(FakeEngine):
+    """An engine that takes its time to start, as a real one does."""
+
+    async def open(self, spec: SessionSpec) -> FakeSession:
+        await asyncio.sleep(0.02)
+        return await super().open(spec)
+
+
+async def test_a_session_woken_while_a_person_writes_takes_the_prompt_on_that_engine() -> None:
+    engine = SlowEngine()
+    session = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open)
+    await asyncio.gather(session.wake(), session.wake())
+    assert len(engine.opened) == 1
+
+    await asyncio.gather(session.wake(), session.send(PROMPT))
+    assert len(engine.opened) == 1
+    assert engine.session.received == [PROMPT]
+
+
+async def test_a_woken_session_counts_as_touched_when_its_engine_starts() -> None:
+    session, _ = await live()
+    await asyncio.sleep(0.1)
+    await session.wake()
+    assert not await session.rest(after=0.05)
+
+
+async def test_settings_changed_while_an_engine_starts_are_the_ones_the_prompt_runs_on() -> None:
+    engine = SlowEngine()
+    session = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open)
+    await asyncio.gather(
+        session.wake(), session.change(SessionSpec(cwd=Path("/srv/car"), model="opus"))
+    )
+    await session.send(PROMPT)
+    assert engine.opened[-1][0].model == "opus"
+    assert engine.session.received == [PROMPT]
+
+
+async def test_a_closed_session_is_not_woken() -> None:
+    engine = FakeEngine()
+    session = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open)
+    await session.close()
+    await session.wake()
+    assert engine.opened == []
+
+
+def test_a_person_writing_to_a_session_that_rests_wakes_its_engine(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    opened = client.post("/sessions", json={"project": "car"}).json()["id"]
+    held = client.app.state.context.registry.get(opened)  # type: ignore[attr-defined]
+    client.patch(f"/sessions/{opened}", json={"archived": True})
+    for _ in range(200):
+        if held._session is None:
+            break
+        time.sleep(0.01)
+    assert held._session is None
+    assert client.post(f"/sessions/{opened}/wake").status_code == 202
+    assert len(engine.opened) == 2
+    assert client.post("/sessions/nope/wake").status_code == 404

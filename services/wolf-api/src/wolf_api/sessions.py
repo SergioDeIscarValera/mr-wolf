@@ -184,6 +184,8 @@ class LiveSession:
         self.journal: Journal | None = None
         self._opener = opener
         self._session: Session | None = None
+        # Held while an engine starts: whoever else wants one waits for that one.
+        self._starting = asyncio.Lock()
         # Every frame, or None while only the journal holds them; how many there are, either way.
         self._frames: list[Frame] | None = list(frames)
         self._count = len(frames)
@@ -226,6 +228,18 @@ class LiveSession:
         resume = self._resumes or self.spec.resume
         self._session = await self._opener(replace(self.spec, resume=resume, mark=self.id))
         self._collecting = asyncio.create_task(self._collect(self._session))
+
+    async def _engine(self) -> None:
+        async with self._starting:
+            if self._session is None:
+                await self.connect()
+
+    async def wake(self) -> None:
+        """Starts the engine of an idle session ahead of the prompt a person is writing, so
+        the prompt finds it up. Untouched for as long as any other, it is let go again."""
+        self._active_at = time.monotonic()
+        if not self._closing:
+            await self._engine()
 
     def keep(self, journal: Journal) -> None:
         """From here on every frame is written down too."""
@@ -398,8 +412,7 @@ class LiveSession:
             try:
                 if self.waking is not None:
                     await self.waking(self)
-                if self._session is None:
-                    await self.connect()
+                await self._engine()
             except BaseException:
                 self.state = "idle"
                 raise
@@ -436,10 +449,12 @@ class LiveSession:
             raise ApiError(409, "session_closed", "This session is closed.")
         if self.state == "busy":
             raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
-        self.spec = replace(spec, resume=self.spec.resume)
-        if self.journal is not None:
-            self.journal.describe(self.info)
-        await self.rest(after=0, quiet=False)
+        # An engine on its way starts on the settings it was given: it is let go once it is up.
+        async with self._starting:
+            self.spec = replace(spec, resume=self.spec.resume)
+            if self.journal is not None:
+                self.journal.describe(self.info)
+            await self.rest(after=0, quiet=False)
         await self._record()
 
     def _peers(self) -> list[LiveSession]:
