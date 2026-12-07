@@ -4,6 +4,29 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.12.0 (2026-12-07)
+
+Many sessions at once on a fraction of the memory, films that seek, and the
+login secrets kept to the API.
+
+- **Engines only while they work.** An idle session lets go of its engine
+  after a minute instead of fifteen (`WOLF_IDLE_SECONDS`), unless a command
+  or a sub-agent it left running is still at work. Six sessions waiting for a
+  person hold 73 MB instead of 1102 MB, and their idle CPU drops tenfold.
+- **Ready while you type.** Writing to a session starts its engine before the
+  message is sent: the first prompt after a pause answers as fast as one
+  sent to an engine kept warm.
+- **Nothing left running.** Every process a session starts carries
+  `WOLF_SESSION=<id>`. Archiving or closing the session ends whatever of them
+  is still there, daemons included.
+- **Transcripts on disk.** A session keeps its transcript in memory only
+  while somebody reads it, archived or not.
+- **Films that seek.** A film a session hands over can be taken forward, back
+  to its start after it ended, or to any second, without leaving the chat.
+  Media are read from disk a part at a time.
+- **Secrets kept to the API.** `WOLF_PASSWORD_HASH` and `WOLF_SECRET` are read
+  once and reach no engine, terminal or browser the API starts.
+
 ## v0.11.0 (2026-12-06)
 
 Work put away without deleting it, and a sidebar that answers a finger.
