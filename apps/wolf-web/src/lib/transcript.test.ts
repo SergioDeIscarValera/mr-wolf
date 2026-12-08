@@ -22,6 +22,7 @@ test('a result folds into its call and a completed turn leaves no trace', () => 
     busy: false,
     model: 'haiku',
     last: 6,
+    queue: [],
     inner: {},
     tasks: [],
     gauges: {},
@@ -190,4 +191,51 @@ test('frames that touch no sub-agent and no task leave theirs as they were', () 
   const after = add(before, [{ seq: 3, event: { type: 'text', text: 'Done.' } }])
   expect(after.inner).toBe(before.inner)
   expect(after.tasks).toBe(before.tasks)
+})
+
+test('a message said during the work waits apart until the agent takes it in', () => {
+  const said = frames(
+    { type: 'prompt', text: 'Wash the car.' },
+    { type: 'text', text: 'Washing.' },
+    { type: 'prompt', text: 'Wax it too.', id: 'q1', queued: true },
+  )
+  const waiting = transcript(said)
+  expect(waiting).toMatchObject({ busy: true, queue: [{ seq: 3, text: 'Wax it too.', id: 'q1' }] })
+  expect(waiting.items.map(({ seq }) => seq)).toEqual([1, 2])
+  // Where it is taken in is where it reads: after what the agent said before it.
+  const taken = add(waiting, [
+    { seq: 4, event: { type: 'prompt.taken', prompt_id: 'q1' } },
+    { seq: 5, event: { type: 'text', text: 'Waxed.' } },
+  ])
+  expect(taken.queue).toEqual([])
+  expect(taken.items.map(({ seq }) => seq)).toEqual([1, 2, 3, 5])
+})
+
+test('a message taken in after the turn it waited behind starts the work again', () => {
+  const ended = transcript(
+    frames(
+      { type: 'prompt', text: 'Wash the car.' },
+      { type: 'prompt', text: 'Wax it too.', id: 'q1', queued: true },
+      { type: 'turn.finished', outcome: 'completed' },
+    ),
+  )
+  expect(ended).toMatchObject({ busy: false, queue: [{ id: 'q1' }] })
+  const taken = add(ended, [{ seq: 4, event: { type: 'prompt.taken', prompt_id: 'q1' }, at: 100 }])
+  expect(taken).toMatchObject({ busy: true, since: 100, queue: [] })
+})
+
+test('a message the agent stopped before taking in is marked as never delivered', () => {
+  const seen = transcript(
+    frames(
+      { type: 'prompt', text: 'Wash the car.' },
+      { type: 'prompt', text: 'Wax it too.', id: 'q1', queued: true },
+      { type: 'turn.finished', outcome: 'failed', detail: 'It stopped.', dropped: ['q1'] },
+    ),
+  )
+  expect(seen.queue).toEqual([])
+  expect(seen.items).toMatchObject([
+    { seq: 1 },
+    { seq: 2, dropped: true },
+    { kind: 'end', outcome: 'failed' },
+  ])
 })

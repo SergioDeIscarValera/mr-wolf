@@ -2,7 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { TranscriptItem } from '@/components/TranscriptItem'
-import type { Item } from '@/lib/transcript'
+import type { Item, Said } from '@/lib/transcript'
 
 afterEach(cleanup)
 
@@ -59,4 +59,16 @@ test('a command handed over opens the terminal with it, or is copied where there
   expect(writeText).toHaveBeenCalledWith('sudo apt install jq')
   expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy()
   vi.unstubAllGlobals()
+})
+
+test('a message says when it waits for the agent and when it never reached it', () => {
+  const said: Said = { kind: 'prompt', seq: 3, text: 'Wax it too.', media: [], sender: '', id: 'q1' }
+  render(<TranscriptItem session="s1" item={said} answered={false} onAnswer={() => {}} onReply={() => {}} queued />)
+  expect(screen.getByText('Queued')).toBeTruthy()
+  cleanup()
+  show({ ...said, dropped: true })
+  expect(screen.getByText('Not delivered: the agent stopped first')).toBeTruthy()
+  cleanup()
+  show(said)
+  expect(screen.queryByText('Queued')).toBeNull()
 })

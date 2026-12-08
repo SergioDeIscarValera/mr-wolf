@@ -11,9 +11,23 @@ import type {
   TurnFinished,
 } from '@/contracts.gen'
 
+/**
+ * `sender` names the session that says it, or the job when `job` is set; empty, the person.
+ * `id` names one said during the work; `dropped` marks one the agent stopped before taking in.
+ */
+export interface Said {
+  kind: 'prompt'
+  seq: number
+  text: string
+  media: Media[]
+  sender: string
+  job?: boolean
+  id?: string
+  dropped?: boolean
+}
+
 export type Item =
-  /** `sender` names the session that says it, or the job when `job` is set; empty, the person. */
-  | { kind: 'prompt'; seq: number; text: string; media: Media[]; sender: string; job?: boolean }
+  | Said
   | { kind: 'text'; seq: number; text: string }
   /** Files the agent handed over on purpose. */
   | { kind: 'media'; seq: number; media: Media[]; note: string }
@@ -51,6 +65,8 @@ export interface Task extends Pick<TaskStarted, 'kind' | 'description'> {
 export interface Transcript {
   /** What the agent itself said and did. */
   items: Item[]
+  /** What was said during the work and waits for the agent to take it in, oldest first. */
+  queue: Said[]
   /** What each sub-agent said and did, by the call that set it going. */
   inner: Record<string, Item[]>
   tasks: Task[]
@@ -65,7 +81,15 @@ export interface Transcript {
   last: number
 }
 
-export const EMPTY: Transcript = { items: [], inner: {}, tasks: [], gauges: {}, busy: false, last: 0 }
+export const EMPTY: Transcript = {
+  items: [],
+  queue: [],
+  inner: {},
+  tasks: [],
+  gauges: {},
+  busy: false,
+  last: 0,
+}
 
 /** Folds a result into its call, which it follows closely: looked for from the end. */
 function fold(items: Item[], result: ToolResult) {
@@ -85,6 +109,14 @@ function fold(items: Item[], result: ToolResult) {
 export function add(seen: Transcript, frames: Frame[]): Transcript {
   if (frames.length === 0) return seen
   const items = [...seen.items]
+  let { queue } = seen
+  // Moves what waited into what was said, as it is taken in or dropped.
+  const settle = (ids: string[], change: Partial<Said> = {}) => {
+    const settled = queue.filter((said) => said.id !== undefined && ids.includes(said.id))
+    if (settled.length === 0) return
+    queue = queue.filter((said) => !settled.includes(said))
+    items.push(...settled.map((said) => ({ ...said, ...change })))
+  }
   // What these frames left as it was stays the same object, for whoever draws only changes.
   const tasks = [...seen.tasks]
   let tasked = false
@@ -114,16 +146,26 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
       case 'session.started':
         model = event.model
         break
-      case 'prompt':
-        work()
-        items.push({
+      case 'prompt': {
+        const said: Said = {
           kind: 'prompt',
           seq,
           text: event.text,
           media: event.media ?? [],
           sender: event.sender ?? '',
           ...(event.job ? { job: true } : {}),
-        })
+        }
+        if (event.queued) {
+          queue = [...queue, { ...said, id: event.id }]
+        } else {
+          work()
+          items.push(said)
+        }
+        break
+      }
+      case 'prompt.taken':
+        work()
+        settle([event.prompt_id])
         break
       case 'text':
         // It also works with nobody asking, when a task it left running comes back.
@@ -202,6 +244,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
           if ((item.kind === 'permission' || item.kind === 'question') && item.open)
             items[index] = { ...item, open: false }
         })
+        settle(event.dropped ?? [], { dropped: true })
         if (event.outcome !== 'completed')
           items.push({ kind: 'end', seq, outcome: event.outcome, detail: event.detail ?? null })
         break
@@ -209,6 +252,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
   }
   return {
     items,
+    queue,
     inner: copied.size > 0 ? inner : seen.inner,
     tasks: tasked ? tasks : seen.tasks,
     context,
