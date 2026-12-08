@@ -13,6 +13,7 @@ from wolf_contracts.api import (
     Pointer,
     ProjectChange,
     ProjectRequest,
+    Rewound,
     Scale,
     Seen,
     SessionChange,
@@ -46,6 +47,14 @@ def test_the_schema_defines_what_a_client_sends_and_receives() -> None:
 def test_a_frame_also_carries_the_prompt_a_session_was_sent() -> None:
     frame = Frame.model_validate({"seq": 1, "event": {"type": "prompt", "text": "Clean the car."}})
     assert frame.event == Prompt(text="Clean the car.")
+
+
+def test_a_frame_says_when_the_conversation_went_back_and_what_it_left() -> None:
+    went = {"type": "rewound", "prompt_id": "p2", "left": "engine-1", "files": True}
+    frame = Frame.model_validate({"seq": 9, "event": went})
+    assert frame.event == Rewound(prompt_id="p2", left="engine-1", files=True)
+    assert Frame.model_validate_json(frame.model_dump_json()) == frame
+    assert {"RewindRequest", "VersionRequest", "Rewound"} <= schema()["$defs"].keys()
 
 
 def test_a_session_request_only_takes_a_known_effort() -> None:
