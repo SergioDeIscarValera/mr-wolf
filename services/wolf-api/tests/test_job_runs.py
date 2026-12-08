@@ -133,6 +133,8 @@ def test_a_job_that_is_due_tells_its_prompt_to_a_new_session_of_its_project(
             "media": [],
             "sender": "Morning",
             "job": True,
+            "id": "",
+            "queued": False,
         }
     read = told(client, wolf.engine.session, Prompt).text
     assert read.startswith("[Scheduled job “Morning”") and read.endswith("\n\nCheck the oil.")
@@ -173,6 +175,7 @@ def test_a_run_that_cannot_start_says_why_in_its_session(root: Path) -> None:
                 "type": "turn.finished",
                 "outcome": "failed",
                 "detail": "The agent is not logged in.",
+                "dropped": [],
             }
 
 

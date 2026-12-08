@@ -177,6 +177,15 @@ class TurnFinished(Message):
     type: Literal["turn.finished"] = "turn.finished"
     outcome: Literal["completed", "cancelled", "failed", "refused"]
     detail: str | None = None
+    # The prompts that waited behind the work and went with the agent, never taken in, by id.
+    dropped: list[str] = []
+
+
+class PromptTaken(Message):
+    """The agent took in a prompt that waited behind its work, and starts on it."""
+
+    type: Literal["prompt.taken"] = "prompt.taken"
+    prompt_id: str
 
 
 type Effort = Literal["low", "medium", "high", "xhigh", "max"]
@@ -254,6 +263,10 @@ class Prompt(Message):
     sender: str = ""
     # Whether that sender is a job that came due, and not a session.
     job: bool = False
+    # Given by the session it is said to: what `prompt.taken` names it by.
+    id: str = ""
+    # Said while the agent was at work: it waits until the agent takes it in.
+    queued: bool = False
 
 
 class PermissionAnswer(Message):
@@ -324,6 +337,7 @@ type Event = Annotated[
     | TaskProgress
     | TaskFinished
     | ContextReported
+    | PromptTaken
     | TurnFinished
     | UsageReported,
     Field(discriminator="type"),

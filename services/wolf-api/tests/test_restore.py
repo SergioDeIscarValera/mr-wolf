@@ -58,8 +58,8 @@ def test_a_session_comes_back_with_its_transcript_and_resumes_its_engine(tmp_pat
         assert (spec.resume, spec.model, spec.effort) == ("engine-1", "haiku", "low")
         engine.session.queue.put_nowait(TurnFinished(outcome="completed"))
         assert frames(second, opened["id"], 6)[4:] == [
-            PROMPT | {"media": [], "sender": "", "job": False},
-            {"type": "turn.finished", "outcome": "completed", "detail": None},
+            PROMPT | {"media": [], "sender": "", "job": False, "id": "", "queued": False},
+            {"type": "turn.finished", "outcome": "completed", "detail": None, "dropped": []},
         ]
 
 
@@ -76,6 +76,7 @@ def test_a_turn_the_restart_cut_is_ended_in_the_transcript(tmp_path: Path) -> No
             "type": "turn.finished",
             "outcome": "failed",
             "detail": INTERRUPTED,
+            "dropped": [],
         }
     third, _ = process(tmp_path)
     # Ended once: another restart adds nothing.
