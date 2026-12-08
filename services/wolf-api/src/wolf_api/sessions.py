@@ -41,6 +41,7 @@ from wolf_contracts.engine import (
     PermissionAnswer,
     PermissionRequest,
     Prompt,
+    PromptTaken,
     QuestionAnswer,
     QuestionRequest,
     SessionStarted,
@@ -179,6 +180,8 @@ class LiveSession:
         self._waits: set[str] = set()
         # The tasks the agent left running beside its turns: they end with its engine.
         self._tasks: set[str] = set()
+        # The prompts that wait behind the work for the engine to take them in, by id.
+        self._queued: set[str] = set()
         self.jobs: Jobs | None = None
         self.state: Literal["idle", "busy", "closed"] = "idle"
         self.journal: Journal | None = None
@@ -294,13 +297,29 @@ class LiveSession:
         return prompt.model_copy(update={"media": kept}), prompt.model_copy(update={"media": sent})
 
     async def interrupted(self) -> None:
-        """Ends a turn the process died in the middle of, so no reader waits for it."""
-        running = False
+        """Ends a turn the process died in the middle of, and drops the prompts that waited
+        behind it, so no reader waits for them."""
+        running, queued = False, set[str]()
         for frame in self._transcript:
-            if isinstance(frame.event, Prompt | TurnFinished):
-                running = isinstance(frame.event, Prompt)
-        if running:
-            await self._record(TurnFinished(outcome="failed", detail=INTERRUPTED))
+            match frame.event:
+                case Prompt(queued=True, id=waiting):
+                    queued.add(waiting)
+                case Prompt():
+                    running = True
+                case PromptTaken(prompt_id=taken):
+                    running = True
+                    queued.discard(taken)
+                case TurnFinished(dropped=dropped):
+                    running = False
+                    queued.difference_update(dropped)
+        if running or queued:
+            end = TurnFinished(outcome="failed", detail=INTERRUPTED, dropped=sorted(queued))
+            await self._record(end)
+
+    @property
+    def working(self) -> bool:
+        """Whether the agent is at work, or holds prompts it has yet to take in."""
+        return self.state == "busy" or bool(self._queued)
 
     @property
     def info(self) -> SessionInfo:
@@ -399,23 +418,21 @@ class LiveSession:
         if self.state == "closed":
             raise ApiError(409, "session_closed", "This session is closed.")
         if isinstance(command, Prompt):
+            # Said during the work, it waits for the engine to take it in, known by its id.
+            queued = self.working
+            named = {"id": str(uuid4()) if queued else "", "queued": queued}
+            command = command.model_copy(update=named)
             # Before anything starts: a file that is not of this session stops the prompt.
             kept, command = self._attached(command)
-            if told is None:
+            if told is not None:
+                command = command.model_copy(update={"text": told})
+            elif not queued:
                 # The person speaks: whatever this turn says is for them, not for a session.
                 self._owes = None
+            if queued:
+                self._queued.add(command.id)
             else:
-                command = command.model_copy(update={"text": told})
-            if self.state == "busy":
-                raise ApiError(409, "turn_running", "A turn is already running in this session.")
-            self.state = "busy"
-            try:
-                if self.waking is not None:
-                    await self.waking(self)
-                await self._engine()
-            except BaseException:
-                self.state = "idle"
-                raise
+                await self._start()
             await self._record(kept)
         if isinstance(command, PermissionAnswer | QuestionAnswer):
             self._waits.discard(command.request_id)
@@ -425,6 +442,16 @@ class LiveSession:
                 # Part of the transcript: every reader sees what was chosen.
                 await self._record(command)
             await self._session.send(command)
+
+    async def _start(self) -> None:
+        self.state = "busy"
+        try:
+            if self.waking is not None:
+                await self.waking(self)
+            await self._engine()
+        except BaseException:
+            self.state = "idle"
+            raise
 
     async def frames(self, after: int = 0) -> AsyncIterator[Frame]:
         """Every frame past `after`, then the new ones until the session closes."""
@@ -447,7 +474,7 @@ class LiveSession:
         """
         if self.state == "closed":
             raise ApiError(409, "session_closed", "This session is closed.")
-        if self.state == "busy":
+        if self.working:
             raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
         # An engine on its way starts on the settings it was given: it is let go once it is up.
         async with self._starting:
@@ -466,7 +493,7 @@ class LiveSession:
         if self.state == "closed" or self._closing:
             # On its way out its engine is gone too: a message read now has nobody to read it.
             raise ApiError(409, "session_closed", "That session is closed.")
-        if self.state == "busy" or self._inbox:
+        if self.working or self._inbox:
             self._inbox.append(letter)
             return True
         await self._read(letter)
@@ -511,7 +538,7 @@ class LiveSession:
             if end.outcome != "completed":
                 said = f"Its turn was {end.outcome}. {end.detail or ''}".strip()
             self._post(owed.sender, Letter(text=said, sender=self, answers=owed.text))
-        if self._inbox and self.state == "idle":
+        if self._inbox and not self.working:
             letter = self._inbox.popleft()
             try:
                 await self._read(letter)
@@ -571,7 +598,7 @@ class LiveSession:
         """
         due = not quiet or (time.monotonic() - self._active_at >= after and not self._tasks)
         session, collecting = self._session, self._collecting
-        if self.state != "idle" or not due or session is None or collecting is None:
+        if self.working or not due or session is None or collecting is None:
             return False
         self._session = self._collecting = None
         await session.close()
@@ -619,12 +646,17 @@ class LiveSession:
             if isinstance(event, JobOrder):
                 await session.send(self._ordered(event))
                 continue
+            if isinstance(event, PromptTaken):
+                if event.prompt_id not in self._queued:
+                    # A prompt that started a turn of its own: that turn is already known.
+                    continue
+                self._queued.discard(event.prompt_id)
             # What a sub-agent says is said to its agent, in a turn of its own or after one.
             own = isinstance(event, Text | ToolCall) and event.parent is None
             if own and isinstance(event, Text) and self._owes is not None:
                 self._said.append(event.text)
-            if own and self.state == "idle":
-                # The agent works with nobody asking: a task it left running came back to it.
+            if (own or isinstance(event, PromptTaken)) and self.state == "idle":
+                # The agent works with nobody asking, on what waited or what a task brought back.
                 self.state = "busy"
             if isinstance(event, TurnFinished):
                 self.state = "idle"
@@ -642,9 +674,12 @@ class LiveSession:
         # The engine went away by itself. The session stays, and starts another on its next
         # prompt: what it was in the middle of is ended, not left hanging.
         self._session = self._collecting = None
-        if self.state == "busy":
+        if self.working:
             self.state = "idle"
-            end = TurnFinished(outcome="failed", detail="The agent stopped before it finished.")
+            dropped, self._queued = sorted(self._queued), set()
+            end = TurnFinished(
+                outcome="failed", detail="The agent stopped before it finished.", dropped=dropped
+            )
             await self._record(end)
             await self._after(end)
 
