@@ -89,12 +89,17 @@ class ClaudeSession(Session):
         # What the session waits to be told, by the id of the request that asked for it.
         self._pending: dict[str, asyncio.Future[wire.Command]] = {}
         self._reading: asyncio.Task[None] | None = None
-        # The uuid of the prompt whose turn has not ended yet.
-        self._asked: str | None = None
+        # The uuids of the prompts whose turn has not ended yet, oldest first.
+        self._waiting: list[str] = []
         self._started = False
         self._cancel: wire.Cancel | None = None
         self._stderr = _Stderr()
         self._inbox = Inbox()
+        # The CLI has flags the SDK has no option for: the echo of each prompt as it is taken
+        # in, which tells when a prompt that waited starts, and its browser extension.
+        flags: dict[str, str | None] = {"replay-user-messages": None}
+        if spec.browser:
+            flags["chrome"] = None
         self._client = client(
             sdk.ClaudeAgentOptions(
                 cwd=spec.cwd,
@@ -111,8 +116,7 @@ class ClaudeSession(Session):
                 can_use_tool=self._ask,
                 permission_mode="auto" if spec.permissions == "auto" else None,
                 stderr=self._stderr.append,
-                # The CLI has a flag for its browser extension and the SDK no option of its own.
-                extra_args={"chrome": None} if spec.browser else {},
+                extra_args=flags,
                 # Held to its own browser, when it was given one by its device.
                 hooks=pinned(spec.browser) if spec.browser and spec.browser.device else None,
                 mcp_servers={"wolf": self._tools(spec)},
@@ -145,9 +149,12 @@ class ClaudeSession(Session):
     async def _send(self, command: wire.Command) -> None:
         match command:
             case wire.Prompt():
-                self._cancel = None
-                self._asked = uuid4().hex
-                await self._client.query(_one(message(command, self._inbox, self._asked)))
+                if not self._waiting:
+                    # Nothing of ours was running for a cancel to end.
+                    self._cancel = None
+                said = command.id or str(uuid4())
+                self._waiting.append(said)
+                await self._client.query(_one(message(command, self._inbox, said)))
             case (
                 wire.PermissionAnswer(request_id=request_id)
                 | wire.QuestionAnswer(request_id=request_id)
@@ -181,12 +188,16 @@ class ClaudeSession(Session):
             async for said in self._client.receive_messages():
                 if isinstance(said, sdk.AssistantMessage):
                     self._gauge(said)
+                if isinstance(said, sdk.UserMessage) and said.uuid in self._waiting:
+                    self._emit(wire.PromptTaken(prompt_id=said.uuid))
+                    continue
                 if isinstance(said, sdk.ResultMessage) and not self._ends(said):
                     continue
                 for event in translate(said):
                     self._emit(event)
         except Exception as error:
             # Whoever listens must always see the turn end.
+            self._waiting.clear()
             self._emit(wire.TurnFinished(outcome="failed", detail=self._stderr.reason(error)))
         # The CLI is gone: nothing more will come from this session.
         self._events.put_nowait(None)
@@ -196,14 +207,18 @@ class ClaudeSession(Session):
 
         The CLI begins turns of its own, when a task it left in the background ends or a
         sub-agent reports, and may answer a prompt inside one of them: the turn of a prompt ends
-        with the result that names it. A turn of its own that ran nothing, a notice it had
-        already dealt with, ended nothing.
+        with the result that names it, and names too the prompts it took in on the way. A turn
+        of its own that ran nothing, a notice it had already dealt with, ended nothing. A cancel
+        ends the turn of the oldest prompt, and the ones behind it run after.
         """
-        if self._asked is None:
+        if not self._waiting:
             return result.num_turns > 0
-        if self._cancel is None and self._asked not in (result.user_message_uuids or []):
+        named = set(result.user_message_uuids or [])
+        if self._cancel is not None:
+            named = named or {self._waiting[0]}
+        elif named.isdisjoint(self._waiting):
             return False
-        self._asked = None
+        self._waiting = [said for said in self._waiting if said not in named]
         return True
 
     def _gauge(self, said: sdk.AssistantMessage) -> None:
@@ -279,10 +294,9 @@ class ClaudeSession(Session):
             if self._started:
                 return
             self._started = True
-        if isinstance(event, wire.TurnFinished):
-            self._asked = None
-            if self._cancel is not None:
-                event = wire.TurnFinished(outcome="cancelled", detail=self._cancel.reason)
+        if isinstance(event, wire.TurnFinished) and self._cancel is not None:
+            event = wire.TurnFinished(outcome="cancelled", detail=self._cancel.reason)
+            self._cancel = None
         self._events.put_nowait(event)
 
 
