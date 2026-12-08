@@ -4,6 +4,28 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.13.0 (2026-12-08)
+
+Messages sent while the agent works, messages edited or said again, and long
+sessions that open at their end at once.
+
+- **Send while it works.** While a turn runs, Send stays beside Stop. A
+  message sent then waits below the chat marked Queued, moves to where the
+  agent took it in once it does, and says so when the agent stopped before
+  taking it.
+- **Edit and retry.** A message of yours can be edited or said again from the
+  point it was said, with the conversation only or with the files the agent
+  changed since put back. What came after is kept as a version: `‹ 1/2 ›`
+  goes back and forth between them. The actions show on hover, on tap or on
+  focus, and stay out of the way otherwise.
+- **Files back across versions.** Going back before an earlier edit still
+  puts every file back as it was, through each conversation that still holds
+  its copy.
+- **Long sessions open at their end.** The transcript arrives in one message
+  and is drawn once: the longest real session, on a CPU four times slower,
+  settles at its end in 1.1 s instead of 6.7 s, mounting 151 items instead of
+  2685.
+
 ## v0.12.0 (2026-12-07)
 
 Many sessions at once on a fraction of the memory, films that seek, and the
