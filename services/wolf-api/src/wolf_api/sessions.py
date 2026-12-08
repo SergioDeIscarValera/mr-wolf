@@ -522,6 +522,13 @@ class LiveSession:
 
     async def frames(self, after: int = 0) -> AsyncIterator[Frame]:
         """Every frame past `after`, then the new ones until the session closes."""
+        async for ready in self.batches(after):
+            for frame in ready:
+                yield frame
+
+    async def batches(self, after: int = 0) -> AsyncIterator[list[Frame]]:
+        """The frames past `after` in one go, then the new ones as they come, together when
+        they come together, until the session closes."""
         while True:
             async with self._changed:
                 while after >= self._count and self.state != "closed":
@@ -529,8 +536,7 @@ class LiveSession:
             ready = self._transcript[after:]
             if not ready:
                 return
-            for frame in ready:
-                yield frame
+            yield ready
             after += len(ready)
 
     async def change(self, spec: SessionSpec) -> None:

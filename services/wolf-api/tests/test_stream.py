@@ -34,6 +34,24 @@ def test_the_stream_carries_the_events_and_resumes_after_a_frame(
         assert socket.receive_json()["seq"] == 3
 
 
+def test_a_stream_in_batches_sends_the_transcript_in_one_message_then_what_comes_after(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    with client.websocket_connect(f"/sessions/{session}/stream") as socket:
+        emit(client, engine, Text(text="On it."), DONE)
+        assert [socket.receive_json()["seq"] for _ in range(2)] == [1, 2]
+
+    with client.websocket_connect(f"/sessions/{session}/stream?batch=true") as socket:
+        said = socket.receive_json()
+        assert [(frame["seq"], frame["event"]["type"]) for frame in said] == [
+            (1, "text"),
+            (2, "turn.finished"),
+        ]
+        emit(client, engine, Text(text="Anything else?"))
+        assert [frame["seq"] for frame in socket.receive_json()] == [3]
+
+
 def test_the_stream_ends_when_the_session_closes(client: TestClient) -> None:
     session = client.post("/sessions", json={"project": "car"}).json()["id"]
     with client.websocket_connect(f"/sessions/{session}/stream") as socket:
