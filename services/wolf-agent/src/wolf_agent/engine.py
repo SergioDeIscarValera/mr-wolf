@@ -25,6 +25,20 @@ class Browser:
 
 
 @dataclass(frozen=True)
+class Rewind:
+    """A point to take a conversation up from: before one of its prompts, by its id, with the
+    files the agent changed since put back or left as they are.
+
+    `earlier` are the conversations it was taken up from before, oldest first: one of them may
+    hold the only copy of a file that the conversation it goes back in no longer has.
+    """
+
+    prompt: str
+    files: bool = False
+    earlier: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class SessionSpec:
     cwd: Path
     resume: str | None = None
@@ -40,6 +54,8 @@ class SessionSpec:
     coauthor: str | None = None
     # What its processes carry in `MARK`. Empty: they carry nothing.
     mark: str = ""
+    # Where in `resume` it is taken up, on a branch of its own. None: at its end.
+    rewind: Rewind | None = None
 
 
 class EngineError(Exception):

@@ -2,11 +2,13 @@ import { memo, useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
 import { MediaList } from '@/components/MediaList'
+import { OwnPrompt } from '@/components/OwnPrompt'
 import { QuestionCard } from '@/components/QuestionCard'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { copy } from '@/lib/clipboard'
 import { preloadTerminal } from '@/lib/terminal'
+import type { RewindRequest, VersionRequest } from '@/contracts.gen'
 import type { Item } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -38,6 +40,10 @@ interface Props {
   onTerminal?: (command: string) => void
   /** Said during the work, it waits for the agent to take it in. */
   queued?: boolean
+  /** For a prompt of the person: the prompts that start each version of the conversation there. */
+  versions?: string[]
+  onRewind?: (request: RewindRequest) => void
+  onVersion?: (request: VersionRequest) => void
 }
 
 /** Drawn again only when its own item changes: a transcript grows one item at a time. */
@@ -49,6 +55,9 @@ export const TranscriptItem = memo(function TranscriptItem({
   onReply,
   onTerminal,
   queued,
+  versions,
+  onRewind,
+  onVersion,
 }: Props) {
   switch (item.kind) {
     case 'prompt':
@@ -64,20 +73,14 @@ export const TranscriptItem = memo(function TranscriptItem({
           </Fold>
         )
       return (
-        <div className={cn('ml-auto flex max-w-[85%] flex-col items-end gap-2', queued && 'opacity-60')}>
-          <MediaList session={session} media={item.media} from={t('media.attached')} />
-          {item.text && (
-            <p className="rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
-              {item.text}
-            </p>
-          )}
-          {(queued || item.dropped) && (
-            <p className={cn('flex items-center gap-1 text-xs', item.dropped ? 'text-destructive' : 'text-muted-foreground')}>
-              <Icon name={item.dropped ? 'block' : 'schedule'} className="text-[0.875rem]!" />
-              {t(item.dropped ? 'prompt.dropped' : 'prompt.queued')}
-            </p>
-          )}
-        </div>
+        <OwnPrompt
+          session={session}
+          item={item}
+          queued={queued}
+          versions={versions}
+          onRewind={onRewind}
+          onVersion={onVersion}
+        />
       )
     case 'media':
       return (

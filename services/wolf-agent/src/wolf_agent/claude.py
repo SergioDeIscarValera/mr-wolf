@@ -5,10 +5,13 @@ import json
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
-from typing import Any
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, cast
 from uuid import uuid4
 
 import claude_agent_sdk as sdk
+from claude_agent_sdk._internal.sessions import _resolve_session_file_path
 
 from wolf_agent.claude_browser import pinned
 from wolf_agent.claude_context import Limits, filled
@@ -18,7 +21,7 @@ from wolf_agent.claude_jobs import job_tools
 from wolf_agent.claude_peers import NATIVE, peer_tools
 from wolf_agent.claude_terminal import suggester
 from wolf_agent.coauthor import git_env
-from wolf_agent.engine import MARK, Engine, EngineError, Session, SessionSpec
+from wolf_agent.engine import MARK, Engine, EngineError, Rewind, Session, SessionSpec
 from wolf_contracts import engine as wire
 
 # The largest message read from the CLI: the largest file, as base64, with room to spare.
@@ -54,6 +57,25 @@ async def _ask_cli[T](
     return reply  # noqa: RET504
 
 
+def _transcript(session: str, cwd: str | Path | None) -> Path | None:
+    # The SDK has no public call for where the CLI keeps a conversation.
+    return _resolve_session_file_path(session, str(cwd) if cwd else None)
+
+
+def _follows(transcript: Path, prompt: str) -> str | None:
+    """The entry of the conversation a prompt was said after: None for its first prompt.
+
+    Read a line at a time, and only the few lines that name the prompt parsed: a long
+    conversation is tens of megabytes, which the SDK reads and parses whole. Raises
+    `LookupError` when it is not there.
+    """
+    with transcript.open(encoding="utf-8") as lines:
+        for line in lines:
+            if prompt in line and (entry := json.loads(line)).get("uuid") == prompt:
+                return cast(str | None, entry.get("parentUuid"))
+    raise LookupError(prompt)
+
+
 async def _one(said: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
     yield said
 
@@ -86,6 +108,8 @@ class ClaudeSession(Session):
         # sub-agent: None for the agent itself.
         self._shares: dict[str | None, int] = {}
         self._gauging: set[asyncio.Task[None]] = set()
+        # The processes that put files back, still ending once they did.
+        self._ending: asyncio.Future[list[BaseException | None]] | None = None
         # What the session waits to be told, by the id of the request that asked for it.
         self._pending: dict[str, asyncio.Future[wire.Command]] = {}
         self._reading: asyncio.Task[None] | None = None
@@ -100,42 +124,107 @@ class ClaudeSession(Session):
         flags: dict[str, str | None] = {"replay-user-messages": None}
         if spec.browser:
             flags["chrome"] = None
-        self._client = client(
-            sdk.ClaudeAgentOptions(
-                cwd=spec.cwd,
-                resume=spec.resume,
-                model=spec.model,
-                effort=spec.effort,
-                system_prompt={
-                    "type": "preset",
-                    "preset": "claude_code",
-                    "append": spec.instructions,
-                },
-                # The session behaves as one started from a terminal in that directory.
-                setting_sources=["user", "project", "local"],
-                can_use_tool=self._ask,
-                permission_mode="auto" if spec.permissions == "auto" else None,
-                stderr=self._stderr.append,
-                extra_args=flags,
-                # Held to its own browser, when it was given one by its device.
-                hooks=pinned(spec.browser) if spec.browser and spec.browser.device else None,
-                mcp_servers={"wolf": self._tools(spec)},
-                disallowed_tools=NATIVE,
-                # One message of the CLI carries a whole file when a tool reads one: the megabyte
-                # the SDK allows by default is less than a PDF of a few pages.
-                max_buffer_size=MESSAGE_BYTES,
-                # Git signs the commits, so the CLI's own line, written by the model, would be a
-                # second co-author.
-                env=(git_env(spec.coauthor) if spec.coauthor else {})
-                | ({MARK: spec.mark} if spec.mark else {}),
-                settings=json.dumps({"attribution": {"commit": ""}}) if spec.coauthor else None,
-            )
+        self._rewind = spec.rewind
+        self._make = client
+        self._options = sdk.ClaudeAgentOptions(
+            cwd=spec.cwd,
+            resume=spec.resume,
+            model=spec.model,
+            effort=spec.effort,
+            system_prompt={
+                "type": "preset",
+                "preset": "claude_code",
+                "append": spec.instructions,
+            },
+            # The session behaves as one started from a terminal in that directory.
+            setting_sources=["user", "project", "local"],
+            can_use_tool=self._ask,
+            permission_mode="auto" if spec.permissions == "auto" else None,
+            stderr=self._stderr.append,
+            extra_args=flags,
+            # Held to its own browser, when it was given one by its device.
+            hooks=pinned(spec.browser) if spec.browser and spec.browser.device else None,
+            mcp_servers={"wolf": self._tools(spec)},
+            disallowed_tools=NATIVE,
+            # One message of the CLI carries a whole file when a tool reads one: the megabyte
+            # the SDK allows by default is less than a PDF of a few pages.
+            max_buffer_size=MESSAGE_BYTES,
+            # Git signs the commits, so the CLI's own line, written by the model, would be a
+            # second co-author.
+            env=(git_env(spec.coauthor) if spec.coauthor else {})
+            | ({MARK: spec.mark} if spec.mark else {}),
+            settings=json.dumps({"attribution": {"commit": ""}}) if spec.coauthor else None,
+            # A copy of each file before the agent changes it: what a rewind puts back.
+            enable_file_checkpointing=True,
         )
+        self._client = client(self._options)
 
     async def connect(self) -> None:
         async with self._stderr.explained():
+            rewind = self._rewind
+            branched = await self._branch(rewind) if rewind else False
             await self._client.connect()
+            if rewind and rewind.files:
+                await self._restore(rewind, branched)
         self._reading = asyncio.create_task(self._read())
+
+    async def _branch(self, rewind: Rewind) -> bool:
+        """Takes the conversation up on a branch of its own that ends before the prompt, or
+        afresh before its first. Says whether it is a branch."""
+        try:
+            kept = await self._before(self._options.resume, rewind.prompt)
+        except LookupError:
+            raise EngineError(
+                "That message is not in the conversation it would go back in."
+            ) from None
+        if kept is None:
+            self._client = self._make(replace(self._options, resume=None))
+            return False
+        self._client = self._make(replace(self._options, fork_session=True, resume_session_at=kept))
+        return True
+
+    async def _restore(self, rewind: Rewind, branched: bool) -> None:
+        """Puts the files back as they were when the prompt was said.
+
+        The CLI keeps a copy of each file under the prompt that first changed it, but takes up a
+        conversation with the copies of its own prompts only: one that went back before that
+        prompt lost it. Every conversation that holds the prompt saw the files as they were then,
+        so each puts back the ones it knows, the oldest last.
+        """
+        resume = cast(str, self._options.resume)
+        if branched:
+            await self._client.rewind_files(rewind.prompt)
+        holding = [] if branched else [resume]
+        for earlier in reversed(rewind.earlier):
+            if earlier != resume and await self._holds(earlier, rewind.prompt):
+                holding.append(earlier)
+        told: list[sdk.ClaudeSDKClient] = []
+        try:
+            for session in holding:
+                told.append(self._make(replace(self._options, resume=session)))
+                await told[-1].connect()
+                await told[-1].rewind_files(rewind.prompt)
+        finally:
+            # A process takes longer to end than to put the files back: none is waited for.
+            self._ending = asyncio.gather(
+                *(one.disconnect() for one in told), return_exceptions=True
+            )
+
+    async def _before(self, session: str | None, prompt: str) -> str | None:
+        """The entry a conversation keeps before a prompt of it: None before its first."""
+        transcript = (
+            await asyncio.to_thread(_transcript, session, self._options.cwd) if session else None
+        )
+        if not transcript:
+            raise LookupError(prompt)
+        return await asyncio.to_thread(_follows, transcript, prompt)
+
+    async def _holds(self, session: str, prompt: str) -> bool:
+        try:
+            await self._before(session, prompt)
+        except LookupError:
+            return False
+        return True
 
     async def events(self) -> AsyncIterator[wire.Event]:
         while (event := await self._events.get()) is not None:
@@ -174,6 +263,8 @@ class ClaudeSession(Session):
         for gauging in self._gauging:
             gauging.cancel()
         await self._client.disconnect()
+        if self._ending is not None:
+            await self._ending
         self._inbox.close()
         self._events.put_nowait(None)
 
