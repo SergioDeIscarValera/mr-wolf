@@ -1,4 +1,5 @@
-"""The events of a session over a WebSocket, one `Frame` per message."""
+"""The events of a session over a WebSocket: one `Frame` per message, or with `batch` a list
+of the frames ready together, the whole transcript at once on opening."""
 
 import asyncio
 
@@ -14,14 +15,16 @@ UNKNOWN_SESSION = 4404
 
 
 @router.websocket("/sessions/{session_id}/stream")
-async def stream(socket: WebSocket, session_id: str, wolf: Wolf, after: int = 0) -> None:
+async def stream(
+    socket: WebSocket, session_id: str, wolf: Wolf, after: int = 0, batch: bool = False
+) -> None:
     await socket.accept()
     try:
         session = wolf.registry.get(session_id)
     except ApiError as error:
         await socket.close(UNKNOWN_SESSION, error.problem.code)
         return
-    sending = asyncio.create_task(_send(socket, session, after))
+    sending = asyncio.create_task(_send(socket, session, after, batch))
     leaving = asyncio.create_task(socket.receive())
     done, pending = await asyncio.wait({sending, leaving}, return_when=asyncio.FIRST_COMPLETED)
     for task in pending:
@@ -30,13 +33,16 @@ async def stream(socket: WebSocket, session_id: str, wolf: Wolf, after: int = 0)
         await socket.close()
 
 
-async def _send(socket: WebSocket, session: LiveSession, after: int) -> None:
+async def _send(socket: WebSocket, session: LiveSession, after: int, batch: bool) -> None:
     # Whoever has the stream open is looking at the session.
     session.readers += 1
     try:
-        async for frame in session.frames(after):
-            await socket.send_text(frame.model_dump_json())
-            session.read(frame.seq)
+        async for ready in session.batches(after):
+            # A page of before batches came a frame a message: it may still be open.
+            said = [frame.model_dump_json() for frame in ready]
+            for text in [f"[{','.join(said)}]"] if batch else said:
+                await socket.send_text(text)
+            session.read(ready[-1].seq)
             session.tell()
     finally:
         session.readers -= 1

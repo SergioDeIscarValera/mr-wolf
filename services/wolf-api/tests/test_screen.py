@@ -296,6 +296,31 @@ async def staged(
             shutil.rmtree(profiles, ignore_errors=True)
 
 
+async def test_screen_a_long_session_opened_draws_its_end_and_nothing_on_the_way(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        said = [wire.Text(text=f"Step {n} is done.\n\n- one\n- two") for n in range(1500)]
+        await stage.session(*said)
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.until("!!by('nav button', 'Fill the basket.')")
+        # Every item the chat puts in its list, from the moment the session is opened.
+        await screen.js(
+            """(window.drawn = 0, new MutationObserver((changes) => {
+              for (const change of changes)
+                if (change.target.parentElement?.matches('section .overflow-y-auto'))
+                  window.drawn += change.addedNodes.length
+            }).observe(document.body, { childList: true, subtree: true }), true)"""
+        )
+        await stage.open()
+        await screen.until("!!by('p', 'Step 1499 is done.')")
+        await asyncio.sleep(0.5)
+        # The end it shows and the button to see what came before: not every page of the
+        # session on its way there.
+        assert await screen.js("window.drawn") <= 160
+
+
 @pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
 async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_arrive(
     tmp_path: Path, turns: int, slow: bool

@@ -98,6 +98,6 @@ export const api = {
   changes: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/changes`),
   stream: (id: string, after: number) => {
     const origin = location.origin.replace(/^http/, 'ws')
-    return new WebSocket(`${origin}/api/sessions/${id}/stream?after=${after}`)
+    return new WebSocket(`${origin}/api/sessions/${id}/stream?after=${after}&batch=true`)
   },
 }

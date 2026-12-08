@@ -24,7 +24,7 @@ test('the panel of a session is out of the way until asked for, and holds the wa
   expect(screen.getByText(/What the agent sees on the web/)).toBeTruthy()
   await act(async () =>
     socket.onmessage?.({
-      data: JSON.stringify({ seq: 1, event: { type: 'tool.call', call_id: 'c1', tool: 'mcp__claude-in-chrome__navigate', input: {} } }),
+      data: JSON.stringify([{ seq: 1, event: { type: 'tool.call', call_id: 'c1', tool: 'mcp__claude-in-chrome__navigate', input: {} } }]),
     }),
   )
   expect(screen.getByText('The agent is on the web now.')).toBeTruthy()

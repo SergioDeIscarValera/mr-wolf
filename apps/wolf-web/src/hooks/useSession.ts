@@ -16,7 +16,8 @@ export function useSession(id: string) {
     let socket: WebSocket
     let retry: ReturnType<typeof setTimeout>
     let left = false
-    // Frames arrive in bursts, a whole transcript at once on a reload: draw once a frame.
+    // The frames ready together come in one message, a whole transcript on opening: drawn at
+    // once, the chat shows only its end, never each page of it on the way there.
     let waiting: Frame[] = []
     let drawing = 0
     const draw = () => {
@@ -30,9 +31,9 @@ export function useSession(id: string) {
       socket = api.stream(id, last)
       socket.onopen = () => setConnected(true)
       socket.onmessage = (message) => {
-        const frame = JSON.parse(message.data) as Frame
-        last = frame.seq
-        waiting.push(frame)
+        const frames = JSON.parse(message.data) as Frame[]
+        last = frames[frames.length - 1].seq
+        waiting = waiting.concat(frames)
         drawing ||= requestAnimationFrame(draw)
       }
       socket.onclose = (event) => {

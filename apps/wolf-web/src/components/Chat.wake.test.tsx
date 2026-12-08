@@ -29,7 +29,7 @@ test('nothing wakes a session at work, nor a message emptied', async () => {
   const wake = vi.spyOn(api, 'wake').mockResolvedValue(undefined)
   chat()
   const prompt: Frame = { seq: 1, at: 1, event: { type: 'prompt', text: 'Wash the car.' } }
-  act(() => socket.onmessage?.({ data: JSON.stringify(prompt) } as MessageEvent))
+  act(() => socket.onmessage?.({ data: JSON.stringify([prompt]) } as MessageEvent))
   await userEvent.type(screen.getByLabelText('Message'), 'And the tyres.')
   cleanup()
   chat()
