@@ -13,7 +13,7 @@ import type {
 
 /**
  * `sender` names the session that says it, or the job when `job` is set; empty, the person.
- * `id` names one said during the work; `dropped` marks one the agent stopped before taking in.
+ * `id` is what the session calls it; `dropped` marks one the agent stopped before taking in.
  */
 export interface Said {
   kind: 'prompt'
@@ -67,6 +67,12 @@ export interface Transcript {
   items: Item[]
   /** What was said during the work and waits for the agent to take it in, oldest first. */
   queue: Said[]
+  /** The prompts that start each version of the conversation from one point, by each of them. */
+  versions: Record<string, string[]>
+  /** What each version left aside says, by the prompt it starts with. */
+  aside: Record<string, Item[]>
+  /** The prompt said again, whose versions the next prompt joins. */
+  again?: string
   /** What each sub-agent said and did, by the call that set it going. */
   inner: Record<string, Item[]>
   tasks: Task[]
@@ -84,6 +90,8 @@ export interface Transcript {
 export const EMPTY: Transcript = {
   items: [],
   queue: [],
+  versions: {},
+  aside: {},
   inner: {},
   tasks: [],
   gauges: {},
@@ -109,7 +117,7 @@ function fold(items: Item[], result: ToolResult) {
 export function add(seen: Transcript, frames: Frame[]): Transcript {
   if (frames.length === 0) return seen
   const items = [...seen.items]
-  let { queue } = seen
+  let { queue, versions, aside, again } = seen
   // Moves what waited into what was said, as it is taken in or dropped.
   const settle = (ids: string[], change: Partial<Said> = {}) => {
     const settled = queue.filter((said) => said.id !== undefined && ids.includes(said.id))
@@ -155,12 +163,26 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
           sender: event.sender ?? '',
           ...(event.job ? { job: true } : {}),
         }
+        if (event.id) said.id = event.id
         if (event.queued) {
-          queue = [...queue, { ...said, id: event.id }]
-        } else {
-          work()
-          items.push(said)
+          queue = [...queue, said]
+          break
         }
+        work()
+        items.push(said)
+        if (again && event.id) {
+          const joined = [...(versions[again] ?? [again]), event.id]
+          versions = { ...versions, ...Object.fromEntries(joined.map((id) => [id, joined])) }
+          again = undefined
+        }
+        break
+      }
+      case 'rewound': {
+        const at = items.findIndex((item) => item.kind === 'prompt' && item.id === event.prompt_id)
+        if (at < 0) break
+        aside = { ...aside, [event.prompt_id]: items.splice(at) }
+        if (event.restored) items.push(...(aside[event.restored] ?? []))
+        else again = event.prompt_id
         break
       }
       case 'prompt.taken':
@@ -253,6 +275,9 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
   return {
     items,
     queue,
+    versions,
+    aside,
+    again,
     inner: copied.size > 0 ? inner : seen.inner,
     tasks: tasked ? tasks : seen.tasks,
     context,

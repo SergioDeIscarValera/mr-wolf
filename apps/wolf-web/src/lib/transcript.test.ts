@@ -23,6 +23,8 @@ test('a result folds into its call and a completed turn leaves no trace', () => 
     model: 'haiku',
     last: 6,
     queue: [],
+    versions: {},
+    aside: {},
     inner: {},
     tasks: [],
     gauges: {},
@@ -238,4 +240,45 @@ test('a message the agent stopped before taking in is marked as never delivered'
     { seq: 2, dropped: true },
     { kind: 'end', outcome: 'failed' },
   ])
+})
+
+const turn = (id: string, text: string, said: string): Frame['event'][] => [
+  { type: 'prompt', text, id },
+  { type: 'text', text: said },
+  { type: 'turn.finished', outcome: 'completed' },
+]
+
+test('a prompt said again leaves what followed it aside, as a version of that point', () => {
+  const seen = transcript(
+    frames(
+      ...turn('p1', 'Wash the car.', 'Washed.'),
+      ...turn('p2', 'Wax it.', 'Waxed.'),
+      { type: 'rewound', prompt_id: 'p2', left: 'engine-1' },
+      ...turn('p3', 'Polish it.', 'Polished.'),
+    ),
+  )
+  expect(seen.items.map((item) => (item.kind === 'prompt' || item.kind === 'text' ? item.text : item.kind))).toEqual([
+    'Wash the car.',
+    'Washed.',
+    'Polish it.',
+    'Polished.',
+  ])
+  expect(seen.versions).toEqual({ p2: ['p2', 'p3'], p3: ['p2', 'p3'] })
+  expect(seen.aside.p2).toMatchObject([{ id: 'p2' }, { text: 'Waxed.' }])
+})
+
+test('a version brought back takes the place of the one shown, which is left aside in turn', () => {
+  const edited = transcript(
+    frames(
+      ...turn('p1', 'Wash the car.', 'Washed.'),
+      { type: 'rewound', prompt_id: 'p1' },
+      ...turn('p2', 'Wax the car.', 'Waxed.'),
+    ),
+  )
+  const back = add(edited, [{ seq: 8, event: { type: 'rewound', prompt_id: 'p2', restored: 'p1' } }])
+  expect(back.items).toMatchObject([{ id: 'p1' }, { text: 'Washed.' }])
+  expect(back.aside.p2).toMatchObject([{ id: 'p2' }, { text: 'Waxed.' }])
+  expect(back.versions.p1).toEqual(['p1', 'p2'])
+  // The next prompt is not a version of anything: it goes on from there.
+  expect(add(back, frames(...turn('p4', 'Dry it.', 'Dry.'))).versions.p4).toBeUndefined()
 })

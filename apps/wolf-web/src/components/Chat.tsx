@@ -9,7 +9,7 @@ import { TaskCall } from '@/components/Tasks'
 import { TranscriptItem } from '@/components/TranscriptItem'
 import { BrowserPick } from '@/components/BrowserPick'
 import { Thinking } from '@/components/Thinking'
-import type { Command, Options, SessionChange, SessionInfo } from '@/contracts.gen'
+import type { Command, Options, RewindRequest, SessionChange, SessionInfo, VersionRequest } from '@/contracts.gen'
 import { useKept } from '@/hooks/useKept'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
@@ -41,7 +41,7 @@ const WAKE_EVERY = 30_000
 /** One session: its transcript and the box to answer it. Key it by the session id. */
 export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onTerminal, draft }: Props) {
   const { transcript, connected } = useSession(session.id)
-  const { items, queue, busy, since, last, context, tasks, gauges } = transcript
+  const { items, queue, versions, busy, since, last, context, tasks, gauges } = transcript
   // Settings change between turns: not while one runs, nor while a message waits for one.
   const settled = !busy && queue.length === 0
   const running = tasks.some((task) => !task.outcome)
@@ -92,14 +92,15 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
     onTurn()
   }, [busy, onTurn])
 
-  const send = useCallback(
-    (command: Command) =>
-      api.send(session.id, command).then(
+  const settle = useCallback(
+    (done: Promise<void>) =>
+      done.then(
         () => setError(undefined),
         (thrown: Error) => setError(thrown.message),
       ),
-    [session.id],
+    [],
   )
+  const send = useCallback((command: Command) => settle(api.send(session.id, command)), [session.id, settle])
   // The server lets go of an engine left alone for a minute, and one takes a moment to start
   // again: it starts while the person writes, and is kept up while they go on.
   const woken = useRef(-Infinity)
@@ -115,6 +116,17 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
       void send({ type: 'permission.answer', request_id: requestId, allow })
     },
     [send],
+  )
+  const rewind = useCallback(
+    (request: RewindRequest) => {
+      following.current = true
+      void settle(api.rewind(session.id, request))
+    },
+    [session.id, settle],
+  )
+  const version = useCallback(
+    (request: VersionRequest) => void settle(api.version(session.id, request)),
+    [session.id, settle],
   )
   const reply = useCallback(
     (requestId: string, answers: Record<string, string>) =>
@@ -240,6 +252,9 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
                 onAnswer={answer}
                 onReply={reply}
                 onTerminal={onTerminal}
+                versions={item.kind === 'prompt' && item.id ? versions[item.id] : undefined}
+                onRewind={settled ? rewind : undefined}
+                onVersion={settled ? version : undefined}
               />
             )
           })}

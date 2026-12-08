@@ -8,10 +8,12 @@ import type {
   Problem,
   Project,
   ProjectChange,
+  RewindRequest,
   SessionChange,
   SessionInfo,
   SessionRequest,
   UsageStatus,
+  VersionRequest,
 } from '@/contracts.gen'
 import { said } from '@/lib/i18n'
 
@@ -74,6 +76,8 @@ export const api = {
   send: (id: string, command: Command) => call<void>('POST', `/sessions/${id}/commands`, command),
   /** Says a person is writing to the session, so its engine is up for the prompt. */
   wake: (id: string) => call<void>('POST', `/sessions/${id}/wake`),
+  rewind: (id: string, request: RewindRequest) => call<void>('POST', `/sessions/${id}/rewind`, request),
+  version: (id: string, request: VersionRequest) => call<void>('POST', `/sessions/${id}/version`, request),
   attach: (id: string, file: File) =>
     call<Media>('POST', `/sessions/${id}/media?name=${encodeURIComponent(file.name)}`, file),
   /** Where the bytes of a media of a session are: an address an image or a link can point at. */
