@@ -11,7 +11,7 @@ import pytest
 from wolf_agent.claude import ClaudeEngine, ClaudeSession
 from wolf_agent.claude_context import Limits
 from wolf_agent.coauthor import git_env
-from wolf_agent.engine import MARK, Browser, Engine, EngineError, SessionSpec
+from wolf_agent.engine import MARK, Browser, Engine, EngineError, Rewind, SessionSpec
 from wolf_contracts import engine as wire
 
 INIT = sdk.SystemMessage(subtype="init", data={"session_id": "s1", "model": "opus"})
@@ -43,12 +43,22 @@ class FakeClient:
         self.uuids: list[str] = []
         self.asked = asyncio.Event()
         self.context: Any = {"model": "opus", "isAutoCompactEnabled": False, "maxTokens": 10**6}
+        self.rewound: list[str] = []
+        self.connected = False
+        self.ends = asyncio.Event()
+        self.ends.set()
 
     async def connect(self) -> None:
         if self.script and isinstance(self.script[0], Exception):
             raise self.script[0]
+        self.connected = True
 
-    async def disconnect(self) -> None: ...
+    async def disconnect(self) -> None:
+        await self.ends.wait()
+        self.connected = False
+
+    async def rewind_files(self, user_message_id: str) -> None:
+        self.rewound.append(user_message_id)
 
     async def query(self, prompt: Any) -> None:
         if self.gone is not None:
@@ -496,6 +506,146 @@ async def test_a_cancel_ends_the_turn_and_the_prompt_behind_it_runs_to_its_own_e
         wire.TurnFinished(outcome="completed"),
     ]
     await session.close()
+
+
+def said_before(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *chain: str, session: str = "engine-1"
+) -> None:
+    """The engine `session` said `chain`, each entry after the one before."""
+    entries = [
+        {
+            "type": "user" if uuid.startswith("p") else "assistant",
+            "uuid": uuid,
+            "parentUuid": parent,
+        }
+        for parent, uuid in zip([None, *chain], chain, strict=False)
+    ]
+    # A tool that read the transcript of another conversation: its text names the prompt too.
+    read = {"type": "user", "uuid": "t1", "parentUuid": chain[-1], "text": '"uuid":"p2"'}
+    transcript = tmp_path / f"{session}.jsonl"
+    transcript.write_text("".join(json.dumps(entry) + "\n" for entry in [*entries, read]))
+
+    def found(session: str, cwd: object) -> Path | None:
+        assert cwd == SPEC.cwd
+        kept = tmp_path / f"{session}.jsonl"
+        return kept if kept.exists() else None
+
+    monkeypatch.setattr("wolf_agent.claude._transcript", found)
+
+
+def branching(
+    prompt: str, files: bool, earlier: tuple[str, ...] = ()
+) -> tuple[ClaudeSession, list[FakeClient]]:
+    opened: list[FakeClient] = []
+
+    def client(options: sdk.ClaudeAgentOptions) -> FakeClient:
+        opened.append(FakeClient(options))
+        return opened[-1]
+
+    spec = replace(SPEC, resume="engine-1", rewind=Rewind(prompt, files, earlier))
+    return ClaudeSession(spec, client=client), opened  # type: ignore[arg-type]
+
+
+async def test_a_session_taken_up_before_a_prompt_branches_and_puts_the_files_back_on_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    said_before(monkeypatch, tmp_path, "p1", "a1", "s1", "p2", "a2")
+    session, opened = branching("p2", files=True)
+    await session.connect()
+    # No other process: the branch puts the files back itself, from the entry before the prompt.
+    _, branch = opened
+    assert (branch.options.resume, branch.options.fork_session) == ("engine-1", True)
+    assert (branch.options.resume_session_at, branch.connected) == ("s1", True)
+    assert branch.rewound == ["p2"]
+    assert branch.options.enable_file_checkpointing
+    await session.close()
+
+
+async def test_a_session_taken_up_before_its_first_prompt_starts_afresh(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    said_before(monkeypatch, tmp_path, "p1", "a1")
+    session, opened = branching("p1", files=False)
+    await session.connect()
+    _, branch = opened
+    assert (branch.options.resume, branch.options.resume_session_at) == (None, None)
+    assert branch.rewound == []
+    await session.close()
+
+    # With nothing before it to branch from, the conversation it was said in puts the files back.
+    session, opened = branching("p1", files=True)
+    await session.connect()
+    _, branch, told = opened
+    assert (told.options.resume, told.options.fork_session) == ("engine-1", False)
+    assert (branch.options.resume, branch.rewound, told.rewound) == (None, [], ["p1"])
+    await session.close()
+    assert not told.connected
+
+
+async def test_files_go_back_through_each_earlier_conversation_that_holds_the_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The CLI keeps the copy of a file under the prompt that first changed it: p2 here, which
+    # engine-1 went back before and no longer has. engine-2 never said p1. The oldest that holds
+    # it saw the files first, so it has the last word.
+    said_before(monkeypatch, tmp_path, "p0", "a0", "p1", "a1", "p2", "a2", session="engine-0")
+    said_before(monkeypatch, tmp_path, "p0", "a0", "p1", "a1", "p5", "a5", session="engine-3")
+    said_before(monkeypatch, tmp_path, "q1", "b1", session="engine-2")
+    said_before(monkeypatch, tmp_path, "p0", "a0", "p1", "a1", "p3", "a3")
+    session, opened = branching(
+        "p1", files=True, earlier=("engine-0", "engine-2", "engine-1", "engine-3")
+    )
+    await session.connect()
+    _, branch, *told = opened
+    assert (branch.options.resume_session_at, branch.rewound) == ("a0", ["p1"])
+    assert [(one.options.resume, one.options.fork_session) for one in told] == [
+        ("engine-3", False),
+        ("engine-0", False),
+    ]
+    assert [one.rewound for one in told] == [["p1"]] * 2
+    await session.close()
+    assert not any(one.connected for one in told)
+
+    # Without the files nothing is put back, and no other conversation is opened.
+    session, opened = branching("p3", files=False, earlier=("engine-0",))
+    await session.connect()
+    assert [client.rewound for client in opened] == [[], []]
+    await session.close()
+
+
+async def test_a_process_that_put_the_files_back_ends_while_the_session_goes_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    said_before(monkeypatch, tmp_path, "p1", "a1")
+    opened: list[FakeClient] = []
+
+    def client(options: sdk.ClaudeAgentOptions) -> FakeClient:
+        opened.append(FakeClient(options))
+        if options.resume:
+            opened[-1].ends.clear()
+        return opened[-1]
+
+    spec = replace(SPEC, resume="engine-1", rewind=Rewind("p1", files=True))
+    session = ClaudeSession(spec, client=client)  # type: ignore[arg-type]
+    await asyncio.wait_for(session.connect(), 1)
+    told = opened[-1]
+    assert (told.rewound, told.connected) == (["p1"], True)
+    closing = asyncio.create_task(session.close())
+    await asyncio.sleep(0)
+    assert not closing.done()
+    told.ends.set()
+    await asyncio.wait_for(closing, 1)
+    assert not told.connected
+
+
+async def test_a_session_cannot_go_back_before_a_prompt_it_never_had(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    said_before(monkeypatch, tmp_path, "p1", "a1")
+    session, opened = branching("p2", files=True)
+    with pytest.raises(EngineError, match="not in the conversation"):
+        await session.connect()
+    assert [client.rewound for client in opened] == [[]]
 
 
 @pytest.mark.live
