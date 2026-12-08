@@ -10,8 +10,8 @@ class FakeSocket {
   onclose?: (event: { code: number }) => void
   close = vi.fn()
 
-  receive(frame: Frame) {
-    this.onmessage?.({ data: JSON.stringify(frame) })
+  receive(...frames: Frame[]) {
+    this.onmessage?.({ data: JSON.stringify(frames) })
   }
 }
 
@@ -31,8 +31,7 @@ test('a dropped connection resumes after the last frame it saw', () => {
   const { result } = renderHook(() => useSession('a1'))
   act(() => {
     sockets[0].onopen?.()
-    sockets[0].receive(frame(1))
-    sockets[0].receive(frame(2))
+    sockets[0].receive(frame(1), frame(2))
     vi.advanceTimersByTime(20)
   })
   expect(result.current.connected).toBe(true)

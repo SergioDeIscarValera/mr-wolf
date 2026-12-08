@@ -19,7 +19,7 @@ function chat(frames: Frame[]) {
   render(<Chat session={{ id: 's1', project: 'car', state: 'idle' }} onChange={() => undefined} onTurn={() => undefined} />)
   const say = (more: Frame[]) =>
     act(() => {
-      for (const frame of more) socket.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent)
+      for (const frame of more) socket.onmessage?.({ data: JSON.stringify([frame]) } as MessageEvent)
     })
   say(frames)
   return say
