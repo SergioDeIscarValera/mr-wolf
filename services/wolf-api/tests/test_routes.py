@@ -66,8 +66,11 @@ def test_a_command_reaches_the_session_and_a_second_prompt_waits_its_turn(
     assert engine.session.received == [Prompt(text="Clean the car.")]
     assert client.get(f"/sessions/{session}").json()["state"] == "busy"
 
-    again = client.post(f"/sessions/{session}/commands", json=prompt)
-    assert (again.status_code, again.json()["code"]) == (409, "turn_running")
+    # Whatever it says, the session names a prompt that waits.
+    again = prompt | {"id": "mine", "queued": False}
+    assert client.post(f"/sessions/{session}/commands", json=again).status_code == 202
+    waiting = engine.session.received[-1]
+    assert isinstance(waiting, Prompt) and waiting.queued and waiting.id != "mine"
     unknown = client.post(f"/sessions/{session}/commands", json={"type": "dance"})
     assert (unknown.status_code, unknown.json()["code"]) == (422, "invalid_request")
 

@@ -36,6 +36,8 @@ interface Props {
   onReply: (requestId: string, answers: Record<string, string>) => void
   /** Set when the session has a terminal: opens it with a command written at its prompt. */
   onTerminal?: (command: string) => void
+  /** Said during the work, it waits for the agent to take it in. */
+  queued?: boolean
 }
 
 /** Drawn again only when its own item changes: a transcript grows one item at a time. */
@@ -46,6 +48,7 @@ export const TranscriptItem = memo(function TranscriptItem({
   onAnswer,
   onReply,
   onTerminal,
+  queued,
 }: Props) {
   switch (item.kind) {
     case 'prompt':
@@ -61,11 +64,17 @@ export const TranscriptItem = memo(function TranscriptItem({
           </Fold>
         )
       return (
-        <div className="ml-auto flex max-w-[85%] flex-col items-end gap-2">
+        <div className={cn('ml-auto flex max-w-[85%] flex-col items-end gap-2', queued && 'opacity-60')}>
           <MediaList session={session} media={item.media} from={t('media.attached')} />
           {item.text && (
             <p className="rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
               {item.text}
+            </p>
+          )}
+          {(queued || item.dropped) && (
+            <p className={cn('flex items-center gap-1 text-xs', item.dropped ? 'text-destructive' : 'text-muted-foreground')}>
+              <Icon name={item.dropped ? 'block' : 'schedule'} className="text-[0.875rem]!" />
+              {t(item.dropped ? 'prompt.dropped' : 'prompt.queued')}
             </p>
           )}
         </div>

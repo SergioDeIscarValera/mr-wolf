@@ -22,6 +22,10 @@ DONE = sdk.ResultMessage(
 )
 
 
+# Every session has the CLI echo each prompt as it takes it in.
+REPLAYED = {"replay-user-messages": None}
+
+
 def says(text: str) -> sdk.AssistantMessage:
     return sdk.AssistantMessage(content=[sdk.TextBlock(text=text)], model="opus")
 
@@ -114,13 +118,13 @@ async def test_a_prompt_runs_a_turn_in_the_directory_with_the_instructions() -> 
 
 def test_a_session_gets_the_browser_only_when_its_spec_says_so() -> None:
     plain: FakeClient = ClaudeSession(SPEC, client=FakeClient)._client  # type: ignore[arg-type, assignment]
-    assert (plain.options.extra_args, plain.options.permission_mode) == ({}, None)
+    assert (plain.options.extra_args, plain.options.permission_mode) == (REPLAYED, None)
     # Room for a message of the CLI that carries a whole file.
     assert (plain.options.max_buffer_size or 0) >= 25 * 1024 * 1024 * 4 // 3
     assert plain.options.hooks is None
     spec = SessionSpec(cwd=Path("/srv/project"), browser=Browser(), permissions="auto")
     browsing: FakeClient = ClaudeSession(spec, client=FakeClient)._client  # type: ignore[arg-type, assignment]
-    assert browsing.options.extra_args == {"chrome": None}
+    assert browsing.options.extra_args == REPLAYED | {"chrome": None}
     assert browsing.options.permission_mode == "auto"
     # Any browser: nothing to hold it to. One by its device: held to it.
     assert browsing.options.hooks is None
@@ -428,6 +432,70 @@ async def test_cancel_interrupts_and_the_turn_ends_cancelled() -> None:
 
     seen, _ = await turn([says("Working."), stopped], cancel)
     assert seen[-1] == wire.TurnFinished(outcome="cancelled", detail="Over the limit.")
+
+
+def taken(uuid: str) -> sdk.UserMessage:
+    """The echo of a prompt, the moment the CLI takes it in."""
+    return sdk.UserMessage(content="", uuid=uuid)
+
+
+async def test_a_prompt_sent_during_a_turn_is_taken_in_and_ends_with_it() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    sent = asyncio.Event()
+
+    async def between_tools(client: FakeClient) -> sdk.UserMessage:
+        await sent.wait()
+        return taken(client.uuids[1])
+
+    async def both(client: FakeClient) -> sdk.ResultMessage:
+        return replace(DONE, user_message_uuids=client.uuids)
+
+    client.script = [taken("q1"), says("Washing."), between_tools, says("Waxed too."), both]
+    await session.connect()
+    await session.send(wire.Prompt(text="Wash the car.", id="q1"))
+    events = session.events()
+    assert [await asyncio.wait_for(anext(events), 1) for _ in range(2)] == [
+        wire.PromptTaken(prompt_id="q1"),
+        wire.Text(text="Washing."),
+    ]
+    await session.send(wire.Prompt(text="Wax it too.", id="q2", queued=True))
+    sent.set()
+    assert [await asyncio.wait_for(anext(events), 1) for _ in range(3)] == [
+        wire.PromptTaken(prompt_id="q2"),
+        wire.Text(text="Waxed too."),
+        wire.TurnFinished(outcome="completed"),
+    ]
+    assert client.uuids == ["q1", "q2"]
+    await session.close()
+
+
+async def test_a_cancel_ends_the_turn_and_the_prompt_behind_it_runs_to_its_own_end() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+
+    async def stopped(client: FakeClient) -> sdk.ResultMessage:
+        await client.interrupted.wait()
+        return replace(DONE, subtype="error_during_execution", user_message_uuids=["q1"])
+
+    async def queued(client: FakeClient) -> sdk.UserMessage:
+        return taken("q2")
+
+    client.script = [says("Washing."), stopped, queued, says("Waxed."), replied]
+    await session.connect()
+    await session.send(wire.Prompt(text="Wash the car.", id="q1"))
+    events = session.events()
+    assert await asyncio.wait_for(anext(events), 1) == wire.Text(text="Washing.")
+    await session.send(wire.Prompt(text="Wax it.", id="q2", queued=True))
+    await session.send(wire.Cancel(reason="Enough washing."))
+    assert [await asyncio.wait_for(anext(events), 1) for _ in range(4)] == [
+        wire.TurnFinished(outcome="cancelled", detail="Enough washing."),
+        wire.PromptTaken(prompt_id="q2"),
+        wire.Text(text="Waxed."),
+        # The cancel was for the turn before: this one ends as it ended.
+        wire.TurnFinished(outcome="completed"),
+    ]
+    await session.close()
 
 
 @pytest.mark.live

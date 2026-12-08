@@ -18,6 +18,7 @@ from wolf_contracts.engine import (
     PermissionAnswer,
     PermissionRequest,
     Prompt,
+    PromptTaken,
     Question,
     QuestionAnswer,
     QuestionRequest,
@@ -64,8 +65,6 @@ async def test_a_session_is_busy_from_its_prompt_to_the_end_of_the_turn() -> Non
     session, inner = await live()
     await session.send(PROMPT)
     assert session.info.state == "busy"
-    with pytest.raises(ApiError, match="already running"):
-        await session.send(PROMPT)
     inner.queue.put_nowait(DONE)
     frames = session.frames()
     assert untimed(await anext(frames)) == Frame(seq=1, event=PROMPT)
@@ -301,11 +300,81 @@ async def test_an_agent_working_with_nobody_asking_is_busy_until_that_turn_ends(
     inner.queue.put_nowait(Text(text="The render finished."))
     assert untimed(await anext(frames)) == Frame(seq=1, event=Text(text="The render finished."))
     working = session.info.state
-    with pytest.raises(ApiError, match="already running"):
-        await session.send(PROMPT)
     inner.queue.put_nowait(DONE)
     assert untimed(await anext(frames)) == Frame(seq=2, event=DONE)
     assert (working, session.info.state) == ("busy", "idle")
+
+
+async def queue(session: LiveSession) -> Prompt:
+    """Says a prompt during the work, and gives back what the engine was handed."""
+    await session.send(Prompt(text="Wax it too."))
+    sent = session._session.received[-1]  # type: ignore[union-attr]
+    assert isinstance(sent, Prompt)
+    return sent
+
+
+async def test_a_prompt_said_during_a_turn_waits_until_the_agent_takes_it_in() -> None:
+    session, inner = await live()
+    await session.send(PROMPT)
+    sent = await queue(session)
+    assert (sent.queued, len(sent.id)) == (True, 36)
+    frames = session.frames()
+    assert [untimed(await anext(frames)) for _ in range(2)] == [
+        Frame(seq=1, event=PROMPT),
+        Frame(seq=2, event=sent),
+    ]
+    # The turn it waited behind ends: the agent is idle, but not done with what it was told.
+    inner.queue.put_nowait(DONE)
+    assert untimed(await anext(frames)) == Frame(seq=3, event=DONE)
+    assert (session.state, session.working) == ("idle", True)
+    with pytest.raises(ApiError, match="Wait for the turn"):
+        await session.change(SessionSpec(cwd=Path("/srv/car"), model="opus"))
+    assert not await session.rest(after=0, quiet=False)
+    # A prompt said now waits behind that one.
+    assert (await queue(session)).queued
+    inner.queue.put_nowait(PromptTaken(prompt_id=sent.id))
+    await anext(frames)
+    assert untimed(await anext(frames)) == Frame(seq=5, event=PromptTaken(prompt_id=sent.id))
+    assert session.state == "busy"
+
+
+async def test_the_echo_of_a_prompt_that_started_its_own_turn_is_not_kept() -> None:
+    session, inner = await live()
+    await session.send(PROMPT)
+    for event in (PromptTaken(prompt_id="its-own"), DONE):
+        inner.queue.put_nowait(event)
+    frames = session.frames()
+    assert [untimed(await anext(frames)) for _ in range(2)] == [
+        Frame(seq=1, event=PROMPT),
+        Frame(seq=2, event=DONE),
+    ]
+
+
+async def test_an_engine_that_goes_away_drops_the_prompts_that_waited_for_it() -> None:
+    session, inner = await live()
+    await session.send(PROMPT)
+    sent = await queue(session)
+    inner.queue.put_nowait(None)
+    frames = session.frames(after=2)
+    ended = TurnFinished(
+        outcome="failed", detail="The agent stopped before it finished.", dropped=[sent.id]
+    )
+    assert untimed(await anext(frames)) == Frame(seq=3, event=ended)
+    assert (session.state, session.working) == ("idle", False)
+
+
+async def test_a_restart_drops_the_prompts_that_waited_and_were_never_taken_in() -> None:
+    told = [PROMPT, Prompt(text="Wax it.", id="q1", queued=True), PromptTaken(prompt_id="q1")]
+    said = [*told, DONE, Prompt(text="Dry it.", id="q2", queued=True)]
+    frames = [Frame(seq=seq, event=event) for seq, event in enumerate(said, 1)]
+    session = LiveSession(
+        "car", SessionSpec(cwd=Path("/srv/car")), FakeEngine().open, frames=frames
+    )
+    await session.interrupted()
+    ended = TurnFinished(
+        outcome="failed", detail="The API restarted during this turn.", dropped=["q2"]
+    )
+    assert untimed(await anext(session.frames(after=5))) == Frame(seq=6, event=ended)
 
 
 async def test_a_session_whose_engine_goes_away_ends_its_turn_and_takes_another() -> None:

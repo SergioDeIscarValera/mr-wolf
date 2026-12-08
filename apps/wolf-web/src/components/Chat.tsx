@@ -41,7 +41,9 @@ const WAKE_EVERY = 30_000
 /** One session: its transcript and the box to answer it. Key it by the session id. */
 export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onTerminal, draft }: Props) {
   const { transcript, connected } = useSession(session.id)
-  const { items, busy, since, last, context, tasks, gauges } = transcript
+  const { items, queue, busy, since, last, context, tasks, gauges } = transcript
+  // Settings change between turns: not while one runs, nor while a message waits for one.
+  const settled = !busy && queue.length === 0
   const running = tasks.some((task) => !task.outcome)
   const [shown, setShown] = useState(PAGE)
   const [answered, setAnswered] = useState<string[]>([])
@@ -253,6 +255,17 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               )}
             </p>
           )}
+          {queue.map((item) => (
+            <TranscriptItem
+              key={item.seq}
+              session={session.id}
+              item={item}
+              answered={false}
+              onAnswer={answer}
+              onReply={reply}
+              queued
+            />
+          ))}
         </div>
       </div>
 
@@ -273,13 +286,13 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
                 options={options}
                 model={session.model}
                 effort={session.effort}
-                disabled={busy}
+                disabled={!settled}
                 onChange={(change) => onChange(session.id, change)}
               />
               <BrowserPick
                 options={options}
                 browser={session.browser ?? ''}
-                disabled={busy}
+                disabled={!settled}
                 onChange={(browser) => onChange(session.id, { browser })}
               />
             </>

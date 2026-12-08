@@ -829,6 +829,41 @@ async def test_screen_enter_sends_under_a_mouse_and_starts_a_line_under_a_finger
             assert await screen.js(f"{field}.value") == ""
 
 
+async def test_screen_a_message_sent_while_the_agent_works_waits_its_turn_and_reads_in_place(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        prompt = {"type": "prompt", "text": "Wash the car."}
+        await stage.http.post(f"/api/sessions/{session}/commands", json=prompt)
+        await screen.until("!!by('p', 'Working')")
+
+        field = "document.querySelector('textarea')"
+        await screen.js(f"({field}.focus(), true)")
+        await screen.page.call("Input.insertText", text="Wax it too.")
+        await screen.enter()
+        await screen.until("!!by('p', 'Queued')")
+        assert await screen.js(f"{field}.value") == ""
+        assert await screen.js("!!by('button', 'Stop')")
+        waiting = stage.engine.session.received[-1]
+        assert isinstance(waiting, wire.Prompt) and waiting.queued
+
+        for event in (wire.Text(text="Washed."), wire.PromptTaken(prompt_id=waiting.id)):
+            stage.engine.session.queue.put_nowait(event)
+        await screen.until("!by('p', 'Queued')")
+        # Taken in after what the agent said before it, it reads there.
+        said = "[...document.querySelectorAll('section p')].map((one) => one.textContent)"
+        assert await screen.js(f"{said}.filter((one) => /^(Washed|Wax it)/.test(one))") == [
+            "Washed.",
+            "Wax it too.",
+        ]
+        stage.engine.session.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+        await screen.until("!by('p', 'Working')")
+
+
 async def test_screen_the_chat_says_for_how_long_the_agent_has_been_working(tmp_path: Path) -> None:
     async with staged(tmp_path) as stage:
         session = await stage.session(wire.Text(text="Ready."))

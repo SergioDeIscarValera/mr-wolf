@@ -36,6 +36,7 @@ export type Event =
   | TaskProgress
   | TaskFinished
   | ContextReported
+  | PromptTaken
   | TurnFinished
   | UsageReported;
 /**
@@ -334,6 +335,16 @@ export interface TaskFinished {
   summary?: string;
 }
 /**
+ * The agent took in a prompt that waited behind its work, and starts on it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PromptTaken".
+ */
+export interface PromptTaken {
+  type?: "prompt.taken";
+  prompt_id: string;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TurnFinished".
  */
@@ -341,6 +352,7 @@ export interface TurnFinished {
   type?: "turn.finished";
   outcome: "completed" | "cancelled" | "failed" | "refused";
   detail?: string | null;
+  dropped?: string[];
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -384,6 +396,8 @@ export interface Prompt {
   media?: Media[];
   sender?: string;
   job?: boolean;
+  id?: string;
+  queued?: boolean;
 }
 /**
  * What the person chose: each question, by its text, with the label taken or own words.

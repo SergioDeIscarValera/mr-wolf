@@ -19,6 +19,7 @@ from wolf_contracts.engine import (
     PeersAnswer,
     Prompt,
     ToolResult,
+    TurnFinished,
 )
 
 EVENTS = [
@@ -47,11 +48,20 @@ EVENTS = [
     {"type": "context", "used": 30087, "limit": 967000, "model": "opus", "parent": None},
     {"type": "permission.request", "request_id": "r1", "tool": "Bash", "input": {}},
     {"type": "command.suggested", "command": "sudo apt install jq", "note": "It needs root."},
-    {"type": "turn.finished", "outcome": "completed", "detail": None},
+    {"type": "prompt.taken", "prompt_id": "q1"},
+    {"type": "turn.finished", "outcome": "failed", "detail": "It stopped.", "dropped": ["q2"]},
     {"type": "usage", "windows": {"five_hour": {"used": 0.3, "resets_at": 1795365000}}},
 ]
 COMMANDS = [
-    {"type": "prompt", "text": "Clean the car.", "media": [], "sender": "", "job": False},
+    {
+        "type": "prompt",
+        "text": "Clean the car.",
+        "media": [],
+        "sender": "",
+        "job": False,
+        "id": "q1",
+        "queued": True,
+    },
     {"type": "permission.answer", "request_id": "r1", "allow": True, "reason": None},
     {"type": "cancel", "reason": None},
 ]
@@ -107,6 +117,15 @@ def test_media_travel_both_ways_with_a_prompt_and_from_the_agent() -> None:
     shared = MediaShared(media=[Media(mime="application/pdf", name="invoice.pdf", data="AAAA")])
     assert EVENT.validate_json(shared.model_dump_json()) == shared
     assert shared.model_dump()["type"] == "media"
+
+
+def test_a_transcript_kept_before_prompts_could_wait_still_reads() -> None:
+    kept = COMMAND.validate_json('{"type": "prompt", "text": "Hello."}')
+    assert isinstance(kept, Prompt)
+    assert (kept.id, kept.queued) == ("", False)
+    ended = EVENT.validate_json('{"type": "turn.finished", "outcome": "completed"}')
+    assert isinstance(ended, TurnFinished)
+    assert ended.dropped == []
 
 
 def test_a_session_asks_another_and_gets_its_answer_or_why_not() -> None:
