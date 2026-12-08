@@ -21,10 +21,12 @@ from wolf_contracts.api import (
     Project,
     ProjectChange,
     ProjectRequest,
+    RewindRequest,
     SessionChange,
     SessionInfo,
     SessionRequest,
     UsageStatus,
+    VersionRequest,
 )
 from wolf_contracts.engine import Command, Job, Media, Prompt
 
@@ -188,6 +190,18 @@ async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wo
     await session.send(command)
     if isinstance(command, Prompt):
         _reopen(session, wolf)
+
+
+@router.post("/sessions/{session_id}/rewind", status_code=202)
+async def rewind(session_id: str, request: RewindRequest, wolf: Wolf) -> None:
+    session = wolf.registry.get(session_id)
+    await session.rewind(request)
+    _reopen(session, wolf)
+
+
+@router.post("/sessions/{session_id}/version", status_code=202)
+async def version(session_id: str, request: VersionRequest, wolf: Wolf) -> None:
+    await wolf.registry.get(session_id).show(request)
 
 
 @router.post("/sessions/{session_id}/wake", status_code=202)

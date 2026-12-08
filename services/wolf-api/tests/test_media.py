@@ -1,6 +1,7 @@
 import base64
 from pathlib import Path
 from typing import Any
+from unittest.mock import ANY
 
 from fastapi.testclient import TestClient
 
@@ -119,7 +120,7 @@ def test_a_file_is_attached_to_a_prompt_and_reaches_the_engine_with_its_bytes(
         "media": [attached],
         "sender": "",
         "job": False,
-        "id": "",
+        "id": ANY,
         "queued": False,
     }
     (sent,) = engine.session.received

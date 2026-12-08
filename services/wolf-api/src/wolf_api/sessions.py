@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 from uuid import uuid4
 
-from wolf_agent.engine import Browser, EngineError, Session, SessionSpec
+from wolf_agent.engine import Browser, EngineError, Rewind, Session, SessionSpec
 from wolf_agent.persona import TERMINAL, WOLFE, browser_note
 from wolf_api import leftovers
 from wolf_api.errors import ApiError
@@ -22,7 +22,14 @@ from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
 from wolf_api.scratch import Scratch
 from wolf_api.settings import Settings
-from wolf_contracts.api import Frame, SessionInfo, SessionRequest
+from wolf_contracts.api import (
+    Frame,
+    RewindRequest,
+    Rewound,
+    SessionInfo,
+    SessionRequest,
+    VersionRequest,
+)
 from wolf_contracts.engine import (
     Command,
     Event,
@@ -120,6 +127,16 @@ def _runs(job: Job) -> str:
     if job.next_at is None:
         return "It never runs again."
     return f"It runs next on {datetime.fromtimestamp(job.next_at):%A %Y-%m-%d at %H:%M}."
+
+
+def _resumed(frame: Frame) -> str | None:
+    """The engine session a frame says the conversation goes on in, if it says one."""
+    match frame.event:
+        case SessionStarted(session_id=started):
+            return started
+        case Rewound(restored=str(), resumes=resumes):
+            return resumes
+    return None
 
 
 def _title(prompt: str | None) -> str | None:
@@ -221,16 +238,67 @@ class LiveSession:
         prompts = (frame.event.text for frame in frames if isinstance(frame.event, Prompt))
         # The name a person gave it, or else how its first prompt starts.
         self.title = title or _title(next(prompts, None))
-        started = (frame.event for frame in reversed(frames))
-        last = next((event for event in started if isinstance(event, SessionStarted)), None)
-        # The engine session the next engine picks up from.
-        self._resumes = last.session_id if last else None
+        # The engine session the next engine picks up from: the one the last engine started,
+        # or the one of a version brought back after it.
+        self._resumes = next(
+            (resumed for frame in reversed(frames) if (resumed := _resumed(frame))), None
+        )
+        # Where the next engine takes the conversation up, when not at the end of `_resumes`.
+        self._rewind: Rewind | None = None
 
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
-        resume = self._resumes or self.spec.resume
-        self._session = await self._opener(replace(self.spec, resume=resume, mark=self.id))
+        resume, rewind = self._resumes or self.spec.resume, self._rewind
+        spec = replace(self.spec, resume=resume, mark=self.id, rewind=rewind)
+        self._session = await self._opener(spec)
         self._collecting = asyncio.create_task(self._collect(self._session))
+        if rewind is not None:
+            await self._record(Rewound(prompt_id=rewind.prompt, left=resume, files=rewind.files))
+
+    async def rewind(self, request: RewindRequest) -> None:
+        """Says a prompt again, as it was or edited, from the point of the conversation it was
+        said: what came after it is left as a version to come back to."""
+        self._still()
+        async with self._starting:
+            await self.rest(after=0, quiet=False)
+            left = (
+                frame.event.left for frame in self._transcript if isinstance(frame.event, Rewound)
+            )
+            earlier = tuple(dict.fromkeys(session for session in left if session))
+            self._rewind = Rewind(request.prompt_id, request.files, earlier)
+            try:
+                await self.connect()
+            finally:
+                self._rewind = None
+        await self.send(Prompt(text=request.text, media=request.media))
+
+    async def show(self, request: VersionRequest) -> None:
+        """Brings back a version of the conversation that was left, in place of the one shown."""
+        self._still()
+        left = [
+            frame.event
+            for frame in self._transcript
+            if isinstance(frame.event, Rewound) and frame.event.prompt_id == request.prompt_id
+        ]
+        if not left:
+            raise ApiError(404, "version_not_found", "No version starts with that message.")
+        async with self._starting:
+            await self.rest(after=0, quiet=False)
+            here, self._resumes = self._resumes or self.spec.resume, left[-1].left
+            back = Rewound(
+                prompt_id=request.instead,
+                left=here,
+                restored=request.prompt_id,
+                resumes=self._resumes,
+            )
+            await self._record(back)
+
+    def _still(self) -> None:
+        """Refuses to change the conversation of a session that is closed or at work."""
+        if self.state == "closed":
+            raise ApiError(409, "session_closed", "This session is closed.")
+        if self.working:
+            raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
 
     async def _engine(self) -> None:
         async with self._starting:
@@ -418,10 +486,9 @@ class LiveSession:
         if self.state == "closed":
             raise ApiError(409, "session_closed", "This session is closed.")
         if isinstance(command, Prompt):
-            # Said during the work, it waits for the engine to take it in, known by its id.
+            # Known by its id to the engine: when it is taken in, and where to go back before it.
             queued = self.working
-            named = {"id": str(uuid4()) if queued else "", "queued": queued}
-            command = command.model_copy(update=named)
+            command = command.model_copy(update={"id": str(uuid4()), "queued": queued})
             # Before anything starts: a file that is not of this session stops the prompt.
             kept, command = self._attached(command)
             if told is not None:
@@ -472,10 +539,7 @@ class LiveSession:
         The engine is let go: the next prompt starts one on the new settings, which resumes
         this conversation.
         """
-        if self.state == "closed":
-            raise ApiError(409, "session_closed", "This session is closed.")
-        if self.working:
-            raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
+        self._still()
         # An engine on its way starts on the settings it was given: it is let go once it is up.
         async with self._starting:
             self.spec = replace(spec, resume=self.spec.resume)
@@ -683,7 +747,7 @@ class LiveSession:
             await self._record(end)
             await self._after(end)
 
-    async def _record(self, entry: Event | Prompt | QuestionAnswer | None = None) -> None:
+    async def _record(self, entry: Event | Prompt | QuestionAnswer | Rewound | None = None) -> None:
         self._active_at = time.monotonic()
         if isinstance(entry, ToolResult | MediaShared) and entry.media:
             # A transcript holds what a media is and where its bytes are, never the bytes.

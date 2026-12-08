@@ -1,3 +1,5 @@
+from unittest.mock import ANY
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -63,7 +65,7 @@ def test_a_command_reaches_the_session_and_a_second_prompt_waits_its_turn(
     session = client.post("/sessions", json={"project": "car"}).json()["id"]
     prompt = {"type": "prompt", "text": "Clean the car."}
     assert client.post(f"/sessions/{session}/commands", json=prompt).status_code == 202
-    assert engine.session.received == [Prompt(text="Clean the car.")]
+    assert engine.session.received == [Prompt(text="Clean the car.").model_copy(update={"id": ANY})]
     assert client.get(f"/sessions/{session}").json()["state"] == "busy"
 
     # Whatever it says, the session names a prompt that waits.
