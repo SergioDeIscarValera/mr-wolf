@@ -35,7 +35,7 @@ async function receive(count: number) {
   vi.stubGlobal('requestAnimationFrame', (draw: () => void) => (queueMicrotask(draw), 1))
   render(<Chat session={SESSION} onChange={() => undefined} onTurn={() => undefined} />)
   for (let index = 0; index < count; index++)
-    await act(async () => socket.onmessage?.({ data: JSON.stringify({ seq: index + 1, event: event(index) }) }))
+    await act(async () => socket.onmessage?.({ data: JSON.stringify([{ seq: index + 1, event: event(index) }]) }))
 }
 
 test('a text is parsed once, however many frames arrive after it', async () => {

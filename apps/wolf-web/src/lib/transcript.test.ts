@@ -22,6 +22,9 @@ test('a result folds into its call and a completed turn leaves no trace', () => 
     busy: false,
     model: 'haiku',
     last: 6,
+    queue: [],
+    versions: {},
+    aside: {},
     inner: {},
     tasks: [],
     gauges: {},
@@ -190,4 +193,92 @@ test('frames that touch no sub-agent and no task leave theirs as they were', () 
   const after = add(before, [{ seq: 3, event: { type: 'text', text: 'Done.' } }])
   expect(after.inner).toBe(before.inner)
   expect(after.tasks).toBe(before.tasks)
+})
+
+test('a message said during the work waits apart until the agent takes it in', () => {
+  const said = frames(
+    { type: 'prompt', text: 'Wash the car.' },
+    { type: 'text', text: 'Washing.' },
+    { type: 'prompt', text: 'Wax it too.', id: 'q1', queued: true },
+  )
+  const waiting = transcript(said)
+  expect(waiting).toMatchObject({ busy: true, queue: [{ seq: 3, text: 'Wax it too.', id: 'q1' }] })
+  expect(waiting.items.map(({ seq }) => seq)).toEqual([1, 2])
+  // Where it is taken in is where it reads: after what the agent said before it.
+  const taken = add(waiting, [
+    { seq: 4, event: { type: 'prompt.taken', prompt_id: 'q1' } },
+    { seq: 5, event: { type: 'text', text: 'Waxed.' } },
+  ])
+  expect(taken.queue).toEqual([])
+  expect(taken.items.map(({ seq }) => seq)).toEqual([1, 2, 3, 5])
+})
+
+test('a message taken in after the turn it waited behind starts the work again', () => {
+  const ended = transcript(
+    frames(
+      { type: 'prompt', text: 'Wash the car.' },
+      { type: 'prompt', text: 'Wax it too.', id: 'q1', queued: true },
+      { type: 'turn.finished', outcome: 'completed' },
+    ),
+  )
+  expect(ended).toMatchObject({ busy: false, queue: [{ id: 'q1' }] })
+  const taken = add(ended, [{ seq: 4, event: { type: 'prompt.taken', prompt_id: 'q1' }, at: 100 }])
+  expect(taken).toMatchObject({ busy: true, since: 100, queue: [] })
+})
+
+test('a message the agent stopped before taking in is marked as never delivered', () => {
+  const seen = transcript(
+    frames(
+      { type: 'prompt', text: 'Wash the car.' },
+      { type: 'prompt', text: 'Wax it too.', id: 'q1', queued: true },
+      { type: 'turn.finished', outcome: 'failed', detail: 'It stopped.', dropped: ['q1'] },
+    ),
+  )
+  expect(seen.queue).toEqual([])
+  expect(seen.items).toMatchObject([
+    { seq: 1 },
+    { seq: 2, dropped: true },
+    { kind: 'end', outcome: 'failed' },
+  ])
+})
+
+const turn = (id: string, text: string, said: string): Frame['event'][] => [
+  { type: 'prompt', text, id },
+  { type: 'text', text: said },
+  { type: 'turn.finished', outcome: 'completed' },
+]
+
+test('a prompt said again leaves what followed it aside, as a version of that point', () => {
+  const seen = transcript(
+    frames(
+      ...turn('p1', 'Wash the car.', 'Washed.'),
+      ...turn('p2', 'Wax it.', 'Waxed.'),
+      { type: 'rewound', prompt_id: 'p2', left: 'engine-1' },
+      ...turn('p3', 'Polish it.', 'Polished.'),
+    ),
+  )
+  expect(seen.items.map((item) => (item.kind === 'prompt' || item.kind === 'text' ? item.text : item.kind))).toEqual([
+    'Wash the car.',
+    'Washed.',
+    'Polish it.',
+    'Polished.',
+  ])
+  expect(seen.versions).toEqual({ p2: ['p2', 'p3'], p3: ['p2', 'p3'] })
+  expect(seen.aside.p2).toMatchObject([{ id: 'p2' }, { text: 'Waxed.' }])
+})
+
+test('a version brought back takes the place of the one shown, which is left aside in turn', () => {
+  const edited = transcript(
+    frames(
+      ...turn('p1', 'Wash the car.', 'Washed.'),
+      { type: 'rewound', prompt_id: 'p1' },
+      ...turn('p2', 'Wax the car.', 'Waxed.'),
+    ),
+  )
+  const back = add(edited, [{ seq: 8, event: { type: 'rewound', prompt_id: 'p2', restored: 'p1' } }])
+  expect(back.items).toMatchObject([{ id: 'p1' }, { text: 'Washed.' }])
+  expect(back.aside.p2).toMatchObject([{ id: 'p2' }, { text: 'Waxed.' }])
+  expect(back.versions.p1).toEqual(['p1', 'p2'])
+  // The next prompt is not a version of anything: it goes on from there.
+  expect(add(back, frames(...turn('p4', 'Dry it.', 'Dry.'))).versions.p4).toBeUndefined()
 })

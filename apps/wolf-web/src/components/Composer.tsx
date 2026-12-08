@@ -73,7 +73,7 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, on
 
   const ready = attached.filter((one) => !one.failed)
   const waiting = ready.some((one) => !one.media)
-  const sendable = !busy && !waiting && (text.trim() !== '' || ready.length > 0)
+  const sendable = !waiting && (text.trim() !== '' || ready.length > 0)
   const submit = () => {
     if (!sendable) return
     onPrompt(text.trim(), ready.map((one) => one.media as Media))
@@ -170,15 +170,14 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, on
           <Icon name="attach_file" className="text-[1.125rem]!" />
         </button>
         <div className="flex min-w-0 flex-1 items-center gap-1">{controls}</div>
-        {busy ? (
+        {busy && (
           <Button size="icon" variant="destructive" aria-label={t('composer.stop')} onClick={onStop}>
             <Icon name="stop" className="text-[1.125rem]!" />
           </Button>
-        ) : (
-          <Button size="icon" aria-label={t('composer.send')} disabled={!sendable} onClick={submit}>
-            <Icon name="arrow_upward" className="text-[1.125rem]!" />
-          </Button>
         )}
+        <Button size="icon" aria-label={t('composer.send')} disabled={!sendable} onClick={submit}>
+          <Icon name="arrow_upward" className="text-[1.125rem]!" />
+        </Button>
       </div>
     </div>
   )

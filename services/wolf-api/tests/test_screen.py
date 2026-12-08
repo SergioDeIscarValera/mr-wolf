@@ -296,6 +296,31 @@ async def staged(
             shutil.rmtree(profiles, ignore_errors=True)
 
 
+async def test_screen_a_long_session_opened_draws_its_end_and_nothing_on_the_way(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        said = [wire.Text(text=f"Step {n} is done.\n\n- one\n- two") for n in range(1500)]
+        await stage.session(*said)
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.until("!!by('nav button', 'Fill the basket.')")
+        # Every item the chat puts in its list, from the moment the session is opened.
+        await screen.js(
+            """(window.drawn = 0, new MutationObserver((changes) => {
+              for (const change of changes)
+                if (change.target.parentElement?.matches('section .overflow-y-auto'))
+                  window.drawn += change.addedNodes.length
+            }).observe(document.body, { childList: true, subtree: true }), true)"""
+        )
+        await stage.open()
+        await screen.until("!!by('p', 'Step 1499 is done.')")
+        await asyncio.sleep(0.5)
+        # The end it shows and the button to see what came before: not every page of the
+        # session on its way there.
+        assert await screen.js("window.drawn") <= 160
+
+
 @pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
 async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_arrive(
     tmp_path: Path, turns: int, slow: bool
@@ -827,6 +852,87 @@ async def test_screen_enter_sends_under_a_mouse_and_starts_a_line_under_a_finger
         else:
             await screen.until("!!by('p', 'Clean the car.')")
             assert await screen.js(f"{field}.value") == ""
+
+
+async def test_screen_a_message_sent_while_the_agent_works_waits_its_turn_and_reads_in_place(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        prompt = {"type": "prompt", "text": "Wash the car."}
+        await stage.http.post(f"/api/sessions/{session}/commands", json=prompt)
+        await screen.until("!!by('p', 'Working')")
+
+        field = "document.querySelector('textarea')"
+        await screen.js(f"({field}.focus(), true)")
+        await screen.page.call("Input.insertText", text="Wax it too.")
+        await screen.enter()
+        await screen.until("!!by('p', 'Queued')")
+        assert await screen.js(f"{field}.value") == ""
+        assert await screen.js("!!by('button', 'Stop')")
+        waiting = stage.engine.session.received[-1]
+        assert isinstance(waiting, wire.Prompt) and waiting.queued
+
+        for event in (wire.Text(text="Washed."), wire.PromptTaken(prompt_id=waiting.id)):
+            stage.engine.session.queue.put_nowait(event)
+        await screen.until("!by('p', 'Queued')")
+        # Taken in after what the agent said before it, it reads there.
+        said = "[...document.querySelectorAll('section p')].map((one) => one.textContent)"
+        assert await screen.js(f"{said}.filter((one) => /^(Washed|Wax it)/.test(one))") == [
+            "Washed.",
+            "Wax it too.",
+        ]
+        stage.engine.session.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+        await screen.until("!by('p', 'Working')")
+
+
+async def test_screen_a_prompt_edited_or_retried_branches_and_each_version_comes_back(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session(wire.Text(text="Basket full."))
+        screen, engine = stage.screen, stage.engine
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+
+        shown = "getComputedStyle(by('button', 'Edit').parentElement).opacity === '1'"
+
+        async def act(name: str) -> None:
+            """The message touched, with nothing to hover it, then one of the things it offers."""
+            await screen.press("by('p', 'Fill the')")
+            await screen.until(shown if name in ("Edit", "Retry") else "true")
+            await screen.press(f"by('button', {name!r})")
+
+        async def answer(text: str, version: str) -> None:
+            """Once the version is there, its engine answers `text`."""
+            await screen.until(f"!!by('span', {version!r})")
+            for event in (wire.Text(text=text), wire.TurnFinished(outcome="completed")):
+                engine.session.queue.put_nowait(event)
+            await screen.until(f"!!by('p', {text!r}) && !by('p', 'Working')")
+
+        # What it offers stays out of the way until the message is touched.
+        await screen.until("!!by('button', 'Edit')")
+        assert not await screen.js(shown)
+        await act("Edit")
+        field = "by('textarea', 'Edit')"
+        await screen.js(f"({field}.select(), true)")
+        await screen.page.call("Input.insertText", text="Fill the box.")
+        await screen.press("by('form button[type=submit]', 'Send')")
+        await answer("Box full.", "Version 2 of 2")
+        assert engine.opened[-1][0].rewind is not None
+        assert not await screen.js("!!by('p', 'Basket full.')")
+
+        await act("Earlier version")
+        await screen.until("!!by('p', 'Basket full.') && !by('p', 'Box full.')")
+        assert await screen.js("by('span', 'Version 1 of 2')?.textContent") == "1/2"
+
+        await act("Retry")
+        await screen.press("by('button', 'Conversation only')")
+        await answer("Basket full again.", "Version 3 of 3")
+        assert not await screen.js("!!by('p', 'Basket full.')")
 
 
 async def test_screen_the_chat_says_for_how_long_the_agent_has_been_working(tmp_path: Path) -> None:

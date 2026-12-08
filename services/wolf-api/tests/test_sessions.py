@@ -1,23 +1,33 @@
 import asyncio
 import time
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import ANY
 
 import pytest
 from fastapi.testclient import TestClient
 
-from wolf_agent.engine import Browser, SessionSpec
+from wolf_agent.engine import Browser, Rewind, SessionSpec
 from wolf_agent.fake import FakeEngine, FakeSession
 from wolf_agent.persona import TERMINAL, WOLFE
 from wolf_api.errors import ApiError
 from wolf_api.registry import MemoryRegistry
 from wolf_api.sessions import Letter, LiveSession, spec_for
 from wolf_api.settings import COAUTHOR, Settings
-from wolf_contracts.api import Frame, SessionInfo, SessionRequest
+from wolf_contracts.api import (
+    Frame,
+    RewindRequest,
+    Rewound,
+    SessionInfo,
+    SessionRequest,
+    VersionRequest,
+)
 from wolf_contracts.engine import (
     PermissionAnswer,
     PermissionRequest,
     Prompt,
+    PromptTaken,
     Question,
     QuestionAnswer,
     QuestionRequest,
@@ -29,6 +39,8 @@ from wolf_contracts.engine import (
 )
 
 PROMPT = Prompt(text="Clean the car.")
+# The same prompt as the session keeps and hands it over, under the id it gave it.
+ASKED = PROMPT.model_copy(update={"id": ANY})
 DONE = TurnFinished(outcome="completed")
 
 
@@ -64,11 +76,9 @@ async def test_a_session_is_busy_from_its_prompt_to_the_end_of_the_turn() -> Non
     session, inner = await live()
     await session.send(PROMPT)
     assert session.info.state == "busy"
-    with pytest.raises(ApiError, match="already running"):
-        await session.send(PROMPT)
     inner.queue.put_nowait(DONE)
     frames = session.frames()
-    assert untimed(await anext(frames)) == Frame(seq=1, event=PROMPT)
+    assert untimed(await anext(frames)) == Frame(seq=1, event=ASKED)
     assert untimed(await anext(frames)) == Frame(seq=2, event=DONE)
     assert session.info == SessionInfo(
         id=session.id,
@@ -78,7 +88,7 @@ async def test_a_session_is_busy_from_its_prompt_to_the_end_of_the_turn() -> Non
         active_at=session.active_at,
         unread=True,
     )
-    assert inner.received == [PROMPT]
+    assert inner.received == [ASKED]
 
 
 async def test_a_closed_session_ends_its_readers_and_takes_no_command() -> None:
@@ -168,7 +178,7 @@ async def test_an_idle_session_lets_go_of_its_engine_and_takes_it_back_on_a_prom
     assert engine.session is not first
     assert engine.opened[-1][0].resume == "engine-1"
     # The same reader goes on: the session never closed for it.
-    assert untimed(await anext(frames)) == Frame(seq=2, event=PROMPT)
+    assert untimed(await anext(frames)) == Frame(seq=2, event=ASKED)
 
 
 async def test_a_session_in_a_turn_is_never_put_to_rest() -> None:
@@ -220,10 +230,10 @@ async def test_the_answer_to_a_question_is_kept_in_the_transcript() -> None:
     await session.send(answer)
     frames = session.frames()
     assert [untimed(await anext(frames)), untimed(await anext(frames))] == [
-        Frame(seq=1, event=PROMPT),
+        Frame(seq=1, event=ASKED),
         Frame(seq=2, event=answer),
     ]
-    assert inner.received == [PROMPT, answer]
+    assert inner.received == [ASKED, answer]
 
 
 async def test_a_session_changes_what_it_runs_on_between_turns_and_keeps_its_conversation() -> None:
@@ -301,11 +311,81 @@ async def test_an_agent_working_with_nobody_asking_is_busy_until_that_turn_ends(
     inner.queue.put_nowait(Text(text="The render finished."))
     assert untimed(await anext(frames)) == Frame(seq=1, event=Text(text="The render finished."))
     working = session.info.state
-    with pytest.raises(ApiError, match="already running"):
-        await session.send(PROMPT)
     inner.queue.put_nowait(DONE)
     assert untimed(await anext(frames)) == Frame(seq=2, event=DONE)
     assert (working, session.info.state) == ("busy", "idle")
+
+
+async def queue(session: LiveSession) -> Prompt:
+    """Says a prompt during the work, and gives back what the engine was handed."""
+    await session.send(Prompt(text="Wax it too."))
+    sent = session._session.received[-1]  # type: ignore[union-attr]
+    assert isinstance(sent, Prompt)
+    return sent
+
+
+async def test_a_prompt_said_during_a_turn_waits_until_the_agent_takes_it_in() -> None:
+    session, inner = await live()
+    await session.send(PROMPT)
+    sent = await queue(session)
+    assert (sent.queued, len(sent.id)) == (True, 36)
+    frames = session.frames()
+    assert [untimed(await anext(frames)) for _ in range(2)] == [
+        Frame(seq=1, event=ASKED),
+        Frame(seq=2, event=sent),
+    ]
+    # The turn it waited behind ends: the agent is idle, but not done with what it was told.
+    inner.queue.put_nowait(DONE)
+    assert untimed(await anext(frames)) == Frame(seq=3, event=DONE)
+    assert (session.state, session.working) == ("idle", True)
+    with pytest.raises(ApiError, match="Wait for the turn"):
+        await session.change(SessionSpec(cwd=Path("/srv/car"), model="opus"))
+    assert not await session.rest(after=0, quiet=False)
+    # A prompt said now waits behind that one.
+    assert (await queue(session)).queued
+    inner.queue.put_nowait(PromptTaken(prompt_id=sent.id))
+    await anext(frames)
+    assert untimed(await anext(frames)) == Frame(seq=5, event=PromptTaken(prompt_id=sent.id))
+    assert session.state == "busy"
+
+
+async def test_the_echo_of_a_prompt_that_started_its_own_turn_is_not_kept() -> None:
+    session, inner = await live()
+    await session.send(PROMPT)
+    for event in (PromptTaken(prompt_id="its-own"), DONE):
+        inner.queue.put_nowait(event)
+    frames = session.frames()
+    assert [untimed(await anext(frames)) for _ in range(2)] == [
+        Frame(seq=1, event=ASKED),
+        Frame(seq=2, event=DONE),
+    ]
+
+
+async def test_an_engine_that_goes_away_drops_the_prompts_that_waited_for_it() -> None:
+    session, inner = await live()
+    await session.send(PROMPT)
+    sent = await queue(session)
+    inner.queue.put_nowait(None)
+    frames = session.frames(after=2)
+    ended = TurnFinished(
+        outcome="failed", detail="The agent stopped before it finished.", dropped=[sent.id]
+    )
+    assert untimed(await anext(frames)) == Frame(seq=3, event=ended)
+    assert (session.state, session.working) == ("idle", False)
+
+
+async def test_a_restart_drops_the_prompts_that_waited_and_were_never_taken_in() -> None:
+    told = [PROMPT, Prompt(text="Wax it.", id="q1", queued=True), PromptTaken(prompt_id="q1")]
+    said = [*told, DONE, Prompt(text="Dry it.", id="q2", queued=True)]
+    frames = [Frame(seq=seq, event=event) for seq, event in enumerate(said, 1)]
+    session = LiveSession(
+        "car", SessionSpec(cwd=Path("/srv/car")), FakeEngine().open, frames=frames
+    )
+    await session.interrupted()
+    ended = TurnFinished(
+        outcome="failed", detail="The API restarted during this turn.", dropped=["q2"]
+    )
+    assert untimed(await anext(session.frames(after=5))) == Frame(seq=6, event=ended)
 
 
 async def test_a_session_whose_engine_goes_away_ends_its_turn_and_takes_another() -> None:
@@ -393,7 +473,7 @@ async def test_a_session_being_closed_reads_no_message_that_arrives_meanwhile() 
     await session.close()
     await other.close()
     assert session.state == "closed"
-    assert inner.received == [PROMPT]
+    assert inner.received == [ASKED]
     assert [error.problem.code for error in refused] == ["session_closed"]
 
 
@@ -437,7 +517,7 @@ async def test_a_session_woken_while_a_person_writes_takes_the_prompt_on_that_en
 
     await asyncio.gather(session.wake(), session.send(PROMPT))
     assert len(engine.opened) == 1
-    assert engine.session.received == [PROMPT]
+    assert engine.session.received == [ASKED]
 
 
 async def test_a_woken_session_counts_as_touched_when_its_engine_starts() -> None:
@@ -455,7 +535,7 @@ async def test_settings_changed_while_an_engine_starts_are_the_ones_the_prompt_r
     )
     await session.send(PROMPT)
     assert engine.opened[-1][0].model == "opus"
-    assert engine.session.received == [PROMPT]
+    assert engine.session.received == [ASKED]
 
 
 async def test_a_closed_session_is_not_woken() -> None:
@@ -480,3 +560,76 @@ def test_a_person_writing_to_a_session_that_rests_wakes_its_engine(
     assert client.post(f"/sessions/{opened}/wake").status_code == 202
     assert len(engine.opened) == 2
     assert client.post("/sessions/nope/wake").status_code == 404
+
+
+async def ends(engine: FakeEngine, session: LiveSession, started: str, seq: int) -> None:
+    """The engine starts as `started` and ends the turn, at frame `seq`."""
+    for event in (SessionStarted(session_id=started, engine="fake", model="haiku"), DONE):
+        engine.session.queue.put_nowait(event)
+    assert (await anext(session.frames(after=seq - 1))).event == DONE
+
+
+async def turn(engine: FakeEngine, session: LiveSession, text: str, started: str) -> str:
+    """The first turn, on the engine session `started`: the id its prompt was given."""
+    await session.send(Prompt(text=text))
+    await ends(engine, session, started, 3)
+    sent = engine.session.received[-1]
+    assert isinstance(sent, Prompt)
+    return sent.id
+
+
+async def test_a_prompt_said_again_takes_the_conversation_up_from_before_it() -> None:
+    engine = FakeEngine()
+    session = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open)
+    first = await turn(engine, session, "Clean the car.", "engine-1")
+    await session.rewind(RewindRequest(prompt_id=first, text="Clean the van.", files=True))
+    # Another engine, which starts from before the prompt.
+    assert len(engine.opened) == 2
+    spec = engine.opened[-1][0]
+    assert (spec.resume, spec.rewind) == ("engine-1", Rewind(first, files=True))
+    frames = session.frames(after=3)
+    assert [untimed(await anext(frames)) for _ in range(2)] == [
+        Frame(seq=4, event=Rewound(prompt_id=first, left="engine-1", files=True)),
+        Frame(seq=5, event=Prompt(text="Clean the van.").model_copy(update={"id": ANY})),
+    ]
+    assert session.state == "busy"
+    with pytest.raises(ApiError, match="Wait for the turn"):
+        await session.rewind(RewindRequest(prompt_id=first, text="Clean the bike."))
+
+
+async def test_a_version_left_comes_back_on_the_engine_session_that_holds_it() -> None:
+    engine = FakeEngine()
+    session = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open)
+    first = await turn(engine, session, "Clean the car.", "engine-1")
+    await session.rewind(RewindRequest(prompt_id=first, text="Clean the van."))
+    await ends(engine, session, "engine-2", 7)
+    again = engine.session.received[-1]
+    assert isinstance(again, Prompt)
+
+    with pytest.raises(ApiError, match="No version"):
+        await session.show(VersionRequest(prompt_id="never", instead=again.id))
+    await session.show(VersionRequest(prompt_id=first, instead=again.id))
+    back = Rewound(prompt_id=again.id, left="engine-2", restored=first, resumes="engine-1")
+    assert untimed(await anext(session.frames(after=7))) == Frame(seq=8, event=back)
+    await session.send(PROMPT)
+    assert engine.opened[-1][0].resume == "engine-1"
+
+    # Going back again, the engine hears of every conversation left, the first left first: one of
+    # them may hold the only copy of a file.
+    await ends(engine, session, "engine-1", 11)
+    await session.rewind(RewindRequest(prompt_id=first, text="Clean the bus.", files=True))
+    earlier = ("engine-1", "engine-2")
+    assert engine.opened[-1][0].rewind == Rewind(first, files=True, earlier=earlier)
+
+    # Brought back from its transcript, it goes on in the version shown.
+    frames = [frame async for frame in _upto(session, 9)]
+    kept = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open, frames=frames)
+    await kept.send(PROMPT)
+    assert engine.opened[-1][0].resume == "engine-1"
+
+
+async def _upto(session: LiveSession, last: int) -> AsyncIterator[Frame]:
+    async for frame in session.frames():
+        yield frame
+        if frame.seq == last:
+            return

@@ -21,7 +21,7 @@ async function chat() {
   vi.stubGlobal('requestAnimationFrame', (draw: () => void) => (queueMicrotask(draw), 1))
   render(<Chat session={SESSION} onChange={() => undefined} onTurn={() => undefined} />)
   for (const [index, event] of EVENTS.entries())
-    await act(async () => socket.onmessage?.({ data: JSON.stringify({ seq: index + 1, event }) }))
+    await act(async () => socket.onmessage?.({ data: JSON.stringify([{ seq: index + 1, event }]) }))
 }
 
 test('the tools the agent uses are put away with one button, and stay away the next time', async () => {

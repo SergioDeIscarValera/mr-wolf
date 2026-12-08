@@ -8,7 +8,7 @@ import { api } from '@/lib/api'
 const SESSION = { id: 'a1', project: 'car', state: 'idle', active_at: 1 } as const
 let socket: { onmessage?: (message: { data: string }) => void; close: () => void }
 const receive = (...events: Frame['event'][]) =>
-  events.forEach((event, index) => socket.onmessage?.({ data: JSON.stringify({ seq: index + 1, event }) }))
+  events.forEach((event, index) => socket.onmessage?.({ data: JSON.stringify([{ seq: index + 1, event }]) }))
 
 beforeEach(() => {
   let sessions: (typeof SESSION)[] = []

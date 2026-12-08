@@ -36,6 +36,7 @@ export type Event =
   | TaskProgress
   | TaskFinished
   | ContextReported
+  | PromptTaken
   | TurnFinished
   | UsageReported;
 /**
@@ -334,6 +335,16 @@ export interface TaskFinished {
   summary?: string;
 }
 /**
+ * The agent took in a prompt that waited behind its work, and starts on it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PromptTaken".
+ */
+export interface PromptTaken {
+  type?: "prompt.taken";
+  prompt_id: string;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TurnFinished".
  */
@@ -341,6 +352,7 @@ export interface TurnFinished {
   type?: "turn.finished";
   outcome: "completed" | "cancelled" | "failed" | "refused";
   detail?: string | null;
+  dropped?: string[];
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -361,15 +373,15 @@ export interface Window {
   resets_at?: number | null;
 }
 /**
- * One entry of a session transcript: what the agent emitted, or what the person said back,
- * a prompt or the answer to a question.
+ * One entry of a session transcript: what the agent emitted, what the person said back, a
+ * prompt or the answer to a question, or the conversation going back to an earlier point.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Frame".
  */
 export interface Frame {
   seq: number;
-  event: Event | Prompt | QuestionAnswer;
+  event: Event | Prompt | QuestionAnswer | Rewound;
   at?: number | null;
 }
 /**
@@ -384,6 +396,8 @@ export interface Prompt {
   media?: Media[];
   sender?: string;
   job?: boolean;
+  id?: string;
+  queued?: boolean;
 }
 /**
  * What the person chose: each question, by its text, with the label taken or own words.
@@ -397,6 +411,21 @@ export interface QuestionAnswer {
   answers: {
     [k: string]: string;
   };
+}
+/**
+ * The conversation went back to before one of its prompts. What was said from that prompt
+ * on is kept as a version the person can come back to.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Rewound".
+ */
+export interface Rewound {
+  type?: "rewound";
+  prompt_id: string;
+  left?: string | null;
+  restored?: string | null;
+  resumes?: string | null;
+  files?: boolean;
 }
 /**
  * A prompt that runs by itself: each time it is due, in a new session of its project.
@@ -511,6 +540,18 @@ export interface ProjectRequest {
   name: string;
 }
 /**
+ * Says a prompt again, edited or as it was, from the point of the conversation it was said.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "RewindRequest".
+ */
+export interface RewindRequest {
+  prompt_id: string;
+  text: string;
+  media?: Media[];
+  files?: boolean;
+}
+/**
  * What an open session runs on from its next turn, and what it is called from now on.
  * A field left out stays as it is.
  *
@@ -582,6 +623,17 @@ export interface UsageStatus {
   ceilings: {
     [k: string]: number;
   };
+}
+/**
+ * Brings back the version of the conversation that starts with one prompt, in place of the
+ * version shown, which starts with another.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "VersionRequest".
+ */
+export interface VersionRequest {
+  prompt_id: string;
+  instead: string;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema

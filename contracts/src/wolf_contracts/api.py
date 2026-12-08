@@ -13,6 +13,7 @@ from wolf_contracts.engine import (
     Effort,
     Event,
     Job,
+    Media,
     Message,
     ModelOption,
     Prompt,
@@ -234,12 +235,45 @@ class Options(Message):
     terminal: bool = False
 
 
+class Rewound(Message):
+    """The conversation went back to before one of its prompts. What was said from that prompt
+    on is kept as a version the person can come back to."""
+
+    type: Literal["rewound"] = "rewound"
+    prompt_id: str
+    # The engine session that holds the version left: what to resume to come back to it.
+    left: str | None = None
+    # The prompt that starts the version brought back in its place, and the engine session of it.
+    restored: str | None = None
+    resumes: str | None = None
+    # Whether the files the agent changed went back too.
+    files: bool = False
+
+
+class RewindRequest(Message):
+    """Says a prompt again, edited or as it was, from the point of the conversation it was said."""
+
+    prompt_id: str
+    text: str
+    media: list[Media] = Field(default_factory=list)
+    # Whether the files the agent changed since that prompt go back too.
+    files: bool = False
+
+
+class VersionRequest(Message):
+    """Brings back the version of the conversation that starts with one prompt, in place of the
+    version shown, which starts with another."""
+
+    prompt_id: str
+    instead: str
+
+
 class Frame(Message):
-    """One entry of a session transcript: what the agent emitted, or what the person said back,
-    a prompt or the answer to a question."""
+    """One entry of a session transcript: what the agent emitted, what the person said back, a
+    prompt or the answer to a question, or the conversation going back to an earlier point."""
 
     seq: int
-    event: Event | Prompt | QuestionAnswer
+    event: Event | Prompt | QuestionAnswer | Rewound
     # When it was taken in, in seconds since 1970. None in a transcript kept before frames had it.
     at: float | None = None
 
@@ -325,6 +359,8 @@ def schema() -> dict[str, Any]:
         BrowserState,
         TerminalWritten,
         Options,
+        RewindRequest,
+        VersionRequest,
         Frame,
         UsageStatus,
         Access,

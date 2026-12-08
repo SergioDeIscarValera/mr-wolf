@@ -1,6 +1,7 @@
 import base64
 from pathlib import Path
 from typing import Any
+from unittest.mock import ANY
 
 from fastapi.testclient import TestClient
 
@@ -115,7 +116,13 @@ def test_a_file_is_attached_to_a_prompt_and_reaches_the_engine_with_its_bytes(
     }
     assert client.post(f"/sessions/{session}/commands", json=prompt).status_code == 202
     # The transcript holds the file by id and by what it is, whatever the request said it was.
-    assert frame(client, session) == prompt | {"media": [attached], "sender": "", "job": False}
+    assert frame(client, session) == prompt | {
+        "media": [attached],
+        "sender": "",
+        "job": False,
+        "id": ANY,
+        "queued": False,
+    }
     (sent,) = engine.session.received
     assert sent.media == [  # type: ignore[union-attr]
         Media(

@@ -97,3 +97,14 @@ test('under a finger Enter starts a new line, and the button sends', async () =>
   await user.click(screen.getByRole('button', { name: 'Send' }))
   expect(onPrompt).toHaveBeenCalledWith('Clean the car.\nThen the house.', [])
 })
+
+test('while the agent works a message is still sent, to wait its turn, and the work can be stopped', async () => {
+  const user = userEvent.setup()
+  const on = { onAttach: vi.fn(), onPrompt: vi.fn(), onStop: vi.fn() }
+  render(<Composer busy {...on} />)
+  await user.type(screen.getByLabelText('Message'), 'Wax it too.{Enter}')
+  expect(on.onPrompt).toHaveBeenCalledWith('Wax it too.', [])
+  expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Stop' }))
+  expect(on.onStop).toHaveBeenCalledTimes(1)
+})

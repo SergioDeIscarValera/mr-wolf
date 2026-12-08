@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 from uuid import uuid4
 
-from wolf_agent.engine import Browser, EngineError, Session, SessionSpec
+from wolf_agent.engine import Browser, EngineError, Rewind, Session, SessionSpec
 from wolf_agent.persona import TERMINAL, WOLFE, browser_note
 from wolf_api import leftovers
 from wolf_api.errors import ApiError
@@ -22,7 +22,14 @@ from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
 from wolf_api.scratch import Scratch
 from wolf_api.settings import Settings
-from wolf_contracts.api import Frame, SessionInfo, SessionRequest
+from wolf_contracts.api import (
+    Frame,
+    RewindRequest,
+    Rewound,
+    SessionInfo,
+    SessionRequest,
+    VersionRequest,
+)
 from wolf_contracts.engine import (
     Command,
     Event,
@@ -41,6 +48,7 @@ from wolf_contracts.engine import (
     PermissionAnswer,
     PermissionRequest,
     Prompt,
+    PromptTaken,
     QuestionAnswer,
     QuestionRequest,
     SessionStarted,
@@ -121,6 +129,16 @@ def _runs(job: Job) -> str:
     return f"It runs next on {datetime.fromtimestamp(job.next_at):%A %Y-%m-%d at %H:%M}."
 
 
+def _resumed(frame: Frame) -> str | None:
+    """The engine session a frame says the conversation goes on in, if it says one."""
+    match frame.event:
+        case SessionStarted(session_id=started):
+            return started
+        case Rewound(restored=str(), resumes=resumes):
+            return resumes
+    return None
+
+
 def _title(prompt: str | None) -> str | None:
     """A session is named by how its first prompt starts: one line, cut at a word."""
     line = next(iter((prompt or "").strip().splitlines()), "").strip()
@@ -179,6 +197,8 @@ class LiveSession:
         self._waits: set[str] = set()
         # The tasks the agent left running beside its turns: they end with its engine.
         self._tasks: set[str] = set()
+        # The prompts that wait behind the work for the engine to take them in, by id.
+        self._queued: set[str] = set()
         self.jobs: Jobs | None = None
         self.state: Literal["idle", "busy", "closed"] = "idle"
         self.journal: Journal | None = None
@@ -218,16 +238,67 @@ class LiveSession:
         prompts = (frame.event.text for frame in frames if isinstance(frame.event, Prompt))
         # The name a person gave it, or else how its first prompt starts.
         self.title = title or _title(next(prompts, None))
-        started = (frame.event for frame in reversed(frames))
-        last = next((event for event in started if isinstance(event, SessionStarted)), None)
-        # The engine session the next engine picks up from.
-        self._resumes = last.session_id if last else None
+        # The engine session the next engine picks up from: the one the last engine started,
+        # or the one of a version brought back after it.
+        self._resumes = next(
+            (resumed for frame in reversed(frames) if (resumed := _resumed(frame))), None
+        )
+        # Where the next engine takes the conversation up, when not at the end of `_resumes`.
+        self._rewind: Rewind | None = None
 
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
-        resume = self._resumes or self.spec.resume
-        self._session = await self._opener(replace(self.spec, resume=resume, mark=self.id))
+        resume, rewind = self._resumes or self.spec.resume, self._rewind
+        spec = replace(self.spec, resume=resume, mark=self.id, rewind=rewind)
+        self._session = await self._opener(spec)
         self._collecting = asyncio.create_task(self._collect(self._session))
+        if rewind is not None:
+            await self._record(Rewound(prompt_id=rewind.prompt, left=resume, files=rewind.files))
+
+    async def rewind(self, request: RewindRequest) -> None:
+        """Says a prompt again, as it was or edited, from the point of the conversation it was
+        said: what came after it is left as a version to come back to."""
+        self._still()
+        async with self._starting:
+            await self.rest(after=0, quiet=False)
+            left = (
+                frame.event.left for frame in self._transcript if isinstance(frame.event, Rewound)
+            )
+            earlier = tuple(dict.fromkeys(session for session in left if session))
+            self._rewind = Rewind(request.prompt_id, request.files, earlier)
+            try:
+                await self.connect()
+            finally:
+                self._rewind = None
+        await self.send(Prompt(text=request.text, media=request.media))
+
+    async def show(self, request: VersionRequest) -> None:
+        """Brings back a version of the conversation that was left, in place of the one shown."""
+        self._still()
+        left = [
+            frame.event
+            for frame in self._transcript
+            if isinstance(frame.event, Rewound) and frame.event.prompt_id == request.prompt_id
+        ]
+        if not left:
+            raise ApiError(404, "version_not_found", "No version starts with that message.")
+        async with self._starting:
+            await self.rest(after=0, quiet=False)
+            here, self._resumes = self._resumes or self.spec.resume, left[-1].left
+            back = Rewound(
+                prompt_id=request.instead,
+                left=here,
+                restored=request.prompt_id,
+                resumes=self._resumes,
+            )
+            await self._record(back)
+
+    def _still(self) -> None:
+        """Refuses to change the conversation of a session that is closed or at work."""
+        if self.state == "closed":
+            raise ApiError(409, "session_closed", "This session is closed.")
+        if self.working:
+            raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
 
     async def _engine(self) -> None:
         async with self._starting:
@@ -294,13 +365,29 @@ class LiveSession:
         return prompt.model_copy(update={"media": kept}), prompt.model_copy(update={"media": sent})
 
     async def interrupted(self) -> None:
-        """Ends a turn the process died in the middle of, so no reader waits for it."""
-        running = False
+        """Ends a turn the process died in the middle of, and drops the prompts that waited
+        behind it, so no reader waits for them."""
+        running, queued = False, set[str]()
         for frame in self._transcript:
-            if isinstance(frame.event, Prompt | TurnFinished):
-                running = isinstance(frame.event, Prompt)
-        if running:
-            await self._record(TurnFinished(outcome="failed", detail=INTERRUPTED))
+            match frame.event:
+                case Prompt(queued=True, id=waiting):
+                    queued.add(waiting)
+                case Prompt():
+                    running = True
+                case PromptTaken(prompt_id=taken):
+                    running = True
+                    queued.discard(taken)
+                case TurnFinished(dropped=dropped):
+                    running = False
+                    queued.difference_update(dropped)
+        if running or queued:
+            end = TurnFinished(outcome="failed", detail=INTERRUPTED, dropped=sorted(queued))
+            await self._record(end)
+
+    @property
+    def working(self) -> bool:
+        """Whether the agent is at work, or holds prompts it has yet to take in."""
+        return self.state == "busy" or bool(self._queued)
 
     @property
     def info(self) -> SessionInfo:
@@ -399,23 +486,20 @@ class LiveSession:
         if self.state == "closed":
             raise ApiError(409, "session_closed", "This session is closed.")
         if isinstance(command, Prompt):
+            # Known by its id to the engine: when it is taken in, and where to go back before it.
+            queued = self.working
+            command = command.model_copy(update={"id": str(uuid4()), "queued": queued})
             # Before anything starts: a file that is not of this session stops the prompt.
             kept, command = self._attached(command)
-            if told is None:
+            if told is not None:
+                command = command.model_copy(update={"text": told})
+            elif not queued:
                 # The person speaks: whatever this turn says is for them, not for a session.
                 self._owes = None
+            if queued:
+                self._queued.add(command.id)
             else:
-                command = command.model_copy(update={"text": told})
-            if self.state == "busy":
-                raise ApiError(409, "turn_running", "A turn is already running in this session.")
-            self.state = "busy"
-            try:
-                if self.waking is not None:
-                    await self.waking(self)
-                await self._engine()
-            except BaseException:
-                self.state = "idle"
-                raise
+                await self._start()
             await self._record(kept)
         if isinstance(command, PermissionAnswer | QuestionAnswer):
             self._waits.discard(command.request_id)
@@ -426,8 +510,25 @@ class LiveSession:
                 await self._record(command)
             await self._session.send(command)
 
+    async def _start(self) -> None:
+        self.state = "busy"
+        try:
+            if self.waking is not None:
+                await self.waking(self)
+            await self._engine()
+        except BaseException:
+            self.state = "idle"
+            raise
+
     async def frames(self, after: int = 0) -> AsyncIterator[Frame]:
         """Every frame past `after`, then the new ones until the session closes."""
+        async for ready in self.batches(after):
+            for frame in ready:
+                yield frame
+
+    async def batches(self, after: int = 0) -> AsyncIterator[list[Frame]]:
+        """The frames past `after` in one go, then the new ones as they come, together when
+        they come together, until the session closes."""
         while True:
             async with self._changed:
                 while after >= self._count and self.state != "closed":
@@ -435,8 +536,7 @@ class LiveSession:
             ready = self._transcript[after:]
             if not ready:
                 return
-            for frame in ready:
-                yield frame
+            yield ready
             after += len(ready)
 
     async def change(self, spec: SessionSpec) -> None:
@@ -445,10 +545,7 @@ class LiveSession:
         The engine is let go: the next prompt starts one on the new settings, which resumes
         this conversation.
         """
-        if self.state == "closed":
-            raise ApiError(409, "session_closed", "This session is closed.")
-        if self.state == "busy":
-            raise ApiError(409, "turn_running", "Wait for the turn to end, or stop it.")
+        self._still()
         # An engine on its way starts on the settings it was given: it is let go once it is up.
         async with self._starting:
             self.spec = replace(spec, resume=self.spec.resume)
@@ -466,7 +563,7 @@ class LiveSession:
         if self.state == "closed" or self._closing:
             # On its way out its engine is gone too: a message read now has nobody to read it.
             raise ApiError(409, "session_closed", "That session is closed.")
-        if self.state == "busy" or self._inbox:
+        if self.working or self._inbox:
             self._inbox.append(letter)
             return True
         await self._read(letter)
@@ -511,7 +608,7 @@ class LiveSession:
             if end.outcome != "completed":
                 said = f"Its turn was {end.outcome}. {end.detail or ''}".strip()
             self._post(owed.sender, Letter(text=said, sender=self, answers=owed.text))
-        if self._inbox and self.state == "idle":
+        if self._inbox and not self.working:
             letter = self._inbox.popleft()
             try:
                 await self._read(letter)
@@ -571,7 +668,7 @@ class LiveSession:
         """
         due = not quiet or (time.monotonic() - self._active_at >= after and not self._tasks)
         session, collecting = self._session, self._collecting
-        if self.state != "idle" or not due or session is None or collecting is None:
+        if self.working or not due or session is None or collecting is None:
             return False
         self._session = self._collecting = None
         await session.close()
@@ -619,12 +716,17 @@ class LiveSession:
             if isinstance(event, JobOrder):
                 await session.send(self._ordered(event))
                 continue
+            if isinstance(event, PromptTaken):
+                if event.prompt_id not in self._queued:
+                    # A prompt that started a turn of its own: that turn is already known.
+                    continue
+                self._queued.discard(event.prompt_id)
             # What a sub-agent says is said to its agent, in a turn of its own or after one.
             own = isinstance(event, Text | ToolCall) and event.parent is None
             if own and isinstance(event, Text) and self._owes is not None:
                 self._said.append(event.text)
-            if own and self.state == "idle":
-                # The agent works with nobody asking: a task it left running came back to it.
+            if (own or isinstance(event, PromptTaken)) and self.state == "idle":
+                # The agent works with nobody asking, on what waited or what a task brought back.
                 self.state = "busy"
             if isinstance(event, TurnFinished):
                 self.state = "idle"
@@ -642,13 +744,16 @@ class LiveSession:
         # The engine went away by itself. The session stays, and starts another on its next
         # prompt: what it was in the middle of is ended, not left hanging.
         self._session = self._collecting = None
-        if self.state == "busy":
+        if self.working:
             self.state = "idle"
-            end = TurnFinished(outcome="failed", detail="The agent stopped before it finished.")
+            dropped, self._queued = sorted(self._queued), set()
+            end = TurnFinished(
+                outcome="failed", detail="The agent stopped before it finished.", dropped=dropped
+            )
             await self._record(end)
             await self._after(end)
 
-    async def _record(self, entry: Event | Prompt | QuestionAnswer | None = None) -> None:
+    async def _record(self, entry: Event | Prompt | QuestionAnswer | Rewound | None = None) -> None:
         self._active_at = time.monotonic()
         if isinstance(entry, ToolResult | MediaShared) and entry.media:
             # A transcript holds what a media is and where its bytes are, never the bytes.

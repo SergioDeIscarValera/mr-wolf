@@ -16,7 +16,7 @@ test('while the agent works the chat says for how long, to the second', () => {
   render(<Chat session={{ id: 'a1', project: 'car', state: 'busy' }} onChange={() => undefined} onTurn={() => undefined} />)
   const frame: Frame = { seq: 1, at: 1_000_000 / 1000 - 65, event: { type: 'prompt', text: 'Wash the car.' } }
   act(() => {
-    socket.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent)
+    socket.onmessage?.({ data: JSON.stringify([frame]) } as MessageEvent)
     vi.advanceTimersToNextFrame()
   })
   expect(screen.getByText('1m 05s')).toBeTruthy()
