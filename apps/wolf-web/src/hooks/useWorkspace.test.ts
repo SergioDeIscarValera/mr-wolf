@@ -13,6 +13,7 @@ beforeEach(() => {
   vi.spyOn(api, 'projects').mockResolvedValue([{ name: 'car' }])
   vi.spyOn(api, 'sessions').mockResolvedValue([])
   vi.spyOn(api, 'jobs').mockResolvedValue([])
+  vi.spyOn(api, 'browserStatus').mockResolvedValue({ signed_in: true })
   vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: {}, ceilings: {} })
   vi.spyOn(api, 'options').mockResolvedValue({ models: [], model: null, effort: 'medium', levels: [] })
   vi.spyOn(api, 'changes').mockImplementation(() => {
@@ -31,6 +32,12 @@ test('a list is read again the moment the API says it changed, and only that lis
   expect(api.sessions).toHaveBeenCalledTimes(2)
   expect(api.projects).toHaveBeenCalledTimes(1)
   expect(api.usage).toHaveBeenCalledTimes(1)
+
+  // The browser of the server signed out of Claude.
+  vi.mocked(api.browserStatus).mockResolvedValue({ signed_in: false })
+  act(() => sockets[0].onmessage?.({ data: JSON.stringify({ changed: 'browser' }) }))
+  await waitFor(() => expect(result.current.browser).toEqual({ signed_in: false }))
+  expect(api.sessions).toHaveBeenCalledTimes(2)
 })
 
 test('after the connection drops it listens again and reads what it may have missed', async () => {
@@ -45,4 +52,18 @@ test('after the connection drops it listens again and reads what it may have mis
   act(() => sockets[1].onopen?.())
   await waitFor(() => expect(result.current.jobs).toHaveLength(1))
   vi.useRealTimers()
+})
+
+test('a read of the browser that answers late does not undo the news after it', async () => {
+  const { result } = renderHook(() => useWorkspace())
+  await waitFor(() => expect(result.current.projects).toHaveLength(1))
+  let late: (status: { signed_in: boolean }) => void = () => {}
+  vi.mocked(api.browserStatus).mockReturnValueOnce(new Promise((answer) => (late = answer)))
+  act(() => sockets[0].onopen?.())
+
+  vi.mocked(api.browserStatus).mockResolvedValue({ signed_in: false })
+  act(() => sockets[0].onmessage?.({ data: JSON.stringify({ changed: 'browser' }) }))
+  await waitFor(() => expect(result.current.browser).toEqual({ signed_in: false }))
+  await act(async () => late({ signed_in: true }))
+  expect(result.current.browser).toEqual({ signed_in: false })
 })

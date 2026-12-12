@@ -38,3 +38,18 @@ test('the panel of a session is out of the way until asked for, and holds the wa
   expect(screen.getByText('This session does not use the browser of the server.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Watch the browser' })).toBeNull()
 })
+
+test('a browser signed out of Claude is said above the message, with the way to sign it in', async () => {
+  vi.spyOn(api, 'stream').mockImplementation(() => ({ close: vi.fn() }) as unknown as WebSocket)
+  const onSignIn = vi.fn()
+  const chat = (signIn?: () => void) => (
+    <Chat session={SESSION} onChange={() => undefined} onTurn={() => undefined} onSignIn={signIn} />
+  )
+  const { rerender } = render(chat(onSignIn))
+  expect(screen.getByRole('alert').textContent).toContain('signed out of Claude')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  expect(onSignIn).toHaveBeenCalledTimes(1)
+
+  rerender(chat())
+  expect(screen.queryByRole('alert')).toBeNull()
+})

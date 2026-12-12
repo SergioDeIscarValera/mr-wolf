@@ -147,15 +147,15 @@ test('tabs are closed from the view, this one or all the others, once the person
   ])
 })
 
-test('the person signs in to Claude from the view once it is theirs, and is told how the browser runs', async () => {
-  render(<BrowserView />)
+test('asked to sign in, it waits for the agent to let go, then takes the hand and opens the sign in', () => {
+  const signing = vi.fn()
+  const { rerender } = render(<BrowserView signIn onSigningIn={signing} />)
+  tell({ control: false })
+  expect([sent(), signing.mock.calls.length]).toEqual([[], 0])
   tell()
-  const signIn = screen.getByRole('button', { name: 'Sign in to Claude' }) as HTMLButtonElement
-  expect(signIn.disabled).toBe(true)
-  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
-  await userEvent.click(signIn)
-  expect(sent()).toEqual([{ type: 'sign_in' }])
-  tell({ signing_in: true })
+  expect([sent(), signing.mock.calls.length]).toEqual([[{ type: 'sign_in' }], 1])
+  expect(screen.getByRole('button', { name: 'Just watch' })).toBeTruthy()
+  rerender(<BrowserView signingIn onSigningIn={signing} />)
   expect(screen.getByText(/Open for you to sign in/)).toBeTruthy()
 })
 
