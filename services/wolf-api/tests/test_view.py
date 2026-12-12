@@ -71,7 +71,6 @@ def test_a_viewer_is_told_what_the_browser_shows_and_sent_its_picture_when_it_ch
             "width": 1000,
             "height": 500,
             "control": True,
-            "signing_in": False,
         }
         assert viewing.receive_bytes() == b"first"
         # Watching is what opened it.

@@ -146,8 +146,6 @@ def test_a_viewer_is_told_what_the_browser_shows_and_says_what_to_do_with_it() -
     assert BROWSER_INPUT.validate_python({"type": "close", "id": "t1"}) == CloseTab(id="t1")
     assert BROWSER_INPUT.validate_python({"type": "seen"}) == Seen()
     assert BROWSER_INPUT.validate_python({"type": "sign_in"}) == SignIn()
-    # A browser is driven as it says it is, unless a person asked to sign in.
-    assert state.signing_in is False
     # A picture is never bigger than the page, nor too small to read.
     assert BROWSER_INPUT.validate_python({"type": "scale", "scale": 0.5}) == Scale(scale=0.5)
     with pytest.raises(ValidationError):

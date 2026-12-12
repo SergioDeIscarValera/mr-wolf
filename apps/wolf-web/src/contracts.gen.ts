@@ -86,7 +86,6 @@ export interface BrowserState {
   width: number;
   height: number;
   control: boolean;
-  signing_in?: boolean;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
