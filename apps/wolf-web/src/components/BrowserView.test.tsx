@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { BrowserView } from '@/components/BrowserView'
 import type { BrowserState } from '@/contracts.gen'
 import { api } from '@/lib/api'
+import * as clipboard from '@/lib/clipboard'
 
 type Socket = {
   readyState: number
@@ -165,4 +166,29 @@ test('the size of the picture this viewer chose is asked for again by every conn
   ;(socket as unknown as { onopen: () => void }).onopen()
   expect(sent()).toEqual([{ type: 'scale', scale: 0.5 }])
   localStorage.clear()
+})
+
+test('a shortcut edits the page with Command as with Control, and what is copied comes to this clipboard', async () => {
+  const copied = vi.spyOn(clipboard, 'copy').mockResolvedValue(true)
+  render(<BrowserView />)
+  tell()
+  await picture()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  const room = screen.getByRole('img', { name: 'Wolf' }).parentElement!
+  fireEvent.keyDown(room, { key: 'a', code: 'KeyA', keyCode: 65, metaKey: true })
+  fireEvent.keyDown(room, { key: 'Z', code: 'KeyZ', keyCode: 90, ctrlKey: true, shiftKey: true })
+  fireEvent.keyDown(room, { key: 'c', code: 'KeyC', keyCode: 67, ctrlKey: true })
+  fireEvent.keyUp(room, { key: 'c', code: 'KeyC', keyCode: 67, ctrlKey: true })
+  expect(sent().map((key) => (key as { commands?: string[] }).commands)).toEqual([['selectAll'], ['redo'], ['copy'], undefined])
+
+  act(() => socket.onmessage?.({ data: JSON.stringify({ type: 'clipboard', text: 'The Bonnie situation' }) }))
+  expect(copied).toHaveBeenCalledWith('The Bonnie situation')
+  expect(screen.getByRole('img', { name: 'Wolf' })).toBeTruthy()
+
+  socket.send.mockClear()
+  await userEvent.click(screen.getByRole('button', { name: 'Copy what is selected' }))
+  expect(sent()).toEqual([
+    { type: 'key', kind: 'down', key: 'c', code: 'KeyC', key_code: 67, modifiers: 2, commands: ['copy'] },
+    { type: 'key', kind: 'up', key: 'c', code: 'KeyC', key_code: 67, modifiers: 2 },
+  ])
 })
