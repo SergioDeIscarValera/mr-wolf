@@ -4,6 +4,36 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.13.2 (2026-12-13)
+
+What is written is kept, what was archived can be read, and a conversation
+opened again is there at once.
+
+- **Drafts kept.** The message being written to a session waits for it in the
+  browser through a switch to another session or a reload, and goes once sent
+  or when the session is closed.
+- **No keyboard on play.** Under a finger the message field waits to be
+  touched before it takes the focus, so playing a film no longer raises the
+  keyboard of a phone.
+- **Read the archive.** Archived projects unfold in the sidebar with their
+  sessions, and archived sessions open to read, with a bar to bring them back
+  instead of a message box.
+- **Loading said as loading.** A session opening says it is loading, never
+  that it is empty, and holds its message until the conversation is there.
+  The batch stream answers `[]` at once when there is nothing to send.
+  Reconnecting shows only once a connection dropped.
+- **Back at once.** The web keeps the last 8 conversations read, with their
+  Markdown parsed, and asks only for what came since. A long conversation
+  opened again takes 31 ms instead of 91, and the server sends 2 bytes
+  instead of 180 KB.
+- **The clipboard of the browser view.** Copy, cut, paste, select all, undo
+  and redo use the keys of the person, Control or Command. What they copy or
+  cut in the browser of the server reaches their own clipboard, and a button
+  copies the selection on a phone.
+- **No false sign-out.** A sign-out of the Claude extension is told only once
+  it lasts 5 seconds, so the token it rotates on startup no longer flashes
+  the sign-in banner when a message wakes the browser.
+
 ## v0.13.1 (2026-12-12)
 
 The browser of the server signs in to Claude again from afar, and the
