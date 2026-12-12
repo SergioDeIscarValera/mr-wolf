@@ -72,6 +72,24 @@ test('a session closed takes what was being written to it along', async () => {
   unmount()
 })
 
+test('a session of an archived project is read without bringing it back, until asked to', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'projects').mockResolvedValue([{ name: 'car', archived: true }])
+  vi.spyOn(api, 'sessions').mockResolvedValue([{ ...SESSION, title: 'Clean the car.' }])
+  vi.spyOn(api, 'changeProject').mockResolvedValue({ name: 'car' })
+  const { unmount } = render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Archived, 1' }))
+  await user.click(screen.getByRole('button', { name: 'car' }))
+  await user.click(screen.getByRole('button', { name: 'Clean the car.' }))
+
+  expect(await screen.findByText('Archived: here to read. Bring it back to write to it.')).toBeTruthy()
+  expect(screen.queryByLabelText('Message')).toBeNull()
+  expect(api.changeProject).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Bring back' }))
+  expect(api.changeProject).toHaveBeenCalledWith('car', { archived: false })
+  unmount()
+})
+
 test('a failure of the engine is said, and the models arrive once it works again', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.mocked(api.options).mockRejectedValueOnce(new Error('Not logged in.'))
