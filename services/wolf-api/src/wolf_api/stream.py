@@ -1,5 +1,6 @@
 """The events of a session over a WebSocket: one `Frame` per message, or with `batch` a list
-of the frames ready together, the whole transcript at once on opening."""
+of the frames ready together, the whole transcript at once on opening: that first list comes
+even when empty, so the reader knows it holds all there was."""
 
 import asyncio
 
@@ -37,6 +38,8 @@ async def _send(socket: WebSocket, session: LiveSession, after: int, batch: bool
     # Whoever has the stream open is looking at the session.
     session.readers += 1
     try:
+        if batch and after >= session.said:
+            await socket.send_text("[]")
         async for ready in session.batches(after):
             # A page of before batches came a frame a message: it may still be open.
             said = [frame.model_dump_json() for frame in ready]

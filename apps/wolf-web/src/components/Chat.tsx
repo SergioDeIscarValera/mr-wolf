@@ -14,6 +14,7 @@ import type { Command, Options, RewindRequest, SessionChange, SessionInfo, Versi
 import { useKept } from '@/hooks/useKept'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
+import type { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
 import { browsing } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
@@ -34,6 +35,8 @@ interface Props {
   /** The session or its project is archived: it is read, not written to, until brought back. */
   archived?: boolean
   onRestore?: (session: SessionInfo) => void
+  /** Where the conversations read last are kept, to show this one at once when opened again. */
+  conversations?: Conversations
 }
 
 const NEAR_PX = 80
@@ -45,8 +48,8 @@ const PAGE = 150
 const WAKE_EVERY = 30_000
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore }: Props) {
-  const { transcript, connected } = useSession(session.id)
+export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore, conversations }: Props) {
+  const { transcript, dropped, loaded } = useSession(session.id, conversations)
   const { items, queue, versions, busy, since, last, context, tasks, gauges } = transcript
   // Settings change between turns: not while one runs, nor while a message waits for one.
   const settled = !busy && queue.length === 0
@@ -163,7 +166,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         </nav>
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
           {context && <ContextLeft gauge={context} className="px-1.5" />}
-          {!connected && (
+          {dropped && (
             <span className="flex items-center gap-1.5 text-warning">
               <Spinner className="size-3 text-warning" />
               {t('chat.reconnecting')}
@@ -224,7 +227,13 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         }}
       >
         <div ref={said} className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
-          {items.length === 0 && (
+          {!loaded && (
+            <p role="status" className="m-auto flex items-center gap-2 text-muted-foreground">
+              <Spinner className="size-4" />
+              {t('chat.loading')}
+            </p>
+          )}
+          {loaded && items.length === 0 && (
             <div className="m-auto text-center text-muted-foreground">
               <p className="text-sm text-foreground">{t('chat.empty.title')}</p>
               <p>{t('chat.empty.body', { project: session.project })}</p>
@@ -320,6 +329,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           <Composer
             session={session.id}
             busy={busy}
+            loading={!loaded}
             draft={draft}
             controls={
               <>
