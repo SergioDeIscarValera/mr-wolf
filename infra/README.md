@@ -117,6 +117,11 @@ window to the one already open.
 A browser the API leaves open, as when it restarts in the middle of a turn, is
 taken over by the next run, with its tabs.
 
+The extension loses its sign-in now and then, and its agent cannot use the web
+until it signs in again. The chat of a session that holds that browser says so
+above the message, with a button: it opens the browser, as for a person and on
+the page where the extension signs in, once no agent is at work on it.
+
 From then on a session that holds that browser has it opened for its turns,
 jobs included. The panel of that session shows what the agent sees, and
 whoever is logged in can take it over when the agent is not at work on it. A

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Change, Job, Options, Project, SessionInfo, UsageStatus } from '@/contracts.gen'
+import type { BrowserStatus, Change, Job, Options, Project, SessionInfo, UsageStatus } from '@/contracts.gen'
 import { api } from '@/lib/api'
 
 // Nothing waits on this timer but the usage: every list is read again when the API says it changed.
@@ -13,8 +13,9 @@ const unchanged =
     JSON.stringify(held) === JSON.stringify(next) ? held : next
 
 /**
- * The projects, the sessions, the jobs and the usage. Each list is read again the moment the
- * API says it changed, and all of it on a slow timer and on demand; the options, until read.
+ * The projects, the sessions, the jobs, the usage and whether the browser of the server is
+ * signed in. Each list is read again the moment the API says it changed, and all of it on a
+ * slow timer and on demand; the options, until read; the browser, once listening and then when told.
  */
 export function useWorkspace() {
   const [projects, setProjects] = useState<Project[]>([])
@@ -22,13 +23,21 @@ export function useWorkspace() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [usage, setUsage] = useState<UsageStatus>()
   const [options, setOptions] = useState<Options>()
+  const [browser, setBrowser] = useState<BrowserStatus>()
   const [error, setError] = useState<string>()
   const optioned = useRef(false)
+  // The browser is read on every word of it: only the answer to the last read is kept.
+  const asked = useRef(0)
 
   const read = useCallback(async (what: Change['changed']) => {
     if (what === 'projects') setProjects(unchanged(await api.projects()))
     if (what === 'sessions') setSessions(unchanged(await api.sessions()))
     if (what === 'jobs') setJobs(unchanged(await api.jobs()))
+    if (what === 'browser') {
+      const read = ++asked.current
+      const status = await api.browserStatus()
+      if (read === asked.current) setBrowser(unchanged<BrowserStatus | undefined>(status))
+    }
   }, [])
 
   const refresh = useCallback(async () => {
@@ -61,7 +70,10 @@ export function useWorkspace() {
     const listen = () => {
       socket = api.changes()
       // What changed while nobody listened was never told: read it all once back.
-      socket.onopen = () => dropped && void refresh()
+      socket.onopen = () => {
+        read('browser').catch(() => {})
+        if (dropped) void refresh()
+      }
       socket.onmessage = (message) => {
         const { changed } = JSON.parse(message.data) as Change
         // A list that cannot be read now is read by the timer: the error shows then.
@@ -80,5 +92,5 @@ export function useWorkspace() {
     }
   }, [read, refresh])
 
-  return { projects, sessions, jobs, usage, options, error, refresh }
+  return { projects, sessions, jobs, usage, options, browser, error, refresh }
 }

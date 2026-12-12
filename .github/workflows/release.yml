@@ -28,6 +28,17 @@ jobs:
       HEAD_REF: ${{ github.head_ref }}
       MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
     steps:
+      # A back-merge merges itself with this workflow's token, and GitHub
+      # deletes no branch for a merge that token makes: the next release does.
+      - name: Delete the back-merges already merged
+        run: |
+          set -euo pipefail
+          for ref in $(gh api "repos/$REPO/git/matching-refs/heads/backmerge/" -q '.[].ref | ltrimstr("refs/heads/")'); do
+            if [ "$(gh pr list --repo "$REPO" --head "$ref" --state merged --json number -q length)" != 0 ]; then
+              gh api -X DELETE "repos/$REPO/git/refs/heads/$ref"
+            fi
+          done
+
       - name: Tag and publish the release
         run: |
           set -euo pipefail

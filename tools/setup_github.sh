@@ -3,9 +3,10 @@
 # Apply this repository's GitHub configuration, idempotently: merge behaviour,
 # default branch, rulesets (.github/rulesets/*.json) and labels.
 #
-# Rulesets, secret scanning and private vulnerability reports need a public
-# repository or a paid plan; on a private free repository those steps fail and
-# everything else still applies. Run it again the day the repository opens.
+# Rulesets, secret scanning, code scanning and private vulnerability reports
+# need a public repository or a paid plan; on a private free repository those
+# steps fail and everything else still applies. Run it again the day the
+# repository opens.
 
 set -uo pipefail
 
@@ -54,6 +55,12 @@ done
 
 attempt "Dependabot alerts" \
   gh api -X PUT "repos/$REPO/vulnerability-alerts" --silent
+
+attempt "Dependabot opens the fix of a vulnerable dependency" \
+  gh api -X PUT "repos/$REPO/automated-security-fixes" --silent
+
+attempt "code scanned by CodeQL on every pull request" \
+  gh api -X PATCH "repos/$REPO/code-scanning/default-setup" --silent -f state=configured
 
 attempt "secret scanning, and pushes that carry a secret refused" \
   gh api -X PATCH "repos/$REPO" --silent \

@@ -682,6 +682,46 @@ async def test_screen_a_session_given_the_browser_later_shows_it_and_hands_it_ov
         assert await screen.js("!!by('button', 'Just watch')")
 
 
+async def test_screen_a_browser_signed_out_of_claude_asks_for_a_sign_in_that_only_people_get(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session()
+        screen = stage.screen
+
+        async def driven() -> bool:
+            """What a page of the server browser is told: whether the browser is driven."""
+            tab = await stage.remote.visit(str(stage.http.base_url.join("health")))
+            page = await stage.remote.attach(tab)
+            try:
+                return bool(await Screen(page).js("navigator.webdriver"))
+            finally:
+                await page.close()
+                await stage.remote.shut(tab)
+
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await stage.remote.open()
+        assert await driven()
+        # This browser has no Claude extension: what it would say, signed out, is said for it.
+        stage.remote.signed_in = False
+        stage.remote.changed()
+
+        # Said in the chat, with nothing else to open or take: one press does it all.
+        await screen.until("!!by('[role=alert]', 'signed out of Claude')")
+        await screen.press("by('[role=alert] button', 'Sign in')")
+        await screen.until("!!by('[role=status]', 'Open for you to sign in')")
+        assert await screen.js("!!by('button', 'Just watch')")
+        assert not await driven()
+        # Not asked again while it is open for that.
+        assert await screen.js("!by('[role=alert]', 'signed out of Claude')")
+
+        # An agent that needs it has it started again, saying it is driven.
+        await stage.say(session)
+        assert await driven()
+        await screen.until("!by('[role=status]', 'Open for you to sign in')")
+
+
 async def test_screen_a_browser_an_earlier_run_left_open_is_taken_over_with_its_tabs() -> None:
     profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "left"
     first = ManagedBrowser([*COMMAND, *HEADLESS], profile)

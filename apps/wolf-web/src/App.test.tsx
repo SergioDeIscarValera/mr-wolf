@@ -15,6 +15,7 @@ beforeEach(() => {
   vi.spyOn(api, 'projects').mockResolvedValue([{ name: 'car' }])
   vi.spyOn(api, 'sessions').mockImplementation(async () => sessions)
   vi.spyOn(api, 'jobs').mockResolvedValue([])
+  vi.spyOn(api, 'browserStatus').mockResolvedValue({ signed_in: true })
   vi.spyOn(api, 'changes').mockImplementation(() => ({ close: vi.fn() }) as unknown as WebSocket)
   vi.spyOn(api, 'options').mockResolvedValue({
     models: [{ id: 'haiku', name: 'Haiku 5.5', efforts: ['low', 'medium'] }],

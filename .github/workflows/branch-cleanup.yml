@@ -25,4 +25,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           HEAD_REF: ${{ github.head_ref }}
-        run: gh api -X DELETE "repos/$REPO/git/refs/heads/$HEAD_REF"
+        # Dependabot deletes the branch of a pull request it closes itself.
+        run: |
+          if gh api "repos/$REPO/git/ref/heads/$HEAD_REF" --silent 2>/dev/null; then
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$HEAD_REF"
+          fi

@@ -147,6 +147,18 @@ test('tabs are closed from the view, this one or all the others, once the person
   ])
 })
 
+test('asked to sign in, it waits for the agent to let go, then takes the hand and opens the sign in', () => {
+  const signing = vi.fn()
+  const { rerender } = render(<BrowserView signIn onSigningIn={signing} />)
+  tell({ control: false })
+  expect([sent(), signing.mock.calls.length]).toEqual([[], 0])
+  tell()
+  expect([sent(), signing.mock.calls.length]).toEqual([[{ type: 'sign_in' }], 1])
+  expect(screen.getByRole('button', { name: 'Just watch' })).toBeTruthy()
+  rerender(<BrowserView signingIn onSigningIn={signing} />)
+  expect(screen.getByText(/Open for you to sign in/)).toBeTruthy()
+})
+
 test('the size of the picture this viewer chose is asked for again by every connection', () => {
   localStorage.setItem('wolf.view.scale', '0.5')
   render(<BrowserView />)

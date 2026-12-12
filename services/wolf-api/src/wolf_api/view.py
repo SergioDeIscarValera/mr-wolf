@@ -17,6 +17,7 @@ from wolf_contracts.api import (
     BROWSER_INPUT,
     BrowserInput,
     BrowserState,
+    BrowserStatus,
     BrowserTab,
     CloseTab,
     Go,
@@ -25,6 +26,7 @@ from wolf_contracts.api import (
     Scale,
     Seen,
     ShowTab,
+    SignIn,
     TypeText,
     Wheel,
 )
@@ -177,7 +179,7 @@ class Viewing:
             await self._do(asked)
         finally:
             # Done, or not: either way what the browser shows may be something else now.
-            self.stale = self.stale or isinstance(asked, ShowTab | CloseTab | Go)
+            self.stale = self.stale or isinstance(asked, ShowTab | CloseTab | Go | SignIn)
             self.stirred.set()
 
     async def _do(self, asked: BrowserInput) -> None:
@@ -191,6 +193,10 @@ class Viewing:
             return
         if isinstance(asked, CloseTab):
             await self._browser.shut(asked.id)
+            return
+        if isinstance(asked, SignIn):
+            self._picked = True
+            await self.show(await self._browser.sign_in())
             return
         if not self.tab:
             # With no page open, going somewhere opens one.
@@ -299,6 +305,13 @@ async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
                 await viewing.act(asked)
 
 
+@router.get("/browser/status")
+async def status(wolf: Wolf) -> BrowserStatus:
+    if wolf.browser is None:
+        return BrowserStatus()
+    return BrowserStatus(signed_in=wolf.browser.signed_in, signing_in=wolf.browser.signing_in)
+
+
 @router.websocket("/browser")
 async def view(socket: WebSocket, wolf: Wolf) -> None:
     await socket.accept()
@@ -310,7 +323,8 @@ async def view(socket: WebSocket, wolf: Wolf) -> None:
     # While somebody watches, it stays open. Watching also opens it.
     with browser.held():
         try:
-            await browser.open()
+            # A person who signs in and comes back finds it as they left it.
+            await browser.open(keep=True)
         except ApiError as error:
             await socket.close(NO_BROWSER, error.problem.code)
             return

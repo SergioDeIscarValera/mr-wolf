@@ -1,3 +1,4 @@
+import json
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,7 +13,7 @@ from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api import view
 from wolf_api.app import create_app
-from wolf_api.browser import ManagedBrowser
+from wolf_api.browser import SIGN_IN_PAGE, UNDECLARED, ManagedBrowser
 from wolf_api.fake import FakeBrowser
 from wolf_api.settings import Settings
 from wolf_contracts.engine import PermissionRequest, UsageReported, Window
@@ -179,6 +180,35 @@ def test_a_viewer_of_a_browser_with_no_page_opens_one_by_going_somewhere(
         shown = viewing.receive_json()
         assert shown["tabs"] == [{"id": "n1", "title": "", "url": "https://oil.example"}]
         assert shown["tab"] == "n1"
+
+
+def test_a_viewer_signs_in_on_a_browser_started_again_for_it(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.send_json({"type": "sign_in"})
+        shown: dict[str, Any] = {"tab": ""}
+        while {tab["id"]: tab["url"] for tab in shown.get("tabs", [])}.get(
+            shown["tab"]
+        ) != SIGN_IN_PAGE:
+            # Its pictures come between what it says.
+            if said := viewing.receive().get("text"):
+                shown = json.loads(said)
+        assert fake.started[-1][0] == ["brave", UNDECLARED]
+        assert client.get("/browser/status").json()["signing_in"] is True
+
+
+def test_whether_the_claude_extension_is_signed_in_is_told_and_read(client: TestClient) -> None:
+    browser: ManagedBrowser = client.app.state.context.browser  # type: ignore[attr-defined]
+    assert client.get("/browser/status").json() == {"signed_in": None, "signing_in": False}
+    with client.websocket_connect("/changes") as listening:
+        browser.signed_in = False
+        # Told on the loop of the server, as the browser tells it.
+        assert client.portal is not None
+        client.portal.call(browser.changed)
+        assert listening.receive_json() == {"changed": "browser"}
+    assert client.get("/browser/status").json() == {"signed_in": False, "signing_in": False}
 
 
 def test_a_picture_is_asked_for_the_fast_way_and_smaller_when_the_viewer_says_so(
