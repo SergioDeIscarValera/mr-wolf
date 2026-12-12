@@ -46,12 +46,32 @@ PORT_FILE, LOCK = "DevToolsActivePort", "SingletonLock"
 # one the Claude extension signs in on among them, turn it away for that. While a person signs
 # in, it does not say so.
 UNDECLARED = "--disable-blink-features=AutomationControlled"
-# Where the Claude extension, as its store publishes it, offers to sign in.
-SIGN_IN_PAGE = "chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/options.html"
+# The Claude extension, as its store publishes it, and where it offers to sign in.
+EXTENSION = "chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/"
+SIGN_IN_PAGE = f"{EXTENSION}options.html"
+# Put in its worker: says through `BINDING` whether it holds a sign-in, as its own storage says,
+# at once and whenever that storage changes. A token for now, or the one it keeps to sign in
+# again by itself when it starts; neither, and it has nothing to drive the browser with. Put in
+# once however often the worker is listened to.
+BINDING = "wolfSignedIn"
+SAYS_SIGNED_IN = f"""(() => {{
+  const say = async () => {BINDING}(String(
+    !!(await chrome.storage.session.get("accessToken")).accessToken ||
+    !!(await chrome.storage.local.get("diskRefreshToken")).diskRefreshToken));
+  if (!globalThis.wolfSays) {{
+    globalThis.wolfSays = (changed) => ("accessToken" in changed || "diskRefreshToken" in changed)
+      && say();
+    chrome.storage.onChanged.addListener(globalThis.wolfSays);
+  }}
+  say();
+}})()"""
 
 
 class Running(Protocol):
-    """A browser that was started: whether it is still there, and how to make it go."""
+    """A browser that was started: whether it is still there, and how to make it go. Whether
+    it was started not saying it is driven, as for a person to sign in, is `undeclared`."""
+
+    undeclared: bool
 
     @property
     def returncode(self) -> int | None: ...
@@ -65,11 +85,14 @@ type Starter = Callable[[Sequence[str], Path], Awaitable[Running]]
 
 
 class Cdp:
-    """One connection of the DevTools protocol: each call is answered by its id."""
+    """One connection of the DevTools protocol: each call is answered by its id. What the other
+    end says unasked goes to `heard`, and `gone` is set once it is not there any more."""
 
     def __init__(self, link: ClientConnection) -> None:
         self._link, self._ids = link, count(1)
         self._waiting: dict[int, asyncio.Future[dict[str, Any]]] = {}
+        self.heard: Callable[[str, dict[str, Any]], None] = lambda _method, _params: None
+        self.gone = asyncio.Event()
         self._reading = asyncio.create_task(self._read())
 
     @classmethod
@@ -99,6 +122,9 @@ class Cdp:
         try:
             async for raw in self._link:
                 message = json.loads(raw)
+                if "method" in message:
+                    self.heard(message["method"], message.get("params", {}))
+                    continue
                 answer = self._waiting.pop(message.get("id", 0), None)
                 if answer is None or answer.done():
                     continue
@@ -110,6 +136,7 @@ class Cdp:
             # Cut without a goodbye, as when the browser is killed: the same as gone.
             pass
         finally:
+            self.gone.set()
             # The tab or the browser is gone: nobody is left waiting for an answer.
             for answer in self._waiting.values():
                 if not answer.done():
@@ -166,8 +193,8 @@ def _screen() -> dict[str, str]:
 class _Group:
     """The processes of a browser, which are many: they share a group and go together."""
 
-    def __init__(self, process: asyncio.subprocess.Process) -> None:
-        self._process = process
+    def __init__(self, process: asyncio.subprocess.Process, undeclared: bool) -> None:
+        self._process, self.undeclared = process, undeclared
 
     @property
     def returncode(self) -> int | None:
@@ -188,6 +215,7 @@ class _Left:
 
     def __init__(self, profile: Path, pid: int) -> None:
         self._profile, self._pid = profile, pid
+        self.undeclared = _undeclared(pid)
 
     @property
     def returncode(self) -> int | None:
@@ -221,7 +249,7 @@ async def start(command: Sequence[str], profile: Path) -> Running:
         stderr=asyncio.subprocess.DEVNULL,
         start_new_session=True,
     )
-    return _Group(process)
+    return _Group(process, UNDECLARED in command)
 
 
 class ManagedBrowser:
@@ -233,8 +261,10 @@ class ManagedBrowser:
         self._command, self._profile, self._idle, self._start = command, profile, idle, starter
         self._process: Running | None = None
         self._port = 0
-        # Started for a person to sign in: it does not say it is driven, so no agent drives it.
-        self.signing_in = False
+        # Whether its Claude extension was last seen signed in, and who is told when that changes.
+        self.signed_in: bool | None = None
+        self.changed: Callable[[], None] = lambda: None
+        self._listening: asyncio.Task[None] | None = None
         self._opening = asyncio.Lock()
         # Who is looking at it or driving it by hand, and when somebody last needed it.
         self._holders = 0
@@ -244,20 +274,25 @@ class ManagedBrowser:
     def running(self) -> bool:
         return self._process is not None and self._process.returncode is None
 
+    @property
+    def signing_in(self) -> bool:
+        """Started for a person to sign in: it does not say it is driven, so no agent drives it."""
+        process = self._process
+        return process is not None and process.returncode is None and process.undeclared
+
     async def open(self, keep: bool = False) -> None:
         """Starts it unless it is up, and returns once it answers. One started for a person to
         sign in is started again as it always is, unless asked to `keep` it: an agent drives
         only a browser that says it is driven."""
         async with self._opening:
             self._used = time.monotonic()
-            if not self.running:
-                if not await self._adopt():
-                    await self._launch()
-                await self._tidy()
+            adopted = not self.running and await self._adopt()
             if self.signing_in and not keep:
                 await self.close()
-                await self._launch()
+            elif adopted:
                 await self._tidy()
+            if not self.running:
+                await self._launch(undeclared=False)
 
     async def sign_in(self) -> str:
         """Starts it again for a person to sign in, on the page where the Claude extension
@@ -265,9 +300,7 @@ class ManagedBrowser:
         async with self._opening:
             self._used = time.monotonic()
             await self.close()
-            self.signing_in = True
-            await self._launch()
-            await self._tidy()
+            await self._launch(undeclared=True)
         log.info("the browser is open for a person to sign in")
         return await self.visit(SIGN_IN_PAGE)
 
@@ -287,17 +320,19 @@ class ManagedBrowser:
                 "browser_busy",
                 "The profile of the browser is open in a window of this machine. Close it.",
             ) from error
-        self._process = _Left(self._profile, owner)
-        self.signing_in = _undeclared(owner)
         log.info("the browser left open on port %s is taken over", self._port)
+        self._opened(_Left(self._profile, owner))
         return True
 
-    async def _launch(self) -> None:
+    async def _launch(self, undeclared: bool) -> None:
+        """Starts it, saying it is driven or not, and returns once it answers, with the pages
+        it came up with closed."""
         # What a browser that was killed wrote is no port of the one about to start.
         with contextlib.suppress(FileNotFoundError):
             (self._profile / PORT_FILE).unlink()
-        command = [*self._command, UNDECLARED] if self.signing_in else self._command
-        process = self._process = await self._start(command, self._profile)
+        command = [*self._command, UNDECLARED] if undeclared else self._command
+        process = await self._start(command, self._profile)
+        self._process = process
         deadline = time.monotonic() + STARTS_WITHIN
         while time.monotonic() < deadline and process.returncode is None:
             self._port = _port(self._profile)
@@ -305,10 +340,19 @@ class ManagedBrowser:
                 if self._port:
                     await self._get("/json/version")
                     log.info("the browser is open, on port %s", self._port)
+                    self._opened(process)
+                    await self._tidy()
                     return
             await asyncio.sleep(0.3)
         await self.close()
         raise ApiError(502, "browser_failed", "The browser of this machine did not start.")
+
+    def _opened(self, process: Running) -> None:
+        """It answers: it is listened to, and said to be open for a person when it is."""
+        self._process = process
+        self._listening = asyncio.create_task(self._listen())
+        if process.undeclared:
+            self.changed()
 
     async def tabs(self) -> list[dict[str, Any]]:
         """Its pages, the one last brought forward first."""
@@ -352,8 +396,12 @@ class ManagedBrowser:
             self._used = time.monotonic()
 
     async def close(self) -> None:
-        process, self._process = self._process, None
-        self.signing_in = False
+        signing_in, process, self._process = self.signing_in, self._process, None
+        if self._listening is not None:
+            self._listening.cancel()
+            self._listening = None
+        if signing_in:
+            self.changed()
         if process is None or process.returncode is not None:
             return
         # Asked first, so it writes down its profile. Then made to, every process of it.
@@ -376,6 +424,50 @@ class ManagedBrowser:
                 self._used = time.monotonic()
             elif self.running and time.monotonic() - self._used >= self._idle:
                 await self.close()
+
+    async def _listen(self) -> None:
+        """Hears each start of the worker of its Claude extension, which says whether it is
+        signed in then and whenever that changes. Ends with the browser."""
+        workers: asyncio.Queue[str] = asyncio.Queue()
+
+        def started(method: str, params: dict[str, Any]) -> None:
+            target = params.get("targetInfo", {})
+            ours = target.get("type") == "service_worker" and target["url"].startswith(EXTENSION)
+            if method == "Target.targetCreated" and ours:
+                workers.put_nowait(target["targetId"])
+
+        with contextlib.suppress(ApiError, OSError):
+            async with self._door() as door:
+                door.heard = started
+                # A browser that leaves by itself ends the listening, as a closed one does.
+                ending = asyncio.create_task(door.gone.wait())
+                ending.add_done_callback(lambda _: workers.put_nowait(""))
+                only = [{"type": "service_worker"}]
+                await door.call("Target.setDiscoverTargets", discover=True, filter=only)
+                while target := await workers.get():
+                    # A worker gone before it was listened to: the next one says it.
+                    with contextlib.suppress(ApiError):
+                        await self._hear(target)
+
+    async def _hear(self, target: str) -> None:
+        """Listens to one worker of the extension until it is gone."""
+        worker = await Cdp.open(f"ws://127.0.0.1:{self._port}/devtools/page/{target}")
+
+        def said(method: str, params: dict[str, Any]) -> None:
+            if method == "Runtime.bindingCalled" and params.get("name") == BINDING:
+                signed_in = params.get("payload") == "true"
+                if signed_in != self.signed_in:
+                    self.signed_in = signed_in
+                    log.info("the Claude extension is signed %s", "in" if signed_in else "out")
+                    self.changed()
+
+        worker.heard = said
+        try:
+            await worker.call("Runtime.addBinding", name=BINDING)
+            await worker.call("Runtime.evaluate", expression=SAYS_SIGNED_IN)
+            await worker.gone.wait()
+        finally:
+            await worker.close()
 
     @contextlib.asynccontextmanager
     async def _door(self) -> AsyncIterator[Cdp]:

@@ -13,7 +13,9 @@ from typing import Any
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.http11 import Request, Response
 
-from wolf_api.browser import LOCK, PORT_FILE
+from wolf_api.browser import BINDING, EXTENSION, LOCK, PORT_FILE, UNDECLARED
+
+WORKER = f"{EXTENSION}service-worker-loader.js"
 
 
 def _hold(profile: Path) -> None:
@@ -32,9 +34,10 @@ class FakeBrowser:
 
     def __init__(self) -> None:
         self.returncode: int | None = None
+        self.undeclared = False
         self._gone = asyncio.Event()
         self.started: list[tuple[Sequence[str], Path]] = []
-        # Every call made on any of its connections, with what it was given.
+        # Every call made on itself and its pages, with what it was given.
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.stopped = False
         self.silent = False
@@ -43,6 +46,9 @@ class FakeBrowser:
         self.pages = [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}]
         # What each page looks like now, by its id.
         self.pictures: dict[str, bytes] = {"t1": b"first"}
+        # Whether its Claude extension holds a sign-in, as its worker says. None: it has none.
+        self.signed_in: bool | None = True
+        self._workers: set[ServerConnection] = set()
         self._server: Server | None = None
         self._port = 0
         self._profile: Path | None = None
@@ -50,6 +56,7 @@ class FakeBrowser:
 
     async def start(self, command: Sequence[str], profile: Path) -> FakeBrowser:
         self.started.append((command, profile))
+        self.undeclared = UNDECLARED in command
         self.returncode, self._profile = None, profile
         self._gone.clear()
         await asyncio.to_thread(_hold, profile)
@@ -92,18 +99,46 @@ class FakeBrowser:
             return {"cssVisualViewport": seen, "visualViewport": dots}
         return {}
 
+    def _then(self, page: str, method: str) -> dict[str, Any] | None:
+        """What it says unasked once a call is answered."""
+        if method == "Target.setDiscoverTargets" and self.signed_in is not None:
+            target = {"targetId": "w1", "type": "service_worker", "url": WORKER}
+            return {"method": "Target.targetCreated", "params": {"targetInfo": target}}
+        if method == "Runtime.evaluate" and page == "w1":
+            return self._says()
+        return None
+
+    def _says(self) -> dict[str, Any]:
+        payload = str(self.signed_in).lower()
+        return {"method": "Runtime.bindingCalled", "params": {"name": BINDING, "payload": payload}}
+
+    async def sign(self, signed_in: bool) -> None:
+        """The extension signs in or out, and its worker says so to whoever listens."""
+        self.signed_in = signed_in
+        for worker in self._workers:
+            await worker.send(json.dumps(self._says()))
+
     async def _talk(self, connection: ServerConnection) -> None:
         page = (connection.request.path if connection.request else "").rsplit("/", 1)[-1]
-        async for raw in connection:
-            call = json.loads(raw)
-            result = self._answer(page, call["method"], call.get("params", {}))
-            if call["method"] == "Page.close":
-                self.pages = [one for one in self.pages if one["id"] != page]
-            # Told last: whoever waits for a call finds what it did already done.
-            self.calls.append((call["method"], call.get("params", {})))
-            await connection.send(json.dumps({"id": call["id"], "result": result}))
-            if call["method"] == "Browser.close":
-                self._leave()
+        if page == "w1":
+            self._workers.add(connection)
+        try:
+            async for raw in connection:
+                call = json.loads(raw)
+                result = self._answer(page, call["method"], call.get("params", {}))
+                if call["method"] == "Page.close":
+                    self.pages = [one for one in self.pages if one["id"] != page]
+                # Told last: whoever waits for a call finds what it did already done. What is
+                # asked of the extension is not done on any page.
+                if page != "w1":
+                    self.calls.append((call["method"], call.get("params", {})))
+                await connection.send(json.dumps({"id": call["id"], "result": result}))
+                if said := self._then(page, call["method"]):
+                    await connection.send(json.dumps(said))
+                if call["method"] == "Browser.close":
+                    self._leave()
+        finally:
+            self._workers.discard(connection)
 
     def _leave(self) -> None:
         self.returncode = 0

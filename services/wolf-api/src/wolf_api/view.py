@@ -17,6 +17,7 @@ from wolf_contracts.api import (
     BROWSER_INPUT,
     BrowserInput,
     BrowserState,
+    BrowserStatus,
     BrowserTab,
     CloseTab,
     Go,
@@ -309,6 +310,13 @@ async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
         elif isinstance(asked, ShowTab | Scale) or free(wolf):
             with contextlib.suppress(ApiError, TimeoutError, OSError):
                 await viewing.act(asked)
+
+
+@router.get("/browser/status")
+async def status(wolf: Wolf) -> BrowserStatus:
+    if wolf.browser is None:
+        return BrowserStatus()
+    return BrowserStatus(signed_in=wolf.browser.signed_in, signing_in=wolf.browser.signing_in)
 
 
 @router.websocket("/browser")

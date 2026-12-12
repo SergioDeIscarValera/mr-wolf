@@ -187,15 +187,29 @@ def test_a_viewer_signs_in_on_a_browser_started_again_for_it(
     client: TestClient, fake: FakeBrowser
 ) -> None:
     with client.websocket_connect("/browser") as viewing:
-        assert viewing.receive_json()["signing_in"] is False
+        viewing.receive_json()
         viewing.send_json({"type": "sign_in"})
-        shown: dict[str, Any] = {}
-        while not shown.get("signing_in"):
+        shown: dict[str, Any] = {"tab": ""}
+        while {tab["id"]: tab["url"] for tab in shown.get("tabs", [])}.get(
+            shown["tab"]
+        ) != SIGN_IN_PAGE:
             # Its pictures come between what it says.
             if said := viewing.receive().get("text"):
                 shown = json.loads(said)
-        assert {tab["id"]: tab["url"] for tab in shown["tabs"]}[shown["tab"]] == SIGN_IN_PAGE
         assert fake.started[-1][0] == ["brave", UNDECLARED]
+        assert client.get("/browser/status").json()["signing_in"] is True
+
+
+def test_whether_the_claude_extension_is_signed_in_is_told_and_read(client: TestClient) -> None:
+    browser: ManagedBrowser = client.app.state.context.browser  # type: ignore[attr-defined]
+    assert client.get("/browser/status").json() == {"signed_in": None, "signing_in": False}
+    with client.websocket_connect("/changes") as listening:
+        browser.signed_in = False
+        # Told on the loop of the server, as the browser tells it.
+        assert client.portal is not None
+        client.portal.call(browser.changed)
+        assert listening.receive_json() == {"changed": "browser"}
+    assert client.get("/browser/status").json() == {"signed_in": False, "signing_in": False}
 
 
 def test_a_picture_is_asked_for_the_fast_way_and_smaller_when_the_viewer_says_so(

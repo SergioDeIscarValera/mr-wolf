@@ -70,6 +70,8 @@ def create_app(
         own = (data or Path(tempfile.gettempdir()) / "mr-wolf") / "browser"
         profile = settings.browser_profile or own
         browser = ManagedBrowser(settings.browser_command, profile)
+    if browser is not None:
+        browser.changed = lambda: changes.tell("browser")
     if not settings.terminal:
         terminals = None
     elif terminals is None and Terminals.available():
