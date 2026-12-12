@@ -682,7 +682,7 @@ async def test_screen_a_session_given_the_browser_later_shows_it_and_hands_it_ov
         assert await screen.js("!!by('button', 'Just watch')")
 
 
-async def test_screen_a_person_signs_in_on_a_browser_that_says_it_is_driven_only_to_agents(
+async def test_screen_a_browser_signed_out_of_claude_asks_for_a_sign_in_that_only_people_get(
     tmp_path: Path,
 ) -> None:
     async with staged(tmp_path) as stage:
@@ -694,22 +694,27 @@ async def test_screen_a_person_signs_in_on_a_browser_that_says_it_is_driven_only
             tab = await stage.remote.visit(str(stage.http.base_url.join("health")))
             page = await stage.remote.attach(tab)
             try:
-                said = await page.call("Runtime.evaluate", expression="navigator.webdriver")
-                return bool(said["result"]["value"])
+                return bool(await Screen(page).js("navigator.webdriver"))
             finally:
                 await page.close()
                 await stage.remote.shut(tab)
 
         await screen.page.call("Page.navigate", url=str(stage.http.base_url))
         await stage.open()
-        await screen.press("by('button', 'Show the panel of this session')")
-        await screen.press("by('button', 'Watch the browser')")
-        await stage.go("health")
+        await stage.remote.open()
         assert await driven()
+        # This browser has no Claude extension: what it would say, signed out, is said for it.
+        stage.remote.signed_in = False
+        stage.remote.changed()
 
-        await screen.press("by('button', 'Sign in to Claude')")
+        # Said in the chat, with nothing else to open or take: one press does it all.
+        await screen.until("!!by('[role=alert]', 'signed out of Claude')")
+        await screen.press("by('[role=alert] button', 'Sign in')")
         await screen.until("!!by('[role=status]', 'Open for you to sign in')")
+        assert await screen.js("!!by('button', 'Just watch')")
         assert not await driven()
+        # Not asked again while it is open for that.
+        assert await screen.js("!by('[role=alert]', 'signed out of Claude')")
 
         # An agent that needs it has it started again, saying it is driven.
         await stage.say(session)
