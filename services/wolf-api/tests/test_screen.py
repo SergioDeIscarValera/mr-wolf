@@ -321,6 +321,28 @@ async def test_screen_a_long_session_opened_draws_its_end_and_nothing_on_the_way
         assert await screen.js("window.drawn") <= 160
 
 
+async def test_screen_a_long_session_says_it_is_loading_and_never_that_it_is_empty(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session(*[wire.Text(text=f"Step {n} is done.") for n in range(1500)])
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.until("!!by('nav button', 'Fill the basket.')")
+        # What each frame of the page showed, from the moment the session is opened.
+        await screen.js(
+            """(window.seen = { empty: false, loading: false }, (function look() {
+              seen.empty ||= !!by('p', 'Nothing said yet.')
+              seen.loading ||= !!by('[role=status]', 'Loading the conversation')
+              requestAnimationFrame(look)
+            })(), true)"""
+        )
+        await stage.open()
+        await screen.until("!!by('p', 'Step 1499 is done.')")
+        assert await screen.js("seen") == {"empty": False, "loading": True}
+        assert await screen.js("!by('[role=status]', 'Loading the conversation')")
+
+
 @pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
 async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_arrive(
     tmp_path: Path, turns: int, slow: bool

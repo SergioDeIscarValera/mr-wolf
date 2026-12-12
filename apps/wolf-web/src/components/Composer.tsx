@@ -16,6 +16,8 @@ interface Props {
   /** The session the message goes to: what is written for it is kept until it is sent. */
   session?: string
   busy: boolean
+  /** What was said is still arriving: the message is written, and sent once it is here. */
+  loading?: boolean
   /** Text put in the message from elsewhere, such as the terminal; `n` changes with each. */
   draft?: { text: string; n: number }
   /** What sits beside the send button: the settings of the session. */
@@ -38,7 +40,7 @@ interface Attached {
   failed?: string
 }
 
-export function Composer({ session, busy, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
+export function Composer({ session, busy, loading, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
   const [text, setText] = useDraft(session)
   const [attached, setAttached] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)
@@ -78,7 +80,7 @@ export function Composer({ session, busy, draft, controls, onAttach, onPrompt, o
 
   const ready = attached.filter((one) => !one.failed)
   const waiting = ready.some((one) => !one.media)
-  const sendable = !waiting && (text.trim() !== '' || ready.length > 0)
+  const sendable = !loading && !waiting && (text.trim() !== '' || ready.length > 0)
   const submit = () => {
     if (!sendable) return
     onPrompt(text.trim(), ready.map((one) => one.media as Media))
@@ -142,7 +144,7 @@ export function Composer({ session, busy, draft, controls, onAttach, onPrompt, o
         ref={field}
         autoFocus={!touching()}
         aria-label={t('composer.message')}
-        placeholder={t(busy ? 'composer.busy' : 'composer.idle')}
+        placeholder={t(loading ? 'composer.loading' : busy ? 'composer.busy' : 'composer.idle')}
         rows={1}
         className="field-sizing-content block max-h-48 min-h-10 w-full resize-none bg-transparent px-3.5 pt-3 text-base leading-relaxed outline-none placeholder:text-muted-foreground md:text-sm"
         value={text}

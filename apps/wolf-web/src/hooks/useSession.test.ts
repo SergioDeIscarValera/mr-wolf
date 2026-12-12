@@ -60,3 +60,19 @@ test('a session that closed is not reconnected', () => {
   unmount()
   expect(sockets[0].close).toHaveBeenCalled()
 })
+
+test('a transcript is loaded once its stream said all there was, nothing included', () => {
+  const { result } = renderHook(() => useSession('a1'))
+  act(() => sockets[0].onopen?.())
+  expect(result.current.loaded).toBe(false)
+  act(() => sockets[0].onmessage?.({ data: '[]' }))
+  expect(result.current.loaded).toBe(true)
+  expect(result.current.transcript.items).toEqual([])
+
+  const other = renderHook(() => useSession('b2'))
+  act(() => {
+    sockets[1].receive(frame(1))
+    vi.advanceTimersByTime(20)
+  })
+  expect(other.result.current.loaded).toBe(true)
+})

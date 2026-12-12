@@ -46,7 +46,7 @@ const WAKE_EVERY = 30_000
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
 export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore }: Props) {
-  const { transcript, connected } = useSession(session.id)
+  const { transcript, connected, loaded } = useSession(session.id)
   const { items, queue, versions, busy, since, last, context, tasks, gauges } = transcript
   // Settings change between turns: not while one runs, nor while a message waits for one.
   const settled = !busy && queue.length === 0
@@ -224,7 +224,13 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         }}
       >
         <div ref={said} className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4 sm:py-6">
-          {items.length === 0 && (
+          {!loaded && (
+            <p role="status" className="m-auto flex items-center gap-2 text-muted-foreground">
+              <Spinner className="size-4" />
+              {t('chat.loading')}
+            </p>
+          )}
+          {loaded && items.length === 0 && (
             <div className="m-auto text-center text-muted-foreground">
               <p className="text-sm text-foreground">{t('chat.empty.title')}</p>
               <p>{t('chat.empty.body', { project: session.project })}</p>
@@ -320,6 +326,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           <Composer
             session={session.id}
             busy={busy}
+            loading={!loaded}
             draft={draft}
             controls={
               <>

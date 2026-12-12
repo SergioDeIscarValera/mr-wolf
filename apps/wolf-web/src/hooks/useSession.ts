@@ -6,10 +6,14 @@ import { EMPTY, add } from '@/lib/transcript'
 const RETRY_MS = 1000
 const FINAL = [1000, 4404]
 
-/** The transcript of one session, kept through dropped connections. Key the caller by `id`. */
+/**
+ * The transcript of one session, kept through dropped connections, and whether it holds all
+ * there was once opened. Key the caller by `id`.
+ */
 export function useSession(id: string) {
   const [transcript, setTranscript] = useState(EMPTY)
   const [connected, setConnected] = useState(false)
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     let last = 0
@@ -25,6 +29,7 @@ export function useSession(id: string) {
       const frames = waiting
       waiting = []
       setTranscript((seen) => add(seen, frames))
+      setLoaded(true)
     }
 
     const connect = () => {
@@ -32,6 +37,7 @@ export function useSession(id: string) {
       socket.onopen = () => setConnected(true)
       socket.onmessage = (message) => {
         const frames = JSON.parse(message.data) as Frame[]
+        if (frames.length === 0) return setLoaded(true)
         last = frames[frames.length - 1].seq
         waiting = waiting.concat(frames)
         drawing ||= requestAnimationFrame(draw)
@@ -51,5 +57,5 @@ export function useSession(id: string) {
     }
   }, [id])
 
-  return { transcript, connected }
+  return { transcript, connected, loaded }
 }

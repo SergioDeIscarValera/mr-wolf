@@ -69,9 +69,11 @@ test('a reader at the end stays there however what was said moves, and one who w
 })
 
 test('a reader who went up is taken to the end by the message they send', async () => {
-  vi.spyOn(api, 'stream').mockImplementation(() => ({ close: vi.fn() }) as unknown as WebSocket)
+  const socket = { close: vi.fn() } as unknown as WebSocket
+  vi.spyOn(api, 'stream').mockImplementation(() => socket)
   const sent = vi.spyOn(api, 'send').mockResolvedValue(undefined)
   render(<Chat session={SESSION} onChange={() => undefined} onTurn={() => undefined} />)
+  act(() => socket.onmessage?.({ data: '[]' } as MessageEvent))
   const box = document.querySelector('.overflow-y-auto') as HTMLElement
   Object.defineProperty(box, 'scrollHeight', { value: 2000, configurable: true })
   Object.defineProperty(box, 'clientHeight', { value: 300, configurable: true })

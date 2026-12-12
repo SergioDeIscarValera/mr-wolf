@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import App from '@/App'
@@ -9,6 +9,11 @@ const SESSION = { id: 'a1', project: 'car', state: 'idle', active_at: 1 } as con
 let socket: { onmessage?: (message: { data: string }) => void; close: () => void }
 const receive = (...events: Frame['event'][]) =>
   events.forEach((event, index) => socket.onmessage?.({ data: JSON.stringify([{ seq: index + 1, event }]) }))
+/** What a new session's stream opens with: all there was, which is nothing. */
+const opened = async () => {
+  await waitFor(() => expect(socket.onmessage).toBeTypeOf('function'))
+  act(() => socket.onmessage?.({ data: '[]' }))
+}
 
 beforeEach(() => {
   let sessions: (typeof SESSION)[] = []
@@ -42,6 +47,7 @@ test('a session opens from a project, takes a prompt and asks before using a too
   await waitFor(() => expect(vi.mocked(api.options).mock.results[0]?.type).toBe('return'))
   await user.click(await screen.findByRole('button', { name: 'New session in car' }))
   expect(api.open).toHaveBeenCalledWith({ project: 'car', model: 'haiku', effort: 'medium', browser: undefined })
+  await opened()
   await user.type(await screen.findByLabelText('Message'), 'Clean the car.{Enter}')
   expect(api.send).toHaveBeenCalledWith('a1', { type: 'prompt', text: 'Clean the car.', media: [] })
 
