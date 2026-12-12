@@ -132,6 +132,8 @@ class BrowserState(Message):
     height: int
     # Whether the viewer may drive it now: not while a session is at work on it.
     control: bool
+    # Whether it runs as for a person signing in: not saying it is driven, until an agent is.
+    signing_in: bool = False
 
 
 class ShowTab(Message):
@@ -205,8 +207,15 @@ class Go(Message):
     to: Literal["address", "back", "forward", "reload"] = "address"
 
 
+class SignIn(Message):
+    """Opens the browser again as for a person, and on where the Claude extension signs in. A
+    site that turns away a browser that says it is driven lets the person through."""
+
+    type: Literal["sign_in"] = "sign_in"
+
+
 type BrowserInput = Annotated[
-    ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go,
+    ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn,
     Field(discriminator="type"),
 ]
 
