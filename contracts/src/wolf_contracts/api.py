@@ -107,7 +107,7 @@ class JobChange(Message):
 
 
 # What a listener is told has changed. It then reads that list again.
-type Changed = Literal["projects", "sessions", "jobs"]
+type Changed = Literal["projects", "sessions", "jobs", "browser"]
 
 
 class Change(Message):
@@ -133,6 +133,15 @@ class BrowserState(Message):
     # Whether the viewer may drive it now: not while a session is at work on it.
     control: bool
     # Whether it runs as for a person signing in: not saying it is driven, until an agent is.
+    signing_in: bool = False
+
+
+class BrowserStatus(Message):
+    """Whether the Claude extension of the browser of this machine is signed in, which an agent
+    needs to drive it. Unknown until that browser was opened once."""
+
+    signed_in: bool | None = None
+    # Whether it is open for a person to sign in, as `BrowserState` says to its viewers.
     signing_in: bool = False
 
 
@@ -366,6 +375,7 @@ def schema() -> dict[str, Any]:
         JobChange,
         Change,
         BrowserState,
+        BrowserStatus,
         TerminalWritten,
         Options,
         RewindRequest,

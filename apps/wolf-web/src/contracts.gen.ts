@@ -9,7 +9,7 @@
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Changed".
  */
-export type Changed = "projects" | "sessions" | "jobs";
+export type Changed = "projects" | "sessions" | "jobs" | "browser";
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Effort".
@@ -96,6 +96,17 @@ export interface BrowserTab {
   id: string;
   title?: string;
   url?: string;
+}
+/**
+ * Whether the Claude extension of the browser of this machine is signed in, which an agent
+ * needs to drive it. Unknown until that browser was opened once.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserStatus".
+ */
+export interface BrowserStatus {
+  signed_in?: boolean | null;
+  signing_in?: boolean;
 }
 /**
  * One message of the stream of changes: which list is no longer what the reader holds.
