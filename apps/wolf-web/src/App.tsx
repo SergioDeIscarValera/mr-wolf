@@ -14,6 +14,7 @@ import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
+import { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
 import { loadedTerminal, preloadTerminal } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
@@ -21,7 +22,11 @@ import { cn } from '@/lib/utils'
 // As wide as the chat and what stands beside it are shown together.
 const WIDE = '(min-width: 1024px)'
 
+// How many conversations are kept to show at once when opened again.
+const KEPT = 8
+
 export default function App({ onLogout }: { onLogout?: () => void }) {
+  const [conversations] = useState(() => new Conversations(KEPT))
   const { projects, sessions, jobs, usage, options, browser: extension, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   // The list of jobs takes the place of the chat while it is asked for.
@@ -116,6 +121,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     run(async () => {
       await api.close(id)
       forgetDraft(id)
+      conversations.forget(id)
       await refresh()
     })
   const change = useCallback(
@@ -256,6 +262,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               draft={draft}
               archived={archived}
               onRestore={restore}
+              conversations={conversations}
             />
           </div>
         ) : (

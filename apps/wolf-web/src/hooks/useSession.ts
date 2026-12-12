@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Frame } from '@/contracts.gen'
 import { api } from '@/lib/api'
+import type { Conversations } from '@/lib/conversations'
 import { EMPTY, add } from '@/lib/transcript'
 
 const RETRY_MS = 1000
@@ -10,13 +11,17 @@ const FINAL = [1000, 4404]
  * The transcript of one session, kept through dropped connections, and whether it holds all
  * there was once opened. Key the caller by `id`.
  */
-export function useSession(id: string) {
-  const [transcript, setTranscript] = useState(EMPTY)
+export function useSession(id: string, conversations?: Conversations) {
+  const [transcript, setTranscript] = useState(() => conversations?.get(id) ?? EMPTY)
   const [dropped, setDropped] = useState(false)
-  const [loaded, setLoaded] = useState(false)
+  const [loaded, setLoaded] = useState(() => conversations?.get(id) !== undefined)
 
   useEffect(() => {
-    let last = 0
+    if (loaded) conversations?.keep(id, transcript)
+  }, [conversations, id, loaded, transcript])
+
+  useEffect(() => {
+    let last = conversations?.get(id)?.last ?? 0
     let socket: WebSocket
     let retry: ReturnType<typeof setTimeout>
     let left = false
@@ -55,7 +60,7 @@ export function useSession(id: string) {
       cancelAnimationFrame(drawing)
       socket.close()
     }
-  }, [id])
+  }, [conversations, id])
 
   return { transcript, dropped, loaded }
 }

@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import type { Frame } from '@/contracts.gen'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
+import { Conversations } from '@/lib/conversations'
 
 class FakeSocket {
   onopen?: () => void
@@ -83,4 +84,24 @@ test('a transcript is loaded once its stream said all there was, nothing include
     vi.advanceTimersByTime(20)
   })
   expect(other.result.current.loaded).toBe(true)
+})
+
+test('a conversation read before shows at once, and its stream starts after what it held', () => {
+  const conversations = new Conversations(8)
+  const first = renderHook(() => useSession('a1', conversations))
+  act(() => {
+    sockets[0].receive(frame(1), frame(2))
+    vi.advanceTimersByTime(20)
+  })
+  first.unmount()
+
+  const again = renderHook(() => useSession('a1', conversations))
+  expect(again.result.current.loaded).toBe(true)
+  expect(again.result.current.transcript.items.map(({ seq }) => seq)).toEqual([1, 2])
+  expect(api.stream).toHaveBeenLastCalledWith('a1', 2)
+  act(() => {
+    sockets[1].receive(frame(3))
+    vi.advanceTimersByTime(20)
+  })
+  expect(again.result.current.transcript.items.map(({ seq }) => seq)).toEqual([1, 2, 3])
 })

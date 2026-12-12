@@ -371,6 +371,36 @@ async def test_screen_a_session_opening_on_a_slow_link_never_says_it_reconnects(
         assert await screen.js("seen") == {"reconnecting": False}
 
 
+async def test_screen_a_conversation_read_before_shows_at_once_with_what_came_since(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        other = await stage.session()
+        long = await stage.session(*[wire.Text(text=f"Step {n} is done.") for n in range(1500)])
+        await stage.http.patch(f"/api/sessions/{other}", json={"title": "The Bonnie situation"})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('p', 'Step 1499 is done.')")
+        await screen.press("by('nav button', 'The Bonnie situation')")
+        await screen.until("!!by('h2', 'The Bonnie situation')")
+        await stage.say(long, wire.Text(text="And the tyres."))
+
+        await screen.js(
+            """(window.seen = { loading: false }, (function look() {
+              seen.loading ||= !!by('[role=status]', 'Loading the conversation')
+              requestAnimationFrame(look)
+            })(), true)"""
+        )
+        began = await screen.js("performance.now()")
+        await stage.open()
+        await screen.until("!!by('p', 'Step 1499 is done.')")
+        shown = await screen.js("performance.now()") - began
+        await screen.until("!!by('p', 'And the tyres.')")
+        print(f"a conversation of 1500 steps shown again in {shown:.0f} ms")
+        assert await screen.js("seen") == {"loading": False}
+
+
 @pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
 async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_arrive(
     tmp_path: Path, turns: int, slow: bool

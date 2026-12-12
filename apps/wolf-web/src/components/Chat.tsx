@@ -14,6 +14,7 @@ import type { Command, Options, RewindRequest, SessionChange, SessionInfo, Versi
 import { useKept } from '@/hooks/useKept'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
+import type { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
 import { browsing } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
@@ -34,6 +35,8 @@ interface Props {
   /** The session or its project is archived: it is read, not written to, until brought back. */
   archived?: boolean
   onRestore?: (session: SessionInfo) => void
+  /** Where the conversations read last are kept, to show this one at once when opened again. */
+  conversations?: Conversations
 }
 
 const NEAR_PX = 80
@@ -45,8 +48,8 @@ const PAGE = 150
 const WAKE_EVERY = 30_000
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore }: Props) {
-  const { transcript, dropped, loaded } = useSession(session.id)
+export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore, conversations }: Props) {
+  const { transcript, dropped, loaded } = useSession(session.id, conversations)
   const { items, queue, versions, busy, since, last, context, tasks, gauges } = transcript
   // Settings change between turns: not while one runs, nor while a message waits for one.
   const settled = !busy && queue.length === 0
