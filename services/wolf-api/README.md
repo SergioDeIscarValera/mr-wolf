@@ -163,6 +163,17 @@ What the viewer does on the picture, pointer and keys, is done on the page,
 but only while no session is at work on the browser: it is the agent's until
 its turn ends or it stops to ask. Looking at another tab is always allowed.
 
+Started on the DevTools port, it tells every page it is driven, and some sites
+turn it away for that: claude.ai asks it to prove it is a person and never
+lets it through. So the Claude extension cannot sign in again from there once
+it lost its sign-in. A viewer who holds it can ask to sign in: it starts again
+with `--disable-blink-features=AutomationControlled`, on the page where the
+extension signs in, and says to no page that it is driven. It stays so while
+somebody watches it and nobody else needs it. The next turn of an agent starts
+it again as it always runs, and so does any start after it closed: no agent
+drives a browser that hides it is driven, a browser left open so by an earlier
+run included, known by how it was started.
+
 ## The terminal of a session
 
 With `WOLF_TERMINAL` on, `WS /sessions/{id}/terminal` starts the login shell of
