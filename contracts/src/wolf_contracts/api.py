@@ -125,6 +125,7 @@ class BrowserTab(Message):
 class BrowserState(Message):
     """What a viewer of the browser is told beside its picture, which comes as bytes."""
 
+    type: Literal["state"] = "state"
     tabs: list[BrowserTab]
     # The tab that is shown, and the size of its page in its own pixels.
     tab: str
@@ -132,6 +133,13 @@ class BrowserState(Message):
     height: int
     # Whether the viewer may drive it now: not while a session is at work on it.
     control: bool
+
+
+class BrowserClipboard(Message):
+    """What a viewer copied or cut on the page, for the clipboard of their own machine."""
+
+    type: Literal["clipboard"] = "clipboard"
+    text: str
 
 
 class BrowserStatus(Message):
@@ -197,6 +205,11 @@ class Key(Message):
     text: str = ""
     # Alt 1, Control 2, Meta 4, Shift 8, added up.
     modifiers: int = 0
+    # What the key does to the page as the system of the viewer means it, Command+C on a Mac
+    # as Control+C elsewhere. A copy or a cut answers with a `BrowserClipboard`.
+    commands: list[Literal["selectAll", "undo", "redo", "cut", "copy"]] = Field(
+        default_factory=list
+    )
 
 
 class TypeText(Message):
@@ -373,6 +386,7 @@ def schema() -> dict[str, Any]:
         JobChange,
         Change,
         BrowserState,
+        BrowserClipboard,
         BrowserStatus,
         TerminalWritten,
         Options,

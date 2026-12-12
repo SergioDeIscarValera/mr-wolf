@@ -4,6 +4,7 @@ from pydantic import ValidationError
 from wolf_contracts.api import (
     BROWSER_INPUT,
     TERMINAL_INPUT,
+    BrowserClipboard,
     BrowserState,
     BrowserTab,
     CloseTab,
@@ -150,7 +151,24 @@ def test_a_viewer_is_told_what_the_browser_shows_and_says_what_to_do_with_it() -
     assert BROWSER_INPUT.validate_python({"type": "scale", "scale": 0.5}) == Scale(scale=0.5)
     with pytest.raises(ValidationError):
         BROWSER_INPUT.validate_python({"type": "scale", "scale": 0.1})
-    assert {"BrowserState", "BrowserInput", "Pointer"} <= schema()["$defs"].keys()
+    assert {"BrowserState", "BrowserClipboard", "BrowserInput", "Pointer"} <= schema()[
+        "$defs"
+    ].keys()
+
+
+def test_a_key_carries_what_it_edits_and_only_what_a_page_knows_how_to() -> None:
+    copy = {"type": "key", "kind": "down", "key": "c", "modifiers": 4, "commands": ["copy"]}
+    assert BROWSER_INPUT.validate_python(copy) == Key(
+        kind="down", key="c", modifiers=4, commands=["copy"]
+    )
+    with pytest.raises(ValidationError):
+        BROWSER_INPUT.validate_python(copy | {"commands": ["deleteEverything"]})
+    told = BrowserClipboard(text="The Bonnie situation").model_dump_json()
+    assert '"type":"clipboard"' in told
+    assert (
+        '"type":"state"'
+        in BrowserState(tabs=[], tab="", width=0, height=0, control=False).model_dump_json()
+    )
 
 
 def test_a_terminal_is_sized_and_given_one_line_to_leave_at_its_prompt() -> None:

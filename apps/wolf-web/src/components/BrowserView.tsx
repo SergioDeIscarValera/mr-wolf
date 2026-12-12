@@ -3,8 +3,9 @@ import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import type { BrowserInput, BrowserState } from '@/contracts.gen'
+import type { BrowserClipboard, BrowserInput, BrowserState, Key as KeyInput } from '@/contracts.gen'
 import { api } from '@/lib/api'
+import { copy } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 import { type Key, t } from '@/lib/i18n'
 
@@ -31,6 +32,19 @@ const small =
 /** Alt 1, Control 2, Meta 4, Shift 8, added up, as the browser on the other side counts them. */
 const modifiers = (event: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) =>
   (event.altKey ? 1 : 0) + (event.ctrlKey ? 2 : 0) + (event.metaKey ? 4 : 0) + (event.shiftKey ? 8 : 0)
+
+const copied = (said: BrowserState | BrowserClipboard): said is BrowserClipboard => said.type === 'clipboard'
+
+type Edit = NonNullable<KeyInput['commands']>[number]
+const EDITS: Record<string, Edit> = { a: 'selectAll', c: 'copy', x: 'cut', y: 'redo' }
+
+/** What a shortcut edits on the page, with Command on a Mac as with Control elsewhere. */
+function edits(event: KeyboardEvent): Edit[] {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return []
+  const key = event.key.toLowerCase()
+  if (key === 'z') return [event.shiftKey ? 'redo' : 'undo']
+  return key in EDITS ? [EDITS[key]] : []
+}
 
 /** What a key types, when it types anything: a character, or the end of a line. */
 function typed(event: KeyboardEvent) {
@@ -97,7 +111,9 @@ export function BrowserView({
       opened.onopen = () => kept() < 1 && opened.send(JSON.stringify({ type: 'scale', scale: kept() }))
       opened.onmessage = (message) => {
         if (typeof message.data === 'string') {
-          setState(JSON.parse(message.data) as BrowserState)
+          const said = JSON.parse(message.data) as BrowserState | BrowserClipboard
+          if (copied(said)) void copy(said.text)
+          else setState(said)
           return
         }
         // Drawn, or not a picture at all: either way the next one may come. One at a time,
@@ -164,6 +180,7 @@ export function BrowserView({
     // Pasting is the browser's own gesture here: its text is sent whole by `onPaste`.
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') return
     event.preventDefault()
+    const commands = kind === 'down' ? edits(event) : []
     send({
       type: 'key',
       kind,
@@ -172,7 +189,13 @@ export function BrowserView({
       key_code: event.keyCode,
       text: kind === 'down' ? typed(event) : '',
       modifiers: modifiers(event),
+      ...(commands.length > 0 && { commands }),
     })
+  }
+  const copySelected = () => {
+    const key = { type: 'key', key: 'c', code: 'KeyC', key_code: 67, modifiers: 2 } as const
+    send({ ...key, kind: 'down', commands: ['copy'] })
+    send({ ...key, kind: 'up' })
   }
 
   return (
@@ -241,6 +264,9 @@ export function BrowserView({
             <Icon name="tab_close_right" className="text-[1.125rem]!" />
           </button>
         )}
+        <button className={small} aria-label={t('view.copy')} title={t('view.copy')} disabled={!hand} onClick={copySelected}>
+          <Icon name="content_copy" className="text-[1.125rem]!" />
+        </button>
         <Select value={String(scale)} onValueChange={(next) => size(Number(next))}>
           <SelectTrigger aria-label={t('view.scale')} title={t('view.scale')} className="h-7! min-w-0 gap-1 px-2 text-xs">
             <SelectValue />
