@@ -974,6 +974,35 @@ async def test_screen_enter_sends_under_a_mouse_and_starts_a_line_under_a_finger
             assert await screen.js(f"{field}.value") == ""
 
 
+async def test_screen_a_message_half_written_waits_for_its_session_through_a_reload(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        other = await stage.session()
+        await stage.http.patch(f"/api/sessions/{other}", json={"title": "The Bonnie situation"})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        field = "document.querySelector('textarea')"
+        await screen.js(f"({field}.focus(), true)")
+        await screen.page.call("Input.insertText", text="Clean the car.")
+
+        await screen.press("by('nav button', 'The Bonnie situation')")
+        await screen.until("!!by('h2', 'The Bonnie situation')")
+        assert await screen.js(f"{field}.value") == ""
+        await screen.page.call("Page.reload")
+        await stage.open()
+        await screen.until(f"{field}.value === 'Clean the car.'")
+
+        await screen.js(f"({field}.focus(), true)")
+        await screen.enter()
+        await screen.until("!!by('p', 'Clean the car.')")
+        await screen.page.call("Page.reload")
+        await stage.open()
+        assert await screen.js(f"{field}.value") == ""
+
+
 async def test_screen_a_message_sent_while_the_agent_works_waits_its_turn_and_reads_in_place(
     tmp_path: Path,
 ) -> None:

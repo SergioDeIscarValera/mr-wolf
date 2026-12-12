@@ -304,6 +304,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           </p>
         )}
         <Composer
+          session={session.id}
           busy={busy}
           draft={draft}
           controls={

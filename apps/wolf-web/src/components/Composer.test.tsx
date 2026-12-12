@@ -119,3 +119,24 @@ test('while the agent works a message is still sent, to wait its turn, and the w
   await user.click(screen.getByRole('button', { name: 'Stop' }))
   expect(on.onStop).toHaveBeenCalledTimes(1)
 })
+
+test('what is written to a session waits for it, and is gone once sent', async () => {
+  const user = userEvent.setup()
+  const on = { onAttach: vi.fn(), onPrompt: vi.fn(), onStop: vi.fn() }
+  const first = render(<Composer session="a1" busy={false} {...on} />)
+  await user.type(screen.getByLabelText('Message'), 'Clean the car.')
+  first.unmount()
+
+  const other = render(<Composer session="b2" busy={false} {...on} />)
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('')
+  other.unmount()
+
+  const again = render(<Composer session="a1" busy={false} {...on} />)
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Clean the car.')
+  await user.type(screen.getByLabelText('Message'), '{Enter}')
+  expect(on.onPrompt).toHaveBeenCalledWith('Clean the car.', [])
+  again.unmount()
+
+  render(<Composer session="a1" busy={false} {...on} />)
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('')
+})

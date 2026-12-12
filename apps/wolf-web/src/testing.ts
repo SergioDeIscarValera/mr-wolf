@@ -1,4 +1,7 @@
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
 
 // jsdom matches no media query, and has no way to ask: every page it draws is wide, under a mouse.
 vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }))
+
+// What one test leaves in the browser, a draft among it, is no part of the next.
+beforeEach(() => localStorage.clear())

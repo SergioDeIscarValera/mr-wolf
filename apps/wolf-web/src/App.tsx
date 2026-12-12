@@ -10,6 +10,7 @@ import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
 import type { SessionChange } from '@/contracts.gen'
 import { useChoice } from '@/hooks/useChoice'
+import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
@@ -111,6 +112,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const close = (id: string) =>
     run(async () => {
       await api.close(id)
+      forgetDraft(id)
       await refresh()
     })
   const change = useCallback(

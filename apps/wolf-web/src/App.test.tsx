@@ -56,6 +56,22 @@ test('a session opens from a project, takes a prompt and asks before using a too
   unmount()
 })
 
+test('a session closed takes what was being written to it along', async () => {
+  const user = userEvent.setup()
+  const { unmount } = render(<App />)
+  await waitFor(() => expect(vi.mocked(api.options).mock.results[0]?.type).toBe('return'))
+  await user.click(await screen.findByRole('button', { name: 'New session in car' }))
+  await user.type(await screen.findByLabelText('Message'), 'Clean the car.')
+  expect(localStorage.getItem('wolf.draft.a1')).toBe('Clean the car.')
+
+  vi.spyOn(api, 'close').mockResolvedValue()
+  await user.click(screen.getByRole('button', { name: 'Close New session' }))
+  await user.click(await screen.findByRole('button', { name: 'Close it' }))
+  await waitFor(() => expect(api.close).toHaveBeenCalledWith('a1'))
+  await waitFor(() => expect(localStorage.getItem('wolf.draft.a1')).toBeNull())
+  unmount()
+})
+
 test('a failure of the engine is said, and the models arrive once it works again', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.mocked(api.options).mockRejectedValueOnce(new Error('Not logged in.'))
@@ -69,7 +85,6 @@ test('a failure of the engine is said, and the models arrive once it works again
 })
 
 test('the projects and sessions are put away on a wide screen, and stay away the next time', async () => {
-  localStorage.clear()
   const user = userEvent.setup()
   const first = render(<App />)
   const side = () => screen.getByRole('navigation', { name: 'Projects and sessions' })
