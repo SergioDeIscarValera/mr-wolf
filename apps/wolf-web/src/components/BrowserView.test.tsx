@@ -147,6 +147,18 @@ test('tabs are closed from the view, this one or all the others, once the person
   ])
 })
 
+test('the person signs in to Claude from the view once it is theirs, and is told how the browser runs', async () => {
+  render(<BrowserView />)
+  tell()
+  const signIn = screen.getByRole('button', { name: 'Sign in to Claude' }) as HTMLButtonElement
+  expect(signIn.disabled).toBe(true)
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  await userEvent.click(signIn)
+  expect(sent()).toEqual([{ type: 'sign_in' }])
+  tell({ signing_in: true })
+  expect(screen.getByText(/Open for you to sign in/)).toBeTruthy()
+})
+
 test('the size of the picture this viewer chose is asked for again by every connection', () => {
   localStorage.setItem('wolf.view.scale', '0.5')
   render(<BrowserView />)

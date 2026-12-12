@@ -54,7 +54,7 @@ export type Command =
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "BrowserInput".
  */
-export type BrowserInput = ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go;
+export type BrowserInput = ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TerminalInput".
@@ -86,6 +86,7 @@ export interface BrowserState {
   width: number;
   height: number;
   control: boolean;
+  signing_in?: boolean;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -783,6 +784,16 @@ export interface Seen {
 export interface ShowTab {
   type?: "tab";
   id: string;
+}
+/**
+ * Opens the browser again as for a person, and on where the Claude extension signs in. A
+ * site that turns away a browser that says it is driven lets the person through.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "SignIn".
+ */
+export interface SignIn {
+  type?: "sign_in";
 }
 /**
  * Text put in whole: what is pasted, or written by a keyboard that sends no keys.

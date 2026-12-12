@@ -233,6 +233,15 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
             ))}
           </SelectContent>
         </Select>
+        <button
+          className={small}
+          aria-label={t('view.sign_in')}
+          title={t('view.sign_in.hint')}
+          disabled={!hand}
+          onClick={() => send({ type: 'sign_in' })}
+        >
+          <Icon name="login" className="text-[1.125rem]!" />
+        </button>
         <Button
           size="sm"
           variant={hand ? 'default' : 'outline'}
@@ -251,7 +260,7 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
         )}
       </header>
       <p className="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs text-muted-foreground" role="status">
-        {failed ? t(FAILURES[failed] ?? 'view.failed') : !state ? t('view.opening') : !state.control ? t('view.busy') : hand ? t('view.yours') : t('view.watching')}
+        {failed ? t(FAILURES[failed] ?? 'view.failed') : !state ? t('view.opening') : !state.control ? t('view.busy') : state.signing_in ? t('view.signing') : hand ? t('view.yours') : t('view.watching')}
         {failed && failed !== NO_BROWSER && (
           <Button size="xs" variant="outline" className="ml-auto" onClick={again}>
             {t('view.retry')}

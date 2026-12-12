@@ -682,6 +682,41 @@ async def test_screen_a_session_given_the_browser_later_shows_it_and_hands_it_ov
         assert await screen.js("!!by('button', 'Just watch')")
 
 
+async def test_screen_a_person_signs_in_on_a_browser_that_says_it_is_driven_only_to_agents(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        session = await stage.session()
+        screen = stage.screen
+
+        async def driven() -> bool:
+            """What a page of the server browser is told: whether the browser is driven."""
+            tab = await stage.remote.visit(str(stage.http.base_url.join("health")))
+            page = await stage.remote.attach(tab)
+            try:
+                said = await page.call("Runtime.evaluate", expression="navigator.webdriver")
+                return bool(said["result"]["value"])
+            finally:
+                await page.close()
+                await stage.remote.shut(tab)
+
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await stage.go("health")
+        assert await driven()
+
+        await screen.press("by('button', 'Sign in to Claude')")
+        await screen.until("!!by('[role=status]', 'Open for you to sign in')")
+        assert not await driven()
+
+        # An agent that needs it has it started again, saying it is driven.
+        await stage.say(session)
+        assert await driven()
+        await screen.until("!by('[role=status]', 'Open for you to sign in')")
+
+
 async def test_screen_a_browser_an_earlier_run_left_open_is_taken_over_with_its_tabs() -> None:
     profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "left"
     first = ManagedBrowser([*COMMAND, *HEADLESS], profile)
