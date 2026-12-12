@@ -1,3 +1,4 @@
+import json
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,7 +13,7 @@ from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api import view
 from wolf_api.app import create_app
-from wolf_api.browser import ManagedBrowser
+from wolf_api.browser import SIGN_IN_PAGE, UNDECLARED, ManagedBrowser
 from wolf_api.fake import FakeBrowser
 from wolf_api.settings import Settings
 from wolf_contracts.engine import PermissionRequest, UsageReported, Window
@@ -180,6 +181,21 @@ def test_a_viewer_of_a_browser_with_no_page_opens_one_by_going_somewhere(
         shown = viewing.receive_json()
         assert shown["tabs"] == [{"id": "n1", "title": "", "url": "https://oil.example"}]
         assert shown["tab"] == "n1"
+
+
+def test_a_viewer_signs_in_on_a_browser_started_again_for_it(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    with client.websocket_connect("/browser") as viewing:
+        assert viewing.receive_json()["signing_in"] is False
+        viewing.send_json({"type": "sign_in"})
+        shown: dict[str, Any] = {}
+        while not shown.get("signing_in"):
+            # Its pictures come between what it says.
+            if said := viewing.receive().get("text"):
+                shown = json.loads(said)
+        assert {tab["id"]: tab["url"] for tab in shown["tabs"]}[shown["tab"]] == SIGN_IN_PAGE
+        assert fake.started[-1][0] == ["brave", UNDECLARED]
 
 
 def test_a_picture_is_asked_for_the_fast_way_and_smaller_when_the_viewer_says_so(

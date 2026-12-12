@@ -42,6 +42,12 @@ STARTS_WITHIN = 30
 EMPTY = ("about:blank", "chrome://newtab/")
 # What a browser leaves in its profile: the port it was given, and who holds the profile.
 PORT_FILE, LOCK = "DevToolsActivePort", "SingletonLock"
+# A browser on the DevTools port says to every page that it is driven, and some sites, the
+# one the Claude extension signs in on among them, turn it away for that. While a person signs
+# in, it does not say so.
+UNDECLARED = "--disable-blink-features=AutomationControlled"
+# Where the Claude extension, as its store publishes it, offers to sign in.
+SIGN_IN_PAGE = "chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/options.html"
 
 
 class Running(Protocol):
@@ -129,6 +135,14 @@ def _owner(profile: Path) -> int | None:
     if host != socket.gethostname() or not pid.isdigit() or not _alive(int(pid)):
         return None
     return int(pid)
+
+
+def _undeclared(pid: int) -> bool:
+    """Whether the browser of that process was started not saying it is driven."""
+    try:
+        return UNDECLARED.encode() in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+    except OSError:
+        return False
 
 
 def _port(profile: Path) -> int:
@@ -219,6 +233,8 @@ class ManagedBrowser:
         self._command, self._profile, self._idle, self._start = command, profile, idle, starter
         self._process: Running | None = None
         self._port = 0
+        # Started for a person to sign in: it does not say it is driven, so no agent drives it.
+        self.signing_in = False
         self._opening = asyncio.Lock()
         # Who is looking at it or driving it by hand, and when somebody last needed it.
         self._holders = 0
@@ -228,15 +244,32 @@ class ManagedBrowser:
     def running(self) -> bool:
         return self._process is not None and self._process.returncode is None
 
-    async def open(self) -> None:
-        """Starts it unless it is up, and returns once it answers."""
+    async def open(self, keep: bool = False) -> None:
+        """Starts it unless it is up, and returns once it answers. One started for a person to
+        sign in is started again as it always is, unless asked to `keep` it: an agent drives
+        only a browser that says it is driven."""
         async with self._opening:
             self._used = time.monotonic()
-            if self.running:
-                return
-            if not await self._adopt():
+            if not self.running:
+                if not await self._adopt():
+                    await self._launch()
+                await self._tidy()
+            if self.signing_in and not keep:
+                await self.close()
                 await self._launch()
+                await self._tidy()
+
+    async def sign_in(self) -> str:
+        """Starts it again for a person to sign in, on the page where the Claude extension
+        does, and says which tab that is."""
+        async with self._opening:
+            self._used = time.monotonic()
+            await self.close()
+            self.signing_in = True
+            await self._launch()
             await self._tidy()
+        log.info("the browser is open for a person to sign in")
+        return await self.visit(SIGN_IN_PAGE)
 
     async def _adopt(self) -> bool:
         """Takes over the browser an earlier run left on the profile. One that holds the
@@ -255,6 +288,7 @@ class ManagedBrowser:
                 "The profile of the browser is open in a window of this machine. Close it.",
             ) from error
         self._process = _Left(self._profile, owner)
+        self.signing_in = _undeclared(owner)
         log.info("the browser left open on port %s is taken over", self._port)
         return True
 
@@ -262,7 +296,8 @@ class ManagedBrowser:
         # What a browser that was killed wrote is no port of the one about to start.
         with contextlib.suppress(FileNotFoundError):
             (self._profile / PORT_FILE).unlink()
-        process = self._process = await self._start(self._command, self._profile)
+        command = [*self._command, UNDECLARED] if self.signing_in else self._command
+        process = self._process = await self._start(command, self._profile)
         deadline = time.monotonic() + STARTS_WITHIN
         while time.monotonic() < deadline and process.returncode is None:
             self._port = _port(self._profile)
@@ -318,6 +353,7 @@ class ManagedBrowser:
 
     async def close(self) -> None:
         process, self._process = self._process, None
+        self.signing_in = False
         if process is None or process.returncode is not None:
             return
         # Asked first, so it writes down its profile. Then made to, every process of it.
