@@ -6,8 +6,10 @@ import type { Media } from '@/contracts.gen'
 import { t } from '@/lib/i18n'
 
 // Under a finger the keyboard has no Shift to hold for a new line: there Enter is one, and the
-// button sends.
+// button sends. Nor is the field focused unasked: a phone raises its keyboard for a field that
+// holds the focus whenever the page wakes it, as a film leaving the whole screen does.
 const TOUCH = '(pointer: coarse)'
+const touching = () => window.matchMedia(TOUCH).matches
 
 interface Props {
   busy: boolean
@@ -82,7 +84,7 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, on
     setText('')
   }
   const onKeyDown = (event: KeyboardEvent) => {
-    const typed = event.shiftKey || event.nativeEvent.isComposing || window.matchMedia(TOUCH).matches
+    const typed = event.shiftKey || event.nativeEvent.isComposing || touching()
     if (event.key === 'Enter' && !typed) {
       event.preventDefault()
       submit()
@@ -135,7 +137,7 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, on
       )}
       <textarea
         ref={field}
-        autoFocus
+        autoFocus={!touching()}
         aria-label={t('composer.message')}
         placeholder={t(busy ? 'composer.busy' : 'composer.idle')}
         rows={1}

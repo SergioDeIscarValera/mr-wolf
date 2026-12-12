@@ -98,6 +98,17 @@ test('under a finger Enter starts a new line, and the button sends', async () =>
   expect(onPrompt).toHaveBeenCalledWith('Clean the car.\nThen the house.', [])
 })
 
+test('the message is ready to write under a mouse, and waits for a finger to touch it', () => {
+  composer()
+  expect(document.activeElement).toBe(screen.getByLabelText('Message'))
+  cleanup()
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) => ({ matches: query === '(pointer: coarse)', media: query }) as MediaQueryList,
+  )
+  composer()
+  expect(document.activeElement).not.toBe(screen.getByLabelText('Message'))
+})
+
 test('while the agent works a message is still sent, to wait its turn, and the work can be stopped', async () => {
   const user = userEvent.setup()
   const on = { onAttach: vi.fn(), onPrompt: vi.fn(), onStop: vi.fn() }
