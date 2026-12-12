@@ -1091,3 +1091,26 @@ async def test_screen_a_film_handed_over_plays_again_from_wherever_the_person_ta
         for second in (29.5, 1, 15):
             went = await screen.js(SEEK.replace("SECOND", str(second)))
             assert abs(went - second) < 0.5, f"asked for {second}s, it went to {went}s"
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="no ffmpeg to make the film")
+async def test_screen_a_film_played_under_a_finger_leaves_the_message_unfocused(
+    tmp_path: Path,
+) -> None:
+    data = base64.b64encode(film(tmp_path / "film.webm", 3)).decode()
+    shared = wire.MediaShared(media=[wire.Media(mime="video/webm", name="film.webm", data=data)])
+    async with staged(tmp_path) as stage:
+        await stage.session(shared)
+        screen = stage.screen
+        await screen.page.call("Emulation.setTouchEmulationEnabled", enabled=True)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("document.querySelector('video')?.readyState >= 1")
+        # A phone raises its keyboard for whatever field holds the focus once the page wakes it,
+        # as a film leaving the whole screen does: no field may hold it untouched.
+        writing = "document.activeElement === document.querySelector('textarea')"
+        assert not await screen.js(writing)
+        await screen.tap("document.querySelector('video')")
+        await screen.js("document.querySelector('video').play().then(() => true)")
+        await screen.js("(document.querySelector('video').pause(), true)")
+        assert not await screen.js(writing)
