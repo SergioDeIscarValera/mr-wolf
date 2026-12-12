@@ -249,9 +249,10 @@ class Stage:
         raise AssertionError("the turn never ended")
 
     async def open(self) -> None:
-        """The person opens that session from the sidebar."""
+        """The person opens that session from the sidebar, and it is there to read."""
         await self.screen.press("by('nav button', 'Fill the basket.')")
         await self.screen.until("!!by('section', 'Session in car')")
+        await self.screen.until("!by('[role=status]', 'Loading the conversation')")
 
     async def go(self, path: str) -> None:
         """The person, with the browser of the server in their hand and no tab open in it,
