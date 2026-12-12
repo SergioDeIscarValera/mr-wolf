@@ -4,6 +4,29 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.13.1 (2026-12-12)
+
+The browser of the server signs in to Claude again from afar, and the
+repository keeps its dependencies and branches in order by itself.
+
+- **Sign in from the chat.** When the Claude extension of the browser of the
+  server loses its sign-in, the chat of a session that holds that browser says
+  so above the message, with a Sign in button. One press opens the browser as
+  for a person, on the page where the extension signs in: started without
+  telling pages it is driven, so claude.ai lets it through. The next turn of an
+  agent starts it again as it always runs.
+- **Heard, not asked.** The API hears the extension sign in or out the moment
+  it does, through a listener in its worker, and tells the web on
+  `WS /changes`. Nothing polls: the web reads `GET /browser/status` once when
+  it connects and then only when told.
+- **Patched dependencies.** `cross-spawn` 7.1.2 and `minimatch` 11.0.10 close
+  the open Dependabot alerts.
+- **Security fixes and CodeQL.** `tools/setup_github.sh` switches on
+  Dependabot security updates and CodeQL code scanning.
+- **Back-merge branches cleaned up.** A release deletes the `backmerge/*`
+  branches that merged themselves, and the branch cleanup no longer fails on a
+  branch already gone.
+
 ## v0.13.0 (2026-12-08)
 
 Messages sent while the agent works, messages edited or said again, and long
