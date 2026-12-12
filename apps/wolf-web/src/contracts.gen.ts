@@ -75,12 +75,23 @@ export interface Access {
   authenticated: boolean;
 }
 /**
+ * What a viewer copied or cut on the page, for the clipboard of their own machine.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserClipboard".
+ */
+export interface BrowserClipboard {
+  type?: "clipboard";
+  text: string;
+}
+/**
  * What a viewer of the browser is told beside its picture, which comes as bytes.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "BrowserState".
  */
 export interface BrowserState {
+  type?: "state";
   tabs: BrowserTab[];
   tab: string;
   width: number;
@@ -752,6 +763,7 @@ export interface Key {
   key_code?: number;
   text?: string;
   modifiers?: number;
+  commands?: ("selectAll" | "undo" | "redo" | "cut" | "copy")[];
 }
 /**
  * The pointer over the picture. `x` and `y` go from 0 to 1 across it.

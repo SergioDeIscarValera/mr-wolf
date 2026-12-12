@@ -66,6 +66,7 @@ def test_a_viewer_is_told_what_the_browser_shows_and_sent_its_picture_when_it_ch
     assert client.get("/options").json()["watchable"] is True
     with client.websocket_connect("/browser") as viewing:
         assert viewing.receive_json() == {
+            "type": "state",
             "tabs": [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}],
             "tab": "t1",
             "width": 1000,
