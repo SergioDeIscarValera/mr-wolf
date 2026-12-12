@@ -344,6 +344,33 @@ async def test_screen_a_long_session_says_it_is_loading_and_never_that_it_is_emp
         assert await screen.js("!by('[role=status]', 'Loading the conversation')")
 
 
+async def test_screen_a_session_opening_on_a_slow_link_never_says_it_reconnects(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session(wire.Text(text="The basket is ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.until("!!by('nav button', 'Fill the basket.')")
+        await screen.page.call("Network.enable")
+        await screen.page.call(
+            "Network.emulateNetworkConditions",
+            offline=False,
+            latency=600,
+            downloadThroughput=250_000,
+            uploadThroughput=250_000,
+        )
+        await screen.js(
+            """(window.seen = { reconnecting: false }, (function look() {
+              seen.reconnecting ||= document.body.innerText.includes('Reconnecting')
+              requestAnimationFrame(look)
+            })(), true)"""
+        )
+        await stage.open()
+        await screen.until("!!by('p', 'The basket is ready.')")
+        assert await screen.js("seen") == {"reconnecting": False}
+
+
 @pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
 async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_arrive(
     tmp_path: Path, turns: int, slow: bool

@@ -12,7 +12,7 @@ const FINAL = [1000, 4404]
  */
 export function useSession(id: string) {
   const [transcript, setTranscript] = useState(EMPTY)
-  const [connected, setConnected] = useState(false)
+  const [dropped, setDropped] = useState(false)
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export function useSession(id: string) {
 
     const connect = () => {
       socket = api.stream(id, last)
-      socket.onopen = () => setConnected(true)
+      socket.onopen = () => setDropped(false)
       socket.onmessage = (message) => {
         const frames = JSON.parse(message.data) as Frame[]
         if (frames.length === 0) return setLoaded(true)
@@ -43,7 +43,7 @@ export function useSession(id: string) {
         drawing ||= requestAnimationFrame(draw)
       }
       socket.onclose = (event) => {
-        setConnected(false)
+        setDropped(true)
         if (!left && !FINAL.includes(event.code)) retry = setTimeout(connect, RETRY_MS)
       }
     }
@@ -57,5 +57,5 @@ export function useSession(id: string) {
     }
   }, [id])
 
-  return { transcript, connected, loaded }
+  return { transcript, dropped, loaded }
 }

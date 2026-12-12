@@ -34,13 +34,14 @@ test('a dropped connection resumes after the last frame it saw', () => {
     sockets[0].receive(frame(1), frame(2))
     vi.advanceTimersByTime(20)
   })
-  expect(result.current.connected).toBe(true)
+  expect(result.current.dropped).toBe(false)
   expect(result.current.transcript.items.map(({ seq }) => seq)).toEqual([1, 2])
 
   act(() => {
     sockets[0].onclose?.({ code: 1006 })
-    vi.advanceTimersByTime(1000)
   })
+  expect(result.current.dropped).toBe(true)
+  act(() => vi.advanceTimersByTime(1000))
   expect(api.stream).toHaveBeenLastCalledWith('a1', 2)
   act(() => {
     sockets[1].receive(frame(3))
@@ -56,9 +57,16 @@ test('a session that closed is not reconnected', () => {
     vi.advanceTimersByTime(5000)
   })
   expect(sockets).toHaveLength(1)
-  expect(result.current.connected).toBe(false)
+  expect(result.current.dropped).toBe(true)
   unmount()
   expect(sockets[0].close).toHaveBeenCalled()
+})
+
+test('a connection still opening is not one dropped', () => {
+  const { result } = renderHook(() => useSession('a1'))
+  expect(result.current.dropped).toBe(false)
+  act(() => sockets[0].onopen?.())
+  expect(result.current.dropped).toBe(false)
 })
 
 test('a transcript is loaded once its stream said all there was, nothing included', () => {
