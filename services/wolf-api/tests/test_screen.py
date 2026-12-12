@@ -249,9 +249,10 @@ class Stage:
         raise AssertionError("the turn never ended")
 
     async def open(self) -> None:
-        """The person opens that session from the sidebar."""
+        """The person opens that session from the sidebar, and it is there to read."""
         await self.screen.press("by('nav button', 'Fill the basket.')")
         await self.screen.until("!!by('section', 'Session in car')")
+        await self.screen.until("!by('[role=status]', 'Loading the conversation')")
 
     async def go(self, path: str) -> None:
         """The person, with the browser of the server in their hand and no tab open in it,
@@ -319,6 +320,85 @@ async def test_screen_a_long_session_opened_draws_its_end_and_nothing_on_the_way
         # The end it shows and the button to see what came before: not every page of the
         # session on its way there.
         assert await screen.js("window.drawn") <= 160
+
+
+async def test_screen_a_long_session_says_it_is_loading_and_never_that_it_is_empty(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session(*[wire.Text(text=f"Step {n} is done.") for n in range(1500)])
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.until("!!by('nav button', 'Fill the basket.')")
+        # What each frame of the page showed, from the moment the session is opened.
+        await screen.js(
+            """(window.seen = { empty: false, loading: false }, (function look() {
+              seen.empty ||= !!by('p', 'Nothing said yet.')
+              seen.loading ||= !!by('[role=status]', 'Loading the conversation')
+              requestAnimationFrame(look)
+            })(), true)"""
+        )
+        await stage.open()
+        await screen.until("!!by('p', 'Step 1499 is done.')")
+        assert await screen.js("seen") == {"empty": False, "loading": True}
+        assert await screen.js("!by('[role=status]', 'Loading the conversation')")
+
+
+async def test_screen_a_session_opening_on_a_slow_link_never_says_it_reconnects(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session(wire.Text(text="The basket is ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.until("!!by('nav button', 'Fill the basket.')")
+        await screen.page.call("Network.enable")
+        await screen.page.call(
+            "Network.emulateNetworkConditions",
+            offline=False,
+            latency=600,
+            downloadThroughput=250_000,
+            uploadThroughput=250_000,
+        )
+        await screen.js(
+            """(window.seen = { reconnecting: false }, (function look() {
+              seen.reconnecting ||= document.body.innerText.includes('Reconnecting')
+              requestAnimationFrame(look)
+            })(), true)"""
+        )
+        await stage.open()
+        await screen.until("!!by('p', 'The basket is ready.')")
+        assert await screen.js("seen") == {"reconnecting": False}
+
+
+async def test_screen_a_conversation_read_before_shows_at_once_with_what_came_since(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        other = await stage.session()
+        long = await stage.session(*[wire.Text(text=f"Step {n} is done.") for n in range(1500)])
+        await stage.http.patch(f"/api/sessions/{other}", json={"title": "The Bonnie situation"})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('p', 'Step 1499 is done.')")
+        await screen.press("by('nav button', 'The Bonnie situation')")
+        await screen.until("!!by('h2', 'The Bonnie situation')")
+        await stage.say(long, wire.Text(text="And the tyres."))
+
+        await screen.js(
+            """(window.seen = { loading: false }, (function look() {
+              seen.loading ||= !!by('[role=status]', 'Loading the conversation')
+              requestAnimationFrame(look)
+            })(), true)"""
+        )
+        began = await screen.js("performance.now()")
+        await stage.open()
+        await screen.until("!!by('p', 'Step 1499 is done.')")
+        shown = await screen.js("performance.now()") - began
+        await screen.until("!!by('p', 'And the tyres.')")
+        print(f"a conversation of 1500 steps shown again in {shown:.0f} ms")
+        assert await screen.js("seen") == {"loading": False}
 
 
 @pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
@@ -491,6 +571,30 @@ async def test_screen_a_session_archived_from_its_row_waits_in_the_archive_until
         assert back["archived"] is False
 
 
+async def test_screen_an_archived_project_is_read_from_the_archive_and_stays_there(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session(wire.Text(text="The car is clean."))
+        await stage.http.patch("/api/projects/car", json={"archived": True})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Archived, 1')")
+        await screen.press("by('nav button', 'car')")
+        await stage.open()
+        await screen.until("!!by('p', 'The car is clean.')")
+        assert await screen.js("!!by('[role=status]', 'Archived: here to read')")
+        assert await screen.js("!document.querySelector('textarea')")
+        await asyncio.sleep(0.5)
+        assert (await stage.http.get("/api/projects")).json() == [{"name": "car", "archived": True}]
+
+        await screen.press("by('[role=status] button', 'Bring back')")
+        await screen.until("!!document.querySelector('textarea')")
+        assert (await stage.http.get("/api/projects")).json() == [
+            {"name": "car", "archived": False}
+        ]
+
+
 async def test_screen_a_session_renamed_in_its_row_is_listed_under_its_new_name(
     tmp_path: Path,
 ) -> None:
@@ -597,6 +701,86 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
                 break
             await asyncio.sleep(0.05)
         assert len(await stage.remote.tabs()) == 1
+        await remote.close()
+
+
+# A field that fills the page of the server browser, with something written in it.
+FIELD = """document.body.innerHTML = '<textarea id=field style="width:100vw;height:100vh;'
+  + 'font:32px sans-serif">The Bonnie situation</textarea>'; 'ready'"""
+
+
+@pytest.mark.parametrize("modifier", [2, 4], ids=["control", "command"])
+async def test_screen_what_is_copied_in_the_browser_is_the_persons_to_paste_and_back(
+    tmp_path: Path, modifier: int
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        origin = str(stage.http.base_url).rstrip("/")
+        clipboard = ["clipboardReadWrite", "clipboardSanitizedWrite"]
+        await screen.page.call("Browser.grantPermissions", origin=origin, permissions=clipboard)
+        await screen.page.call("Page.navigate", url=origin)
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await stage.go("health")
+        health: list[dict[str, Any]] = []
+        for _ in range(100):
+            health = [tab for tab in await stage.remote.tabs() if tab["url"].endswith("/health")]
+            if health:
+                break
+            await asyncio.sleep(0.05)
+        remote = await stage.remote.attach(health[0]["id"])
+        typed = "document.getElementById('field')?.value"
+        holds = "navigator.clipboard.readText().then((held) => held === {!r})".format
+
+        async def remotely(expression: str) -> Any:
+            said = await remote.call("Runtime.evaluate", expression=expression, returnByValue=True)
+            return said["result"].get("value")
+
+        async def shortcut(key: str, *commands: str) -> None:
+            """The key with Control, or with Command on a Mac, whose own browser does `commands`."""
+            code, held = f"Key{key.upper()}", {"modifiers": modifier, "commands": list(commands)}
+            for kind in ("rawKeyDown", "keyUp"):
+                await screen.page.call(
+                    "Input.dispatchKeyEvent",
+                    type=kind,
+                    key=key,
+                    code=code,
+                    windowsVirtualKeyCode=ord(key.upper()),
+                    **held,
+                )
+
+        for _ in range(100):
+            if await remotely("location.pathname === '/health'"):
+                break
+            await asyncio.sleep(0.05)
+        await remotely(FIELD)
+        await screen.until(f"{PICTURE}.getBoundingClientRect().width > 0")
+        await screen.press(PICTURE)
+        for _ in range(100):
+            if await remotely("document.activeElement.id === 'field'"):
+                break
+            await asyncio.sleep(0.05)
+
+        await shortcut("a")
+        await shortcut("c")
+        await screen.until(holds("The Bonnie situation"))
+        assert await remotely(typed) == "The Bonnie situation"
+
+        await screen.js("navigator.clipboard.writeText(' and the car').then(() => true)")
+        await remotely("field.setSelectionRange(field.value.length, field.value.length)")
+        await shortcut("v", "paste")
+        for _ in range(100):
+            if await remotely(typed) == "The Bonnie situation and the car":
+                break
+            await asyncio.sleep(0.05)
+        assert await remotely(typed) == "The Bonnie situation and the car"
+
+        await shortcut("a")
+        await shortcut("x")
+        await screen.until(holds("The Bonnie situation and the car"))
+        assert await remotely(typed) == ""
         await remote.close()
 
 
@@ -894,6 +1078,35 @@ async def test_screen_enter_sends_under_a_mouse_and_starts_a_line_under_a_finger
             assert await screen.js(f"{field}.value") == ""
 
 
+async def test_screen_a_message_half_written_waits_for_its_session_through_a_reload(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        other = await stage.session()
+        await stage.http.patch(f"/api/sessions/{other}", json={"title": "The Bonnie situation"})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        field = "document.querySelector('textarea')"
+        await screen.js(f"({field}.focus(), true)")
+        await screen.page.call("Input.insertText", text="Clean the car.")
+
+        await screen.press("by('nav button', 'The Bonnie situation')")
+        await screen.until("!!by('h2', 'The Bonnie situation')")
+        assert await screen.js(f"{field}.value") == ""
+        await screen.page.call("Page.reload")
+        await stage.open()
+        await screen.until(f"{field}.value === 'Clean the car.'")
+
+        await screen.js(f"({field}.focus(), true)")
+        await screen.enter()
+        await screen.until("!!by('p', 'Clean the car.')")
+        await screen.page.call("Page.reload")
+        await stage.open()
+        assert await screen.js(f"{field}.value") == ""
+
+
 async def test_screen_a_message_sent_while_the_agent_works_waits_its_turn_and_reads_in_place(
     tmp_path: Path,
 ) -> None:
@@ -1091,3 +1304,26 @@ async def test_screen_a_film_handed_over_plays_again_from_wherever_the_person_ta
         for second in (29.5, 1, 15):
             went = await screen.js(SEEK.replace("SECOND", str(second)))
             assert abs(went - second) < 0.5, f"asked for {second}s, it went to {went}s"
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="no ffmpeg to make the film")
+async def test_screen_a_film_played_under_a_finger_leaves_the_message_unfocused(
+    tmp_path: Path,
+) -> None:
+    data = base64.b64encode(film(tmp_path / "film.webm", 3)).decode()
+    shared = wire.MediaShared(media=[wire.Media(mime="video/webm", name="film.webm", data=data)])
+    async with staged(tmp_path) as stage:
+        await stage.session(shared)
+        screen = stage.screen
+        await screen.page.call("Emulation.setTouchEmulationEnabled", enabled=True)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("document.querySelector('video')?.readyState >= 1")
+        # A phone raises its keyboard for whatever field holds the focus once the page wakes it,
+        # as a film leaving the whole screen does: no field may hold it untouched.
+        writing = "document.activeElement === document.querySelector('textarea')"
+        assert not await screen.js(writing)
+        await screen.tap("document.querySelector('video')")
+        await screen.js("document.querySelector('video').play().then(() => true)")
+        await screen.js("(document.querySelector('video').pause(), true)")
+        assert not await screen.js(writing)

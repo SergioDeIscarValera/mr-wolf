@@ -15,8 +15,8 @@ beforeEach(() => {
   vi.spyOn(api, 'stream').mockImplementation(() => socket)
 })
 
-const chat = () =>
-  render(<Chat session={{ id: 'a1', project: 'car', state: 'idle' }} onChange={() => undefined} onTurn={() => undefined} />)
+const chat = (id = 'a1') =>
+  render(<Chat session={{ id, project: 'car', state: 'idle' }} onChange={() => undefined} onTurn={() => undefined} />)
 
 test('a person writing to an idle session wakes it once, not at every key', async () => {
   const wake = vi.spyOn(api, 'wake').mockResolvedValue(undefined)
@@ -32,7 +32,7 @@ test('nothing wakes a session at work, nor a message emptied', async () => {
   act(() => socket.onmessage?.({ data: JSON.stringify([prompt]) } as MessageEvent))
   await userEvent.type(screen.getByLabelText('Message'), 'And the tyres.')
   cleanup()
-  chat()
+  chat('b2')
   await userEvent.type(screen.getByLabelText('Message'), '   ')
   expect(wake).not.toHaveBeenCalled()
 })

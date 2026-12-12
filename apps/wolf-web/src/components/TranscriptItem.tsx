@@ -94,7 +94,7 @@ export const TranscriptItem = memo(function TranscriptItem({
     case 'text':
       return (
         <div className="text-sm">
-          <Markdown>{item.text}</Markdown>
+          <Markdown of={item} />
         </div>
       )
     case 'tool':

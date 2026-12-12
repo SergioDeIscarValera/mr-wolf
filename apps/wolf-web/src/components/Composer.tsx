@@ -3,14 +3,21 @@ import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import type { Media } from '@/contracts.gen'
+import { useDraft } from '@/hooks/useDraft'
 import { t } from '@/lib/i18n'
 
 // Under a finger the keyboard has no Shift to hold for a new line: there Enter is one, and the
-// button sends.
+// button sends. Nor is the field focused unasked: a phone raises its keyboard for a field that
+// holds the focus whenever the page wakes it, as a film leaving the whole screen does.
 const TOUCH = '(pointer: coarse)'
+const touching = () => window.matchMedia(TOUCH).matches
 
 interface Props {
+  /** The session the message goes to: what is written for it is kept until it is sent. */
+  session?: string
   busy: boolean
+  /** What was said is still arriving: the message is written, and sent once it is here. */
+  loading?: boolean
   /** Text put in the message from elsewhere, such as the terminal; `n` changes with each. */
   draft?: { text: string; n: number }
   /** What sits beside the send button: the settings of the session. */
@@ -33,8 +40,8 @@ interface Attached {
   failed?: string
 }
 
-export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
-  const [text, setText] = useState('')
+export function Composer({ session, busy, loading, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
+  const [text, setText] = useDraft(session)
   const [attached, setAttached] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -73,7 +80,7 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, on
 
   const ready = attached.filter((one) => !one.failed)
   const waiting = ready.some((one) => !one.media)
-  const sendable = !waiting && (text.trim() !== '' || ready.length > 0)
+  const sendable = !loading && !waiting && (text.trim() !== '' || ready.length > 0)
   const submit = () => {
     if (!sendable) return
     onPrompt(text.trim(), ready.map((one) => one.media as Media))
@@ -82,7 +89,7 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, on
     setText('')
   }
   const onKeyDown = (event: KeyboardEvent) => {
-    const typed = event.shiftKey || event.nativeEvent.isComposing || window.matchMedia(TOUCH).matches
+    const typed = event.shiftKey || event.nativeEvent.isComposing || touching()
     if (event.key === 'Enter' && !typed) {
       event.preventDefault()
       submit()
@@ -135,9 +142,9 @@ export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, on
       )}
       <textarea
         ref={field}
-        autoFocus
+        autoFocus={!touching()}
         aria-label={t('composer.message')}
-        placeholder={t(busy ? 'composer.busy' : 'composer.idle')}
+        placeholder={t(loading ? 'composer.loading' : busy ? 'composer.busy' : 'composer.idle')}
         rows={1}
         className="field-sizing-content block max-h-48 min-h-10 w-full resize-none bg-transparent px-3.5 pt-3 text-base leading-relaxed outline-none placeholder:text-muted-foreground md:text-sm"
         value={text}

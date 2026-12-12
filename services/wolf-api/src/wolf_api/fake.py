@@ -46,6 +46,8 @@ class FakeBrowser:
         self.pages = [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}]
         # What each page looks like now, by its id.
         self.pictures: dict[str, bytes] = {"t1": b"first"}
+        # What a page says is selected on it, whatever it is asked to work out.
+        self.selected = ""
         # Whether its Claude extension holds a sign-in, as its worker says. None: it has none.
         self.signed_in: bool | None = True
         self._workers: set[ServerConnection] = set()
@@ -92,6 +94,8 @@ class FakeBrowser:
             if self.blind:
                 return {}
             return {"data": base64.b64encode(self.pictures.get(page, b"")).decode()}
+        if method == "Runtime.evaluate":
+            return {"result": {"type": "string", "value": self.selected}}
         if method == "Page.getLayoutMetrics":
             seen = {"clientWidth": 1000, "clientHeight": 500, "pageX": 0, "pageY": 240}
             # A screen with five dots to every four pixels of the page.

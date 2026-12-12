@@ -390,6 +390,11 @@ class LiveSession:
         return self.state == "busy" or bool(self._queued)
 
     @property
+    def said(self) -> int:
+        """How many frames its transcript holds."""
+        return self._count
+
+    @property
     def info(self) -> SessionInfo:
         return SessionInfo(
             id=self.id,

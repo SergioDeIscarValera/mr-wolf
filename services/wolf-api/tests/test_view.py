@@ -66,6 +66,7 @@ def test_a_viewer_is_told_what_the_browser_shows_and_sent_its_picture_when_it_ch
     assert client.get("/options").json()["watchable"] is True
     with client.websocket_connect("/browser") as viewing:
         assert viewing.receive_json() == {
+            "type": "state",
             "tabs": [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}],
             "tab": "t1",
             "width": 1000,
@@ -111,6 +112,27 @@ def test_what_the_viewer_does_on_the_picture_is_done_on_the_page(
         viewing.send_json({"type": "pointer", "kind": "down", "x": 5, "y": 0})
         viewing.send_json({"type": "go", "to": "reload"})
         assert done(client, fake, "Page.reload") == {}
+
+
+def test_what_the_viewer_copies_or_cuts_is_sent_back_for_their_own_clipboard(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    fake.selected = "The Bonnie situation"
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        copy = {"type": "key", "kind": "down", "key": "c", "modifiers": 4, "commands": ["copy"]}
+        viewing.send_json(copy)
+        assert viewing.receive_json() == {"type": "clipboard", "text": "The Bonnie situation"}
+        assert done(client, fake, "Input.dispatchKeyEvent")["commands"] == ["copy"]
+
+        # Nothing selected: what the viewer holds stays theirs.
+        fake.selected = ""
+        fake.calls.clear()
+        viewing.send_json(copy | {"commands": ["cut"]})
+        assert done(client, fake, "Input.dispatchKeyEvent")["commands"] == ["cut"]
+        fake.pictures["t1"] = b"cut"
+        assert viewing.receive_bytes() == b"cut"
 
 
 def test_the_browser_is_the_agents_while_a_session_works_on_it_and_the_viewers_when_it_asks(

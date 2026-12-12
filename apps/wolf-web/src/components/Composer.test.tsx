@@ -98,6 +98,17 @@ test('under a finger Enter starts a new line, and the button sends', async () =>
   expect(onPrompt).toHaveBeenCalledWith('Clean the car.\nThen the house.', [])
 })
 
+test('the message is ready to write under a mouse, and waits for a finger to touch it', () => {
+  composer()
+  expect(document.activeElement).toBe(screen.getByLabelText('Message'))
+  cleanup()
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) => ({ matches: query === '(pointer: coarse)', media: query }) as MediaQueryList,
+  )
+  composer()
+  expect(document.activeElement).not.toBe(screen.getByLabelText('Message'))
+})
+
 test('while the agent works a message is still sent, to wait its turn, and the work can be stopped', async () => {
   const user = userEvent.setup()
   const on = { onAttach: vi.fn(), onPrompt: vi.fn(), onStop: vi.fn() }
@@ -107,4 +118,38 @@ test('while the agent works a message is still sent, to wait its turn, and the w
   expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
   await user.click(screen.getByRole('button', { name: 'Stop' }))
   expect(on.onStop).toHaveBeenCalledTimes(1)
+})
+
+test('what is written to a session waits for it, and is gone once sent', async () => {
+  const user = userEvent.setup()
+  const on = { onAttach: vi.fn(), onPrompt: vi.fn(), onStop: vi.fn() }
+  const first = render(<Composer session="a1" busy={false} {...on} />)
+  await user.type(screen.getByLabelText('Message'), 'Clean the car.')
+  first.unmount()
+
+  const other = render(<Composer session="b2" busy={false} {...on} />)
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('')
+  other.unmount()
+
+  const again = render(<Composer session="a1" busy={false} {...on} />)
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Clean the car.')
+  await user.type(screen.getByLabelText('Message'), '{Enter}')
+  expect(on.onPrompt).toHaveBeenCalledWith('Clean the car.', [])
+  again.unmount()
+
+  render(<Composer session="a1" busy={false} {...on} />)
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('')
+})
+
+test('while the conversation loads a message is written but not sent', async () => {
+  const user = userEvent.setup()
+  const on = { onAttach: vi.fn(), onPrompt: vi.fn(), onStop: vi.fn() }
+  const { rerender } = render(<Composer busy={false} loading {...on} />)
+  await user.type(screen.getByLabelText('Message'), 'Clean the car.{Enter}')
+  expect(on.onPrompt).not.toHaveBeenCalled()
+  expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
+
+  rerender(<Composer busy={false} {...on} />)
+  await user.click(screen.getByRole('button', { name: 'Send' }))
+  expect(on.onPrompt).toHaveBeenCalledWith('Clean the car.', [])
 })

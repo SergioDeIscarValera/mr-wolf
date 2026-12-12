@@ -8,11 +8,13 @@ import { Logo, Wordmark } from '@/components/Logo'
 import { Sidebar } from '@/components/Sidebar'
 import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
-import type { SessionChange } from '@/contracts.gen'
+import type { SessionChange, SessionInfo } from '@/contracts.gen'
 import { useChoice } from '@/hooks/useChoice'
+import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
+import { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
 import { loadedTerminal, preloadTerminal } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
@@ -20,7 +22,11 @@ import { cn } from '@/lib/utils'
 // As wide as the chat and what stands beside it are shown together.
 const WIDE = '(min-width: 1024px)'
 
+// How many conversations are kept to show at once when opened again.
+const KEPT = 8
+
 export default function App({ onLogout }: { onLogout?: () => void }) {
+  const [conversations] = useState(() => new Conversations(KEPT))
   const { projects, sessions, jobs, usage, options, browser: extension, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   // The list of jobs takes the place of the chat while it is asked for.
@@ -73,6 +79,9 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     if (!window.matchMedia(WIDE).matches) setSide(undefined)
   }, [])
   const session = sessions.find(({ id }) => id === selected)
+  const archived = Boolean(
+    session && (session.archived || projects.some(({ name, archived }) => archived && name === session.project)),
+  )
   // Only a session that drives the browser of the server has it to show.
   const watchable = Boolean(session && options?.watchable && session.browser === options.browser)
   // Its agent cannot drive it while its Claude extension is signed out, unless it is already open
@@ -111,6 +120,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const close = (id: string) =>
     run(async () => {
       await api.close(id)
+      forgetDraft(id)
+      conversations.forget(id)
       await refresh()
     })
   const change = useCallback(
@@ -126,6 +137,20 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       )
     },
     [choose, refresh],
+  )
+  const restore = useCallback(
+    (shelved: SessionInfo) => {
+      const project = projects.find(({ name }) => name === shelved.project)
+      const restoring = [
+        ...(shelved.archived ? [api.change(shelved.id, { archived: false })] : []),
+        ...(project?.archived ? [api.changeProject(project.name, { archived: false })] : []),
+      ]
+      void Promise.all(restoring).then(
+        () => refresh(),
+        (thrown: Error) => setFailure(thrown.message),
+      )
+    },
+    [projects, refresh],
   )
   /** Any change to the projects, then the list as the server now has it. */
   const shelve = (change: () => Promise<unknown>) =>
@@ -235,6 +260,9 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               onSignIn={signedOut && !signIn ? signInNow : undefined}
               onTerminal={options?.terminal ? type : undefined}
               draft={draft}
+              archived={archived}
+              onRestore={restore}
+              conversations={conversations}
             />
           </div>
         ) : (

@@ -54,6 +54,9 @@ SIGN_IN_PAGE = f"{EXTENSION}options.html"
 # again by itself when it starts; neither, and it has nothing to drive the browser with. Put in
 # once however often the worker is listened to.
 BINDING = "wolfSignedIn"
+# A starting extension trades the token it kept for a new one, and holds neither for a moment:
+# a sign-out is only believed once it lasts this long, in seconds.
+SIGN_OUT_SETTLES = 5.0
 SAYS_SIGNED_IN = f"""(() => {{
   const say = async () => {BINDING}(String(
     !!(await chrome.storage.session.get("accessToken")).accessToken ||
@@ -256,9 +259,16 @@ class ManagedBrowser:
     """The one browser the API opens, watches and closes."""
 
     def __init__(
-        self, command: Sequence[str], profile: Path, idle: float = 120, starter: Starter = start
+        self,
+        command: Sequence[str],
+        profile: Path,
+        idle: float = 120,
+        starter: Starter = start,
+        sign_out_settles: float = SIGN_OUT_SETTLES,
     ) -> None:
         self._command, self._profile, self._idle, self._start = command, profile, idle, starter
+        self._sign_out_settles = sign_out_settles
+        self._pending_sign_out: asyncio.TimerHandle | None = None
         self._process: Running | None = None
         self._port = 0
         # Whether its Claude extension was last seen signed in, and who is told when that changes.
@@ -397,6 +407,7 @@ class ManagedBrowser:
 
     async def close(self) -> None:
         signing_in, process, self._process = self.signing_in, self._process, None
+        self._drop_pending_sign_out()
         if self._listening is not None:
             self._listening.cancel()
             self._listening = None
@@ -455,11 +466,7 @@ class ManagedBrowser:
 
         def said(method: str, params: dict[str, Any]) -> None:
             if method == "Runtime.bindingCalled" and params.get("name") == BINDING:
-                signed_in = params.get("payload") == "true"
-                if signed_in != self.signed_in:
-                    self.signed_in = signed_in
-                    log.info("the Claude extension is signed %s", "in" if signed_in else "out")
-                    self.changed()
+                self._heard(params.get("payload") == "true")
 
         worker.heard = said
         try:
@@ -468,6 +475,26 @@ class ManagedBrowser:
             await worker.gone.wait()
         finally:
             await worker.close()
+
+    def _heard(self, signed_in: bool) -> None:
+        self._drop_pending_sign_out()
+        if signed_in:
+            self._believe(True)
+        else:
+            loop = asyncio.get_running_loop()
+            self._pending_sign_out = loop.call_later(self._sign_out_settles, self._believe, False)
+
+    def _drop_pending_sign_out(self) -> None:
+        if self._pending_sign_out is not None:
+            self._pending_sign_out.cancel()
+            self._pending_sign_out = None
+
+    def _believe(self, signed_in: bool) -> None:
+        self._pending_sign_out = None
+        if signed_in != self.signed_in:
+            self.signed_in = signed_in
+            log.info("the Claude extension is signed %s", "in" if signed_in else "out")
+            self.changed()
 
     @contextlib.asynccontextmanager
     async def _door(self) -> AsyncIterator[Cdp]:

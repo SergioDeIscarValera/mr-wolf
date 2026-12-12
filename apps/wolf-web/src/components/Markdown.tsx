@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ReactElement } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
@@ -26,13 +26,15 @@ const components: Components = {
   td: (props) => <td className="border-b px-2 py-1" {...props} />,
 }
 
-/** Parsing is the costly part of a transcript: the same text is parsed once. */
-export const Markdown = memo(function Markdown({ children }: { children: string }) {
-  return (
-    <div className="space-y-3 break-words">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {children}
-      </ReactMarkdown>
-    </div>
-  )
+const plugins = [remarkGfm]
+const drawn = new WeakMap<object, ReactElement>()
+
+/**
+ * Parsing is the costly part of a transcript: each text is parsed once, and its drawing kept as
+ * long as what holds it, so a conversation opened again is not parsed again.
+ */
+export const Markdown = memo(function Markdown({ of }: { of: { text: string } }) {
+  let element = drawn.get(of)
+  if (!element) drawn.set(of, (element = ReactMarkdown({ children: of.text, remarkPlugins: plugins, components })))
+  return <div className="space-y-3 break-words">{element}</div>
 })
