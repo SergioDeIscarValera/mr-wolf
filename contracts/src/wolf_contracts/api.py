@@ -107,7 +107,7 @@ class JobChange(Message):
 
 
 # What a listener is told has changed. It then reads that list again.
-type Changed = Literal["projects", "sessions", "jobs"]
+type Changed = Literal["projects", "sessions", "jobs", "browser"]
 
 
 class Change(Message):
@@ -132,6 +132,15 @@ class BrowserState(Message):
     height: int
     # Whether the viewer may drive it now: not while a session is at work on it.
     control: bool
+
+
+class BrowserStatus(Message):
+    """Whether the Claude extension of the browser of this machine is signed in, which an agent
+    needs to drive it. Unknown until that browser was opened once."""
+
+    signed_in: bool | None = None
+    # Whether it runs as for a person signing in: not saying it is driven, until an agent is.
+    signing_in: bool = False
 
 
 class ShowTab(Message):
@@ -205,8 +214,15 @@ class Go(Message):
     to: Literal["address", "back", "forward", "reload"] = "address"
 
 
+class SignIn(Message):
+    """Opens the browser again as for a person, and on where the Claude extension signs in. A
+    site that turns away a browser that says it is driven lets the person through."""
+
+    type: Literal["sign_in"] = "sign_in"
+
+
 type BrowserInput = Annotated[
-    ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go,
+    ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn,
     Field(discriminator="type"),
 ]
 
@@ -357,6 +373,7 @@ def schema() -> dict[str, Any]:
         JobChange,
         Change,
         BrowserState,
+        BrowserStatus,
         TerminalWritten,
         Options,
         RewindRequest,

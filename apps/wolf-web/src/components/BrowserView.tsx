@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
@@ -41,9 +41,21 @@ function typed(event: KeyboardEvent) {
 
 /**
  * The browser of the server, live: what the agent sees, and a hand on it when the person takes
- * it. The hand is theirs to take only while no session is at work on the browser.
+ * it. The hand is theirs to take only while no session is at work on the browser. Asked to
+ * `signIn`, it takes the hand and the browser opens again for the person to sign in, once the
+ * browser is free; `onSigningIn` says it did. `signingIn`: it is open for that now.
  */
-export function BrowserView({ onClose }: { onClose?: () => void }) {
+export function BrowserView({
+  onClose,
+  signIn,
+  signingIn,
+  onSigningIn,
+}: {
+  onClose?: () => void
+  signIn?: boolean
+  signingIn?: boolean
+  onSigningIn?: () => void
+}) {
   const [state, setState] = useState<BrowserState>()
   // The picture is drawn on a board, whole or not at all: nothing shows while one arrives.
   const board = useRef<HTMLCanvasElement>(null)
@@ -107,10 +119,18 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
     }
   }, [attempt])
 
-  const send = (input: BrowserInput) => {
+  const send = useCallback((input: BrowserInput) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(input))
-  }
-  const hand = wanted && Boolean(state?.control)
+  }, [])
+  const free = Boolean(state?.control)
+  useEffect(() => {
+    if (!signIn || !free) return
+    // oxlint-disable-next-line react/set-state-in-effect -- the hand comes with what was asked of the browser
+    setWanted(true)
+    send({ type: 'sign_in' })
+    onSigningIn?.()
+  }, [signIn, free, send, onSigningIn])
+  const hand = wanted && free
   const size = (next: number) => {
     setScale(next)
     try {
@@ -251,7 +271,7 @@ export function BrowserView({ onClose }: { onClose?: () => void }) {
         )}
       </header>
       <p className="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs text-muted-foreground" role="status">
-        {failed ? t(FAILURES[failed] ?? 'view.failed') : !state ? t('view.opening') : !state.control ? t('view.busy') : hand ? t('view.yours') : t('view.watching')}
+        {failed ? t(FAILURES[failed] ?? 'view.failed') : !state ? t('view.opening') : !state.control ? t('view.busy') : signingIn ? t('view.signing') : hand ? t('view.yours') : t('view.watching')}
         {failed && failed !== NO_BROWSER && (
           <Button size="xs" variant="outline" className="ml-auto" onClick={again}>
             {t('view.retry')}

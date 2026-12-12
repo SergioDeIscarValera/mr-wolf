@@ -68,7 +68,7 @@ class Counting(ManagedBrowser):
         super().__init__(["brave"], profile)
         self.opened = 0
 
-    async def open(self) -> None:
+    async def open(self, keep: bool = False) -> None:
         self.opened += 1
 
 

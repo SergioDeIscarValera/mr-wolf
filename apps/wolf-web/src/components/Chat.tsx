@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Composer } from '@/components/Composer'
 import { ContextLeft } from '@/components/ContextLeft'
 import { Elapsed } from '@/components/Elapsed'
+import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/Icon'
 import { SessionPanel } from '@/components/SessionPanel'
 import { Spinner } from '@/components/Spinner'
@@ -24,6 +25,8 @@ interface Props {
   onTurn: () => void
   /** Set when this session holds the browser the server opens: the way to see it. */
   onWatch?: () => void
+  /** Set when the browser this session drives is signed out of Claude: the way to sign it in. */
+  onSignIn?: () => void
   /** Set when the session has a terminal: opens it, with a command at its prompt when given. */
   onTerminal?: (command?: string) => void
   /** Text for the message to the session, from elsewhere; `n` changes with each. */
@@ -39,7 +42,7 @@ const PAGE = 150
 const WAKE_EVERY = 30_000
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onTerminal, draft }: Props) {
+export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft }: Props) {
   const { transcript, connected } = useSession(session.id)
   const { items, queue, versions, busy, since, last, context, tasks, gauges } = transcript
   // Settings change between turns: not while one runs, nor while a message waits for one.
@@ -285,6 +288,15 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
       </div>
 
       <div className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-4">
+        {onSignIn && (
+          <div role="alert" className="mb-2 flex items-center gap-3 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm">
+            <Icon name="login" className="text-primary" />
+            <p className="min-w-0 flex-1">{t('chat.signed_out')}</p>
+            <Button size="sm" onClick={onSignIn}>
+              {t('chat.sign_in')}
+            </Button>
+          </div>
+        )}
         {error && (
           <p role="alert" className="mb-2 flex items-center gap-2 text-xs text-destructive">
             <Icon name="error" className="text-[1rem]!" />

@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils'
 const WIDE = '(min-width: 1024px)'
 
 export default function App({ onLogout }: { onLogout?: () => void }) {
-  const { projects, sessions, jobs, usage, options, error, refresh } = useWorkspace()
+  const { projects, sessions, jobs, usage, options, browser: extension, error, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   // The list of jobs takes the place of the chat while it is asked for.
   const [listing, setListing] = useState(false)
@@ -52,6 +52,13 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     setMenu(false)
   }, [])
   const watch = useCallback(() => show('browser'), [show])
+  // The person asked to sign the browser in: done by its view once the browser is free.
+  const [signIn, setSignIn] = useState(false)
+  const signInNow = useCallback(() => {
+    setSignIn(true)
+    show('browser')
+  }, [show])
+  const signingIn = useCallback(() => setSignIn(false), [])
   const type = useCallback(
     (text?: string) => {
       show('terminal')
@@ -68,6 +75,9 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const session = sessions.find(({ id }) => id === selected)
   // Only a session that drives the browser of the server has it to show.
   const watchable = Boolean(session && options?.watchable && session.browser === options.browser)
+  // Its agent cannot drive it while its Claude extension is signed out, unless it is already open
+  // for the person to sign in.
+  const signedOut = watchable && extension?.signed_in === false && !extension.signing_in
   const select = (id: string) => {
     setSelected(id)
     setListing(false)
@@ -222,6 +232,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               onChange={change}
               onTurn={refresh}
               onWatch={watchable && side !== 'browser' ? watch : undefined}
+              onSignIn={signedOut && !signIn ? signInNow : undefined}
               onTerminal={options?.terminal ? type : undefined}
               draft={draft}
             />
@@ -253,7 +264,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               onShow={show}
               onClose={() => setSide(undefined)}
             />
-            {side === 'browser' && <BrowserView />}
+            {side === 'browser' && <BrowserView signIn={signIn} signingIn={extension?.signing_in} onSigningIn={signingIn} />}
             {terminal && (
               <div className={cn('min-h-0 flex-1', side === 'terminal' ? 'flex' : 'hidden')}>
                 {TerminalView ? (
