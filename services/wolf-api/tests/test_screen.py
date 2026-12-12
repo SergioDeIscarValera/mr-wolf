@@ -491,6 +491,30 @@ async def test_screen_a_session_archived_from_its_row_waits_in_the_archive_until
         assert back["archived"] is False
 
 
+async def test_screen_an_archived_project_is_read_from_the_archive_and_stays_there(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session(wire.Text(text="The car is clean."))
+        await stage.http.patch("/api/projects/car", json={"archived": True})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Archived, 1')")
+        await screen.press("by('nav button', 'car')")
+        await stage.open()
+        await screen.until("!!by('p', 'The car is clean.')")
+        assert await screen.js("!!by('[role=status]', 'Archived: here to read')")
+        assert await screen.js("!document.querySelector('textarea')")
+        await asyncio.sleep(0.5)
+        assert (await stage.http.get("/api/projects")).json() == [{"name": "car", "archived": True}]
+
+        await screen.press("by('[role=status] button', 'Bring back')")
+        await screen.until("!!document.querySelector('textarea')")
+        assert (await stage.http.get("/api/projects")).json() == [
+            {"name": "car", "archived": False}
+        ]
+
+
 async def test_screen_a_session_renamed_in_its_row_is_listed_under_its_new_name(
     tmp_path: Path,
 ) -> None:

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Archive } from '@/components/Archive'
+import { Archive, type Shelf } from '@/components/Archive'
 import { type Asking, Confirm } from '@/components/Confirm'
 import { Icon } from '@/components/Icon'
 import { Name } from '@/components/Name'
@@ -69,15 +69,24 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
     }))
     .filter(({ name, sessions }) => found(name) || sessions.some(({ title }) => found(title)))
     .sort((one, other) => pinnedProjectsFirst(one, other) || alphabet.compare(one.name, other.name))
-  const archived = {
-    projects: projects
-      .filter(({ name, archived }) => archived && found(name))
-      .map(({ name }) => name)
-      .sort(alphabet.compare),
-    sessions: sessions.filter(
-      ({ project, title, archived }) => archived && working.has(project) && (found(project) || found(title)),
-    ),
-  }
+  const byProject = (one: Shelf, other: Shelf) => alphabet.compare(one.project, other.project)
+  const shelves: Shelf[] = [
+    ...projects
+      .filter(({ archived }) => archived)
+      .map(({ name }) => ({ project: name, archived: true, sessions: sessions.filter(({ project }) => project === name) }))
+      .filter(({ project, sessions }) => found(project) || sessions.some(({ title }) => found(title)))
+      .sort(byProject),
+    ...[...working]
+      .map((name) => ({
+        project: name,
+        archived: false,
+        sessions: sessions.filter(
+          ({ project, title, archived }) => archived && project === name && (found(project) || found(title)),
+        ),
+      }))
+      .filter(({ sessions }) => sessions.length > 0)
+      .sort(byProject),
+  ]
 
   const askClose = (session: SessionInfo) =>
     setAsking({
@@ -173,7 +182,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
           />
         ))}
         <Archive
-          {...archived}
+          shelves={shelves}
           unfolded={Boolean(wanted)}
           selected={selected}
           onSelect={onSelect}
@@ -182,7 +191,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
           onRestoreSession={(id) => on.onArchiveSession(id, false)}
           onClose={askClose}
         />
-        {groups.length === 0 && archived.projects.length + archived.sessions.length === 0 && (
+        {groups.length === 0 && shelves.length === 0 && (
           <li className="px-2 py-1.5 text-xs text-muted-foreground">
             {projects.length === 0 ? t('side.none') : t('side.nothing', { filter: filter.trim() })}
           </li>

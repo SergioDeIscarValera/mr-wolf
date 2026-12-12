@@ -31,6 +31,9 @@ interface Props {
   onTerminal?: (command?: string) => void
   /** Text for the message to the session, from elsewhere; `n` changes with each. */
   draft?: { text: string; n: number }
+  /** The session or its project is archived: it is read, not written to, until brought back. */
+  archived?: boolean
+  onRestore?: (session: SessionInfo) => void
 }
 
 const NEAR_PX = 80
@@ -42,11 +45,12 @@ const PAGE = 150
 const WAKE_EVERY = 30_000
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft }: Props) {
+export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore }: Props) {
   const { transcript, connected } = useSession(session.id)
   const { items, queue, versions, busy, since, last, context, tasks, gauges } = transcript
   // Settings change between turns: not while one runs, nor while a message waits for one.
   const settled = !busy && queue.length === 0
+  const rewritable = settled && !archived
   const running = tasks.some((task) => !task.outcome)
   const [shown, setShown] = useState(PAGE)
   const [answered, setAnswered] = useState<string[]>([])
@@ -256,8 +260,8 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
                 onReply={reply}
                 onTerminal={onTerminal}
                 versions={item.kind === 'prompt' && item.id ? versions[item.id] : undefined}
-                onRewind={settled ? rewind : undefined}
-                onVersion={settled ? version : undefined}
+                onRewind={rewritable ? rewind : undefined}
+                onVersion={rewritable ? version : undefined}
               />
             )
           })}
@@ -303,38 +307,49 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             {error}
           </p>
         )}
-        <Composer
-          session={session.id}
-          busy={busy}
-          draft={draft}
-          controls={
-            <>
-              <Thinking
-                of={session.id}
-                options={options}
-                model={session.model}
-                effort={session.effort}
-                disabled={!settled}
-                onChange={(change) => onChange(session.id, change)}
-              />
-              <BrowserPick
-                options={options}
-                browser={session.browser ?? ''}
-                disabled={!settled}
-                onChange={(browser) => onChange(session.id, { browser })}
-              />
-            </>
-          }
-          onAttach={(file) => api.attach(session.id, file)}
-          onPrompt={(text, media) => {
-            // Whoever writes is done reading: what they said, and its answer, is at the end.
-            following.current = true
-            follow()
-            void send({ type: 'prompt', text, media })
-          }}
-          onStop={() => void send({ type: 'cancel' })}
-          onWrite={wake}
-        />
+        {archived ? (
+          <div role="status" className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-sm">
+            <Icon name="inventory_2" className="text-muted-foreground" />
+            <p className="min-w-0 flex-1 text-muted-foreground">{t('chat.archived')}</p>
+            <Button size="sm" variant="outline" onClick={() => onRestore?.(session)}>
+              <Icon name="unarchive" className="text-[1rem]!" />
+              {t('side.restore')}
+            </Button>
+          </div>
+        ) : (
+          <Composer
+            session={session.id}
+            busy={busy}
+            draft={draft}
+            controls={
+              <>
+                <Thinking
+                  of={session.id}
+                  options={options}
+                  model={session.model}
+                  effort={session.effort}
+                  disabled={!settled}
+                  onChange={(change) => onChange(session.id, change)}
+                />
+                <BrowserPick
+                  options={options}
+                  browser={session.browser ?? ''}
+                  disabled={!settled}
+                  onChange={(browser) => onChange(session.id, { browser })}
+                />
+              </>
+            }
+            onAttach={(file) => api.attach(session.id, file)}
+            onPrompt={(text, media) => {
+              // Whoever writes is done reading: what they said, and its answer, is at the end.
+              following.current = true
+              follow()
+              void send({ type: 'prompt', text, media })
+            }}
+            onStop={() => void send({ type: 'cancel' })}
+            onWrite={wake}
+          />
+        )}
       </div>
     </section>
     {panel && (

@@ -237,6 +237,11 @@ test('what is archived leaves the list for a folded section at its end, and come
   expect(screen.queryByText('Fix the tap')).toBeNull()
 
   await user.click(screen.getByRole('button', { name: 'Archived, 2', expanded: false }))
+  expect(screen.queryByText('Fix the tap')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'house', expanded: false }))
+  await user.click(screen.getByRole('button', { name: 'Fix the tap' }))
+  expect(on.onSelect).toHaveBeenCalledWith('s3')
+  expect(screen.queryByRole('button', { name: 'Bring back Fix the tap' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Bring back house' }))
   expect(on.onArchive).toHaveBeenCalledWith('house', false)
   await user.click(screen.getByRole('button', { name: 'Clean the seats' }))
@@ -261,4 +266,12 @@ test('the search looks in the archive too, and opens it on what it finds', async
   await user.type(screen.getByLabelText('Find a project or a session'), 'zzz')
   expect(screen.queryByRole('button', { name: /^Archived/ })).toBeNull()
   expect(screen.getByText('Nothing matches “zzz”.')).toBeTruthy()
+})
+
+test('the search finds a session of an archived project, and unfolds the project on it', async () => {
+  const user = userEvent.setup()
+  render(<Sidebar open projects={[{ name: 'house', archived: true }]} sessions={SESSIONS} jobs={0} listing={false} {...handlers()} />)
+  await user.type(screen.getByLabelText('Find a project or a session'), 'tap')
+  expect(screen.getByRole('button', { name: 'house', expanded: true })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Fix the tap' })).toBeTruthy()
 })
