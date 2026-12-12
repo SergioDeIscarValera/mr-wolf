@@ -15,6 +15,7 @@ from wolf_api.context import Context, Wolf, require_login
 from wolf_api.errors import ApiError
 from wolf_contracts.api import (
     BROWSER_INPUT,
+    BrowserClipboard,
     BrowserInput,
     BrowserState,
     BrowserStatus,
@@ -47,6 +48,15 @@ PICTURE_WITHIN = 2
 SEEN_WITHIN = 1.0
 POINTER = {"move": "mouseMoved", "down": "mousePressed", "up": "mouseReleased"}
 HISTORY = {"back": "history.back()", "forward": "history.forward()"}
+# What is selected on the page, in a field or out of one. Never what a password field holds.
+SELECTED = """(() => {
+  const field = document.activeElement
+  if (field && typeof field.value === 'string' && typeof field.selectionStart === 'number') {
+    const { type, value, selectionStart, selectionEnd } = field
+    return type === 'password' ? '' : value.slice(selectionStart, selectionEnd)
+  }
+  return String(getSelection() ?? '')
+})()"""
 
 
 def address(typed: str) -> str:
@@ -101,6 +111,8 @@ class Viewing:
         # Whether the picture last sent was drawn, for a viewer that says so.
         self.drawn = asyncio.Event()
         self.says = False
+        # What the viewer copied or cut last, until they are sent it.
+        self.copied = ""
 
     async def page(self) -> Cdp:
         if self._page is None:
@@ -233,7 +245,13 @@ class Viewing:
                 }
                 if asked.kind == "up":
                     await page.call("Input.dispatchKeyEvent", type="keyUp", **fields)
-                elif asked.text:
+                    return
+                if {"copy", "cut"} & set(asked.commands):
+                    found = await page.call("Runtime.evaluate", expression=SELECTED)
+                    self.copied = found["result"].get("value") or self.copied
+                if asked.commands:
+                    fields["commands"] = asked.commands
+                if asked.text:
                     await page.call(
                         "Input.dispatchKeyEvent", type="keyDown", text=asked.text, **fields
                     )
@@ -257,6 +275,9 @@ async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
         began, changed = time.monotonic(), viewing.stirred.is_set()
         viewing.stirred.clear()
         try:
+            if viewing.copied:
+                copied, viewing.copied = viewing.copied, ""
+                await socket.send_text(BrowserClipboard(text=copied).model_dump_json())
             # Whose turn it is costs nothing to know, and is said the moment it changes.
             turn = free(wolf)
             if viewing.stale or turn != control or time.monotonic() - looked >= STATE_EVERY:

@@ -600,6 +600,86 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
         await remote.close()
 
 
+# A field that fills the page of the server browser, with something written in it.
+FIELD = """document.body.innerHTML = '<textarea id=field style="width:100vw;height:100vh;'
+  + 'font:32px sans-serif">The Bonnie situation</textarea>'; 'ready'"""
+
+
+@pytest.mark.parametrize("modifier", [2, 4], ids=["control", "command"])
+async def test_screen_what_is_copied_in_the_browser_is_the_persons_to_paste_and_back(
+    tmp_path: Path, modifier: int
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        origin = str(stage.http.base_url).rstrip("/")
+        clipboard = ["clipboardReadWrite", "clipboardSanitizedWrite"]
+        await screen.page.call("Browser.grantPermissions", origin=origin, permissions=clipboard)
+        await screen.page.call("Page.navigate", url=origin)
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await stage.go("health")
+        health: list[dict[str, Any]] = []
+        for _ in range(100):
+            health = [tab for tab in await stage.remote.tabs() if tab["url"].endswith("/health")]
+            if health:
+                break
+            await asyncio.sleep(0.05)
+        remote = await stage.remote.attach(health[0]["id"])
+        typed = "document.getElementById('field')?.value"
+        holds = "navigator.clipboard.readText().then((held) => held === {!r})".format
+
+        async def remotely(expression: str) -> Any:
+            said = await remote.call("Runtime.evaluate", expression=expression, returnByValue=True)
+            return said["result"].get("value")
+
+        async def shortcut(key: str, *commands: str) -> None:
+            """The key with Control, or with Command on a Mac, whose own browser does `commands`."""
+            code, held = f"Key{key.upper()}", {"modifiers": modifier, "commands": list(commands)}
+            for kind in ("rawKeyDown", "keyUp"):
+                await screen.page.call(
+                    "Input.dispatchKeyEvent",
+                    type=kind,
+                    key=key,
+                    code=code,
+                    windowsVirtualKeyCode=ord(key.upper()),
+                    **held,
+                )
+
+        for _ in range(100):
+            if await remotely("location.pathname === '/health'"):
+                break
+            await asyncio.sleep(0.05)
+        await remotely(FIELD)
+        await screen.until(f"{PICTURE}.getBoundingClientRect().width > 0")
+        await screen.press(PICTURE)
+        for _ in range(100):
+            if await remotely("document.activeElement.id === 'field'"):
+                break
+            await asyncio.sleep(0.05)
+
+        await shortcut("a")
+        await shortcut("c")
+        await screen.until(holds("The Bonnie situation"))
+        assert await remotely(typed) == "The Bonnie situation"
+
+        await screen.js("navigator.clipboard.writeText(' and the car').then(() => true)")
+        await remotely("field.setSelectionRange(field.value.length, field.value.length)")
+        await shortcut("v", "paste")
+        for _ in range(100):
+            if await remotely(typed) == "The Bonnie situation and the car":
+                break
+            await asyncio.sleep(0.05)
+        assert await remotely(typed) == "The Bonnie situation and the car"
+
+        await shortcut("a")
+        await shortcut("x")
+        await screen.until(holds("The Bonnie situation and the car"))
+        assert await remotely(typed) == ""
+        await remote.close()
+
+
 async def test_screen_the_terminal_of_a_session_runs_what_is_typed_and_hands_its_output_over(
     tmp_path: Path,
 ) -> None:
@@ -1120,3 +1200,26 @@ async def test_screen_a_film_handed_over_plays_again_from_wherever_the_person_ta
         for second in (29.5, 1, 15):
             went = await screen.js(SEEK.replace("SECOND", str(second)))
             assert abs(went - second) < 0.5, f"asked for {second}s, it went to {went}s"
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="no ffmpeg to make the film")
+async def test_screen_a_film_played_under_a_finger_leaves_the_message_unfocused(
+    tmp_path: Path,
+) -> None:
+    data = base64.b64encode(film(tmp_path / "film.webm", 3)).decode()
+    shared = wire.MediaShared(media=[wire.Media(mime="video/webm", name="film.webm", data=data)])
+    async with staged(tmp_path) as stage:
+        await stage.session(shared)
+        screen = stage.screen
+        await screen.page.call("Emulation.setTouchEmulationEnabled", enabled=True)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("document.querySelector('video')?.readyState >= 1")
+        # A phone raises its keyboard for whatever field holds the focus once the page wakes it,
+        # as a film leaving the whole screen does: no field may hold it untouched.
+        writing = "document.activeElement === document.querySelector('textarea')"
+        assert not await screen.js(writing)
+        await screen.tap("document.querySelector('video')")
+        await screen.js("document.querySelector('video').play().then(() => true)")
+        await screen.js("(document.querySelector('video').pause(), true)")
+        assert not await screen.js(writing)

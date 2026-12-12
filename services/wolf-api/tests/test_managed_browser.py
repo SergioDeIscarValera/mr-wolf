@@ -19,7 +19,7 @@ def fake() -> FakeBrowser:
 
 
 def managed(fake: FakeBrowser, tmp_path: Path, idle: float = 120) -> ManagedBrowser:
-    return ManagedBrowser(["brave"], tmp_path / "browser", idle, fake.start)
+    return ManagedBrowser(["brave"], tmp_path / "browser", idle, fake.start, sign_out_settles=0.2)
 
 
 async def test_it_is_started_once_on_its_own_profile_and_lists_its_pages(
@@ -206,6 +206,52 @@ async def test_it_hears_its_claude_extension_sign_in_and_out_as_it_happens(
     await asyncio.wait_for(heard.wait(), 3)
     await browser.close()
     assert (told, browser.signed_in) == ([True, False], False)
+
+
+async def test_a_sign_out_its_extension_takes_back_at_once_is_never_told(
+    fake: FakeBrowser, tmp_path: Path
+) -> None:
+    browser = managed(fake, tmp_path)
+    told: list[bool | None] = []
+    heard = asyncio.Event()
+
+    def tell() -> None:
+        told.append(browser.signed_in)
+        heard.set()
+
+    browser.changed = tell
+    await browser.open()
+    await asyncio.wait_for(heard.wait(), 3)
+    # The token it kept is traded for a new one: for a moment it holds neither.
+    await fake.sign(False)
+    await fake.sign(True)
+    await asyncio.sleep(0.4)
+    await browser.close()
+    assert (told, browser.signed_in) == ([True], True)
+
+
+async def test_a_sign_out_said_just_before_the_browser_closes_is_not_told_after(
+    fake: FakeBrowser, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    browser = managed(fake, tmp_path)
+    heard, said = asyncio.Event(), asyncio.Event()
+    browser.changed = heard.set
+    hear = browser._heard
+
+    def listened(signed_in: bool) -> None:
+        hear(signed_in)
+        said.set()
+
+    monkeypatch.setattr(browser, "_heard", listened)
+    await browser.open()
+    await asyncio.wait_for(heard.wait(), 3)
+    heard.clear()
+    said.clear()
+    await fake.sign(False)
+    await asyncio.wait_for(said.wait(), 3)
+    await browser.close()
+    await asyncio.sleep(0.4)
+    assert (heard.is_set(), browser.signed_in) == (False, True)
 
 
 async def test_a_browser_that_leaves_by_itself_is_listened_to_no_more(
