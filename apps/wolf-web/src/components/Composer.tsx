@@ -3,6 +3,7 @@ import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import type { Media } from '@/contracts.gen'
+import { useDraft } from '@/hooks/useDraft'
 import { t } from '@/lib/i18n'
 
 // Under a finger the keyboard has no Shift to hold for a new line: there Enter is one, and the
@@ -10,6 +11,8 @@ import { t } from '@/lib/i18n'
 const TOUCH = '(pointer: coarse)'
 
 interface Props {
+  /** The session the message goes to: what is written for it is kept until it is sent. */
+  session?: string
   busy: boolean
   /** Text put in the message from elsewhere, such as the terminal; `n` changes with each. */
   draft?: { text: string; n: number }
@@ -33,8 +36,8 @@ interface Attached {
   failed?: string
 }
 
-export function Composer({ busy, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
-  const [text, setText] = useState('')
+export function Composer({ session, busy, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
+  const [text, setText] = useDraft(session)
   const [attached, setAttached] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
