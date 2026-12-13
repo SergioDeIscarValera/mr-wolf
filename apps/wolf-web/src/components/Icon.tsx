@@ -41,6 +41,7 @@ import play_arrow from '@material-symbols/svg-400/outlined/play_arrow.svg?raw'
 import schedule from '@material-symbols/svg-400/outlined/schedule.svg?raw'
 import menu from '@material-symbols/svg-400/outlined/menu.svg?raw'
 import more_horiz from '@material-symbols/svg-400/outlined/more_horiz.svg?raw'
+import sort from '@material-symbols/svg-400/outlined/sort.svg?raw'
 import search from '@material-symbols/svg-400/outlined/search.svg?raw'
 import shield from '@material-symbols/svg-400/outlined/shield.svg?raw'
 import shield_question from '@material-symbols/svg-400/outlined/shield_question.svg?raw'
@@ -57,7 +58,7 @@ import restart_alt from '@material-symbols/svg-400/outlined/restart_alt.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, draft, edit, error, folder, forum, forward_to_inbox, help, inventory_2, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, menu, more_horiz, pause, play_arrow, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, shield, shield_question, smart_toy, stop, stop_circle, tab_close, tab_close_right, terminal, touch_app, tune, unarchive, visibility }
+const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, draft, edit, error, folder, forum, forward_to_inbox, help, inventory_2, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, menu, more_horiz, pause, play_arrow, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, shield, shield_question, smart_toy, sort, stop, stop_circle, tab_close, tab_close_right, terminal, touch_app, tune, unarchive, visibility }
 
 export type SymbolName = keyof typeof SYMBOLS
 
