@@ -32,6 +32,25 @@ export const band = (top: Point[], bottom: Point[]) => `${smooth(top)}${smooth([
  * Layers stacked about a centre line, as a river (the silhouette offset): the largest layers
  * sit in the middle, so the small ones ride its banks instead of sinking under it.
  */
+export function river(layers: number[][]): { order: number[]; floors: number[][]; tops: number[][] } {
+  const width = layers[0]?.length ?? 0
+  const sizes = layers.map((layer) => layer.reduce((sum, value) => sum + value, 0))
+  const bySize = sizes.map((_, index) => index).sort((one, other) => sizes[other] - sizes[one])
+  const order: number[] = []
+  bySize.forEach((layer, rank) => (rank % 2 ? order.push(layer) : order.unshift(layer)))
+  const floors = layers.map(() => new Array<number>(width).fill(0))
+  const tops = layers.map(() => new Array<number>(width).fill(0))
+  for (let x = 0; x < width; x++) {
+    let floor = -layers.reduce((sum, layer) => sum + layer[x], 0) / 2
+    for (const layer of order) {
+      floors[layer][x] = floor
+      floor += layers[layer][x]
+      tops[layer][x] = floor
+    }
+  }
+  return { order, floors, tops }
+}
+
 /** Rectangles whose areas follow the values, kept as near square as they go (squarified). */
 /**
  * Dots at their x, each moved up or down to the nearest place clear of those already set: a swarm

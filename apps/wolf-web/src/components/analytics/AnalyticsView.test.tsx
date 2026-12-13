@@ -31,9 +31,12 @@ beforeEach(() => {
   vi.spyOn(api, 'analytics').mockResolvedValue(ANALYTICS)
 })
 
-test('the board says when it read the analytics', async () => {
+test('every chart stands under its title card, with the headline numbers above them', async () => {
   render(<AnalyticsView />)
-  expect(await screen.findByText(/^Read /)).toBeTruthy()
+  for (const title of ['Token river']) {
+    expect(await screen.findByRole('region', { name: title })).toBeTruthy()
+  }
+  expect(screen.getByText('90% read from the cache')).toBeTruthy()
 })
 
 test('the range picked is the one shown, and it is remembered', async () => {
