@@ -4,9 +4,12 @@ import { type Asking, Confirm } from '@/components/Confirm'
 import { Icon } from '@/components/Icon'
 import { Name } from '@/components/Name'
 import { ProjectGroup } from '@/components/ProjectGroup'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Project, SessionInfo } from '@/contracts.gen'
+import { useOrder } from '@/hooks/useOrder'
 import { pinnedFirst, usePins } from '@/hooks/usePins'
 import { useStored } from '@/hooks/useStored'
+import { type Order, ORDERS, alphabet, ordered } from '@/lib/order'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
@@ -35,11 +38,6 @@ interface Props {
   onArchiveSession: (id: string, archived: boolean) => void
 }
 
-// As a person reads names: "beta" before "Car", "v2" before "v10".
-const alphabet = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
-
-const pinnedProjectsFirst = pinnedFirst(({ pinned }: { pinned: boolean }) => pinned)
-
 /** The projects, each with the sessions working in it: where a job is found or started. */
 export function Sidebar({ open, folded, projects, sessions, selected, onSelect, onOpen, onClose, ...on }: Props) {
   const { jobs, listing, onJobs } = on
@@ -49,26 +47,32 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   const [toggled, setToggled] = useStored<Record<string, boolean>>('wolf.sidebar.projects', {})
   const [asking, setAsking] = useState<Asking>()
   const { pins, toggle, rename: repin } = usePins()
+  const { ordering, sortBy, move, rename: replace } = useOrder()
   /** What this browser keeps of a project goes by its name, so it follows it to the new one. */
   const rename = async (name: string, next: string) => {
     if (!(await on.onRename(name, next))) return
     repin(name, next)
+    replace(name, next)
     setToggled(({ [name]: was, ...rest }) => (was === undefined ? rest : { ...rest, [next]: was }))
   }
 
   const wanted = filter.trim().toLowerCase()
   const found = (text?: string | null) => Boolean(text?.toLowerCase().includes(wanted))
   const working = new Set(projects.filter(({ archived }) => !archived).map(({ name }) => name))
-  const groups = [...working]
-    .map((name) => ({
+  const listed = ordered(
+    [...working].map((name) => ({
       name,
       pinned: pins.projects.includes(name),
       sessions: sessions
         .filter(({ project, archived }) => project === name && !archived)
         .sort(pinnedFirst(({ id }) => pins.sessions.includes(id))),
-    }))
-    .filter(({ name, sessions }) => found(name) || sessions.some(({ title }) => found(title)))
-    .sort((one, other) => pinnedProjectsFirst(one, other) || alphabet.compare(one.name, other.name))
+    })),
+    ordering.by,
+    ordering.manual,
+  )
+  // Moved by hand among what is found, a project keeps its place among all the others.
+  const all = listed.map(({ name }) => name)
+  const groups = listed.filter(({ name, sessions }) => found(name) || sessions.some(({ title }) => found(title)))
   const byProject = (one: Shelf, other: Shelf) => alphabet.compare(one.project, other.project)
   const shelves: Shelf[] = [
     ...projects
@@ -155,11 +159,39 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
               {t('side.project.new')}
             </button>
           )}
+          {!making && (
+            <Select value={ordering.by} onValueChange={(by) => sortBy(by as Order, all)}>
+              <SelectTrigger
+                aria-label={t('side.order')}
+                title={t('side.order')}
+                className="h-7! shrink-0 gap-1 border-transparent bg-transparent! px-1.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <Icon name="sort" className="text-[1rem]!" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="end">
+                {ORDERS.map((by) => (
+                  <SelectItem key={by} value={by}>
+                    {t(`side.order.${by}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </li>
-        {groups.map(({ name, pinned, sessions }) => (
+        {groups.map(({ name, pinned, sessions }, index) => (
           <ProjectGroup
             key={name}
             name={name}
+            move={
+              ordering.by === 'manual'
+                ? {
+                    up: index > 0 ? () => move(all, name, groups[index - 1].name) : undefined,
+                    down: index < groups.length - 1 ? () => move(all, name, groups[index + 1].name) : undefined,
+                    onto: (dragged) => move(all, dragged, name),
+                  }
+                : undefined
+            }
             sessions={sessions}
             open={wanted ? true : (toggled[name] ?? sessions.length > 0)}
             pinned={pinned}

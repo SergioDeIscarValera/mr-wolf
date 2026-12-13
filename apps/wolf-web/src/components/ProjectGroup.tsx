@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type DragEvent, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Name } from '@/components/Name'
 import { row } from '@/components/row'
@@ -30,16 +30,39 @@ interface Props {
   onRename: (next: string) => void
   onArchive: () => void
   onDelete: () => void
+  /** Placed by hand: up and down past the next one listed, or onto it by dragging another. */
+  move?: { up?: () => void; down?: () => void; onto: (dragged: string) => void }
 }
+
+// What a dragged project carries: its name, which no other drag on the page does.
+const DRAGGED = 'application/x-wolf-project'
 
 /** A project and, folded under it, the sessions working in it. */
 export function ProjectGroup(props: Props) {
   const { name, sessions, open, selected, onToggle, onSelect, onOpen, onClose } = props
+  const { move } = props
   const [renaming, setRenaming] = useState(false)
+  const [over, setOver] = useState(false)
+  const carried = (event: DragEvent) => Boolean(move) && event.dataTransfer.types.includes(DRAGGED)
 
   return (
     <li>
-      <div className={row}>
+      <div
+        className={cn(row, over && 'ring-1 ring-primary')}
+        draggable={Boolean(move) && !renaming}
+        onDragStart={(event) => event.dataTransfer.setData(DRAGGED, name)}
+        onDragOver={(event) => {
+          if (!carried(event)) return
+          event.preventDefault()
+          setOver(true)
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(event) => {
+          setOver(false)
+          const dragged = event.dataTransfer.getData(DRAGGED)
+          if (move && dragged && dragged !== name) move.onto(dragged)
+        }}
+      >
         {renaming ? (
           <Name
             label={t('side.project.rename.field', { name })}
@@ -79,6 +102,8 @@ export function ProjectGroup(props: Props) {
                 label: t('side.project.more', { name }),
                 tools: (
                   <>
+                    {move?.up && <RowButton label={t('side.project.up.of', { name })} hint={t('side.project.up')} icon="arrow_upward" onClick={move.up} />}
+                    {move?.down && <RowButton label={t('side.project.down.of', { name })} hint={t('side.project.down')} icon="arrow_downward" onClick={move.down} />}
                     <RowButton label={t('side.project.rename.of', { name })} hint={t('side.project.rename')} icon="edit" onClick={() => setRenaming(true)} />
                     <RowButton label={t('side.archive.of', { name })} hint={t('side.archive')} icon="archive" onClick={props.onArchive} />
                     <RowButton label={t('side.project.bin.of', { name })} hint={t('side.project.bin')} icon="delete" onClick={props.onDelete} />
