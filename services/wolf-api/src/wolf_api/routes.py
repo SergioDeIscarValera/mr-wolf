@@ -1,5 +1,6 @@
 """The HTTP routes. Each one answers in the models of `wolf_contracts.api`."""
 
+import gzip
 import logging
 from typing import Annotated
 
@@ -266,6 +267,14 @@ async def options(wolf: Wolf) -> Options:
     )
 
 
-@router.get("/analytics")
-async def analytics(wolf: Wolf) -> Analytics:
-    return await wolf.analyst.analytics()
+@router.get("/analytics", response_model=Analytics)
+async def analytics(wolf: Wolf, request: Request) -> Response:
+    # A few hundred kilobytes of JSON, asked for every minute by a page that may be far away.
+    body = (await wolf.analyst.analytics()).model_dump_json().encode()
+    if "gzip" not in request.headers.get("accept-encoding", ""):
+        return Response(body, media_type="application/json")
+    return Response(
+        gzip.compress(body, compresslevel=5),
+        media_type="application/json",
+        headers={"content-encoding": "gzip", "vary": "accept-encoding"},
+    )

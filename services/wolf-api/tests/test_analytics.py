@@ -127,7 +127,11 @@ def test_the_route_serves_what_the_sessions_did(engine: FakeEngine, tmp_path: Pa
     engine.spends = [spend(root / "car", 10)]
     settings = Settings(projects_root=root, data_dir=data)
     with TestClient(create_app(GuardedEngine(engine, UsageGuard()), settings)) as client:
-        served = client.get("/analytics").json()
+        response = client.get("/analytics")
+        plain = client.get("/analytics", headers={"accept-encoding": "identity"})
+    served = response.json()
+    assert response.headers["content-encoding"] == "gzip"
+    assert "content-encoding" not in plain.headers and plain.json() == served
     assert [(t["session"], t["seconds"], t["sender"]) for t in served["turns"]] == [
         ("s1", 9, "person")
     ]
