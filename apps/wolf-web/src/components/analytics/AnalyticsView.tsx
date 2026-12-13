@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Arsenal } from '@/components/analytics/Arsenal'
+import { Briefcase } from '@/components/analytics/Briefcase'
 import { City } from '@/components/analytics/City'
 import { Clock } from '@/components/analytics/Clock'
 import { Currents } from '@/components/analytics/Currents'
 import { Podium } from '@/components/analytics/Podium'
 import { River } from '@/components/analytics/River'
 import { Seismograph } from '@/components/analytics/Seismograph'
+import { Swarm } from '@/components/analytics/Swarm'
 import { Tiles } from '@/components/analytics/Tiles'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
@@ -118,7 +120,9 @@ export function AnalyticsView() {
             <Seismograph data={data} />
             <div className="grid gap-4 lg:grid-cols-2">
               <Currents data={data} projects={palette.projects} />
+              <Briefcase data={data} extensions={palette.extensions} />
             </div>
+            <Swarm data={data} models={palette.models} />
           </div>
         )}
       </div>

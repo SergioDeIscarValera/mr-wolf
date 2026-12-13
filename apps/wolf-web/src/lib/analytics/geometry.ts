@@ -51,9 +51,68 @@ export function river(layers: number[][]): { order: number[]; floors: number[][]
   return { order, floors, tops }
 }
 
+export interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 /** Rectangles whose areas follow the values, kept as near square as they go (squarified). */
+export function squarify<T>(items: T[], value: (item: T) => number, box: Box): (Box & { item: T })[] {
+  const total = items.reduce((sum, item) => sum + value(item), 0)
+  if (total <= 0 || box.width <= 0 || box.height <= 0) return []
+  const scale = (box.width * box.height) / total
+  const queue = [...items].sort((one, other) => value(other) - value(one))
+  const placed: (Box & { item: T })[] = []
+  let free = { ...box }
+  const worst = (row: T[], side: number) => {
+    const areas = row.map((item) => value(item) * scale)
+    const sum = areas.reduce((all, area) => all + area, 0)
+    return Math.max(...areas.map((area) => Math.max((side * side * area) / (sum * sum), (sum * sum) / (side * side * area))))
+  }
+  while (queue.length > 0) {
+    const side = Math.min(free.width, free.height)
+    const row = [queue.shift() as T]
+    while (queue.length > 0 && worst([...row, queue[0]], side) <= worst(row, side)) row.push(queue.shift() as T)
+    const sum = row.reduce((all, item) => all + value(item) * scale, 0)
+    const across = free.width >= free.height
+    const thickness = sum / (across ? free.height : free.width)
+    let offset = 0
+    for (const item of row) {
+      const length = (value(item) * scale) / thickness
+      placed.push(
+        across
+          ? { item, x: free.x, y: free.y + offset, width: thickness, height: length }
+          : { item, x: free.x + offset, y: free.y, width: length, height: thickness },
+      )
+      offset += length
+    }
+    free = across
+      ? { ...free, x: free.x + thickness, width: free.width - thickness }
+      : { ...free, y: free.y + thickness, height: free.height - thickness }
+  }
+  return placed
+}
+
 /**
  * Dots at their x, each moved up or down to the nearest place clear of those already set: a swarm
  * whose width at any x says how many fell there. Sorted by x, so it only looks back as far as a dot
  * could reach.
  */
+export function swarm<T>(items: T[], x: (item: T) => number, radius: (item: T) => number, gap = 1): (T & { x: number; y: number; r: number })[] {
+  const dots = items.map((item) => ({ ...item, x: x(item), y: 0, r: radius(item) })).sort((one, other) => one.x - other.x)
+  const placed: typeof dots = []
+  for (const dot of dots) {
+    const near = placed.filter((other) => dot.x - other.x < dot.r + other.r + gap)
+    const clear = (y: number) => near.every((other) => (dot.x - other.x) ** 2 + (y - other.y) ** 2 >= (dot.r + other.r + gap) ** 2)
+    const tries = [0, ...near.flatMap((other) => {
+      const reach = dot.r + other.r + gap
+      const rise = Math.sqrt(Math.max(0, reach ** 2 - (dot.x - other.x) ** 2))
+      return [other.y + rise, other.y - rise]
+    })].sort((one, other) => Math.abs(one) - Math.abs(other))
+    dot.y = tries.find(clear) ?? 0
+    placed.push(dot)
+  }
+  return placed
+}

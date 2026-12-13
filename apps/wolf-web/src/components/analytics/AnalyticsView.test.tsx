@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AnalyticsView } from '@/components/analytics/AnalyticsView'
@@ -33,16 +33,20 @@ beforeEach(() => {
 
 test('every chart stands under its title card, with the headline numbers above them', async () => {
   render(<AnalyticsView />)
-  for (const title of ['Token city', 'Token river', 'The podium', 'The clock', 'The arsenal', 'Seismograph', 'Currents']) {
+  for (const title of ['Token city', 'Token river', 'The podium', 'The clock', 'The arsenal', 'Seismograph', 'Currents', 'The briefcase', 'The swarm']) {
     expect(await screen.findByRole('region', { name: title })).toBeTruthy()
   }
   expect(screen.getByText('90% read from the cache')).toBeTruthy()
 })
 
-test('the range picked is the one shown, and it is remembered', async () => {
+test('a chart shows its numbers as a table, and the range narrows every one of them', async () => {
   const user = userEvent.setup()
   render(<AnalyticsView />)
-  await user.click(await screen.findByRole('radio', { name: '7 days' }))
-  expect(screen.getByRole('radio', { name: '7 days' }).getAttribute('aria-checked')).toBe('true')
+  const swarm = await screen.findByRole('region', { name: 'The swarm' })
+  await user.click(within(swarm).getByRole('button', { name: 'Show The swarm as a table' }))
+  expect(within(swarm).getByText('car')).toBeTruthy()
+  expect(within(swarm).getByText('van')).toBeTruthy()
+  await user.click(screen.getByRole('radio', { name: '7 days' }))
+  expect(within(swarm).queryByText('van')).toBeNull()
   expect(localStorage.getItem('wolf.analytics.range')).toBe('"week"')
 })
