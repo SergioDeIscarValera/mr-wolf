@@ -10,6 +10,8 @@ from wolf_contracts.api import CommitTally
 
 # How far back a project's history is read.
 SINCE = "1.year"
+# Histories read at once: enough to wait on the slowest alone, few enough not to swamp the host.
+AT_ONCE = 8
 COMMIT, FIELD = "\x1e", "\x1f"
 # Each commit opens with its time and the co-authors it names, then a line a file it changed.
 FORMAT = f"{COMMIT}%at{FIELD}%(trailers:key=Co-authored-by,valueonly,separator=%x1f)"
@@ -56,15 +58,23 @@ class Commits:
     def __init__(self, coauthor: str | None) -> None:
         self._wolf = (coauthor or "Mr. Wolf").split("<")[0].strip().lower()
         self._read: dict[tuple[str, Path], tuple[str, list[CommitTally]]] = {}
+        self._slots = asyncio.Semaphore(AT_ONCE)
 
     async def tally(self, projects: Mapping[str, Path]) -> list[CommitTally]:
-        tallies: list[CommitTally] = []
-        for project, directory in projects.items():
-            if (directory / ".git").exists():
-                tallies += await self._project(project, directory)
-        return tallies
+        tallies = await asyncio.gather(
+            *(
+                self._project(project, directory)
+                for project, directory in projects.items()
+                if (directory / ".git").exists()
+            )
+        )
+        return [tally for each in tallies for tally in each]
 
     async def _project(self, project: str, directory: Path) -> list[CommitTally]:
+        async with self._slots:
+            return await self._history(project, directory)
+
+    async def _history(self, project: str, directory: Path) -> list[CommitTally]:
         refs = await _git(directory, "for-each-ref", "--format=%(refname) %(objectname)")
         known = self._read.get((project, directory))
         if known is None or known[0] != refs:
