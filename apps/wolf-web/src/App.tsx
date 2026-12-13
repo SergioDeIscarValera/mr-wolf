@@ -10,9 +10,11 @@ import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
 import type { SessionChange, SessionInfo } from '@/contracts.gen'
 import { useChoice } from '@/hooks/useChoice'
+import { useAddress } from '@/hooks/useAddress'
 import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import type { Address } from '@/lib/address'
 import { api } from '@/lib/api'
 import { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
@@ -27,7 +29,7 @@ const KEPT = 8
 
 export default function App({ onLogout }: { onLogout?: () => void }) {
   const [conversations] = useState(() => new Conversations(KEPT))
-  const { projects, sessions, jobs, usage, options, browser: extension, error, refresh } = useWorkspace()
+  const { projects, sessions, jobs, usage, options, browser: extension, error, loaded, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   // The list of jobs takes the place of the chat while it is asked for.
   const [listing, setListing] = useState(false)
@@ -87,7 +89,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   // Its agent cannot drive it while its Claude extension is signed out, unless it is already open
   // for the person to sign in.
   const signedOut = watchable && extension?.signed_in === false && !extension.signing_in
-  const select = (id: string) => {
+  const pick = (id?: string) => {
     setSelected(id)
     setListing(false)
     setSide(undefined)
@@ -111,12 +113,29 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
         return false
       },
     )
-  const open = (project: string) =>
+  const open = (project: string, show: (id: string) => void) =>
     run(async () => {
       const opened = await api.open({ project, model: model?.id, effort, browser })
       await refresh()
-      select(opened.id)
+      show(opened.id)
     })
+  const moved = useAddress(
+    session && !listing ? { project: session.project, session: session.id } : {},
+    loaded,
+    (asked: Address) => {
+      const found = sessions.find(({ id, project }) => id === asked.session && project === asked.project)
+      if (found) return pick(found.id)
+      // A project alone asks for a new session of it, as its New session does.
+      const project = !asked.session && projects.find(({ name, archived }) => name === asked.project && !archived)
+      if (project) return open(project.name, pick)
+      // Nothing there: the start, with whatever else the person has open left as it is.
+      setSelected(undefined)
+    },
+  )
+  const select = (id: string) => {
+    moved()
+    pick(id)
+  }
   const close = (id: string) =>
     run(async () => {
       await api.close(id)
@@ -222,6 +241,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           jobs={jobs.length}
           listing={listing}
           onJobs={() => {
+            moved()
             setListing(true)
             setSide(undefined)
             setMenu(false)
@@ -229,7 +249,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           onSelect={select}
           onOpen={(project) => {
             setMenu(false)
-            void open(project)
+            void open(project, select)
           }}
           onClose={(id) => void close(id)}
           onCreate={(name) => void shelve(() => api.createProject(name))}

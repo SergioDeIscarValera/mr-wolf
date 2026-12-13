@@ -2,9 +2,11 @@
 
 from pathlib import Path
 
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.middleware.exceptions import ExceptionMiddleware
 from starlette.middleware.gzip import GZipMiddleware
+from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -18,11 +20,11 @@ class Site:
         self._api = api
         # A missing file is raised, not answered: this turns it into the 404.
         # Compressed, because the person may be far away on a slow private network.
-        self._files = GZipMiddleware(ExceptionMiddleware(StaticFiles(directory=dist, html=True)))
+        self._files = GZipMiddleware(ExceptionMiddleware(Web(directory=dist, html=True)))
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and not scope["path"].startswith(f"{PREFIX}/"):
-            await self._files(scope, receive, _cached(scope["path"], send))
+            await self._files(scope, receive, _cached(scope, send))
         elif scope["type"] == "lifespan":
             await self._api(scope, receive, send)
         else:
@@ -32,9 +34,29 @@ class Site:
             )
 
 
-def _cached(path: str, send: Send) -> Send:
+class Web(StaticFiles):
+    """The built files. A page asked for at an address with no file is the web, which reads
+    what to show from the address: a project, and a session of it."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as missing:
+            if missing.status_code != 404 or not _page(scope):
+                raise
+            return await super().get_response("index.html", scope)
+
+
+def _page(scope: Scope) -> bool:
+    """A browser opening an address, not a page asking for a file it needs."""
+    return scope["method"] in ("GET", "HEAD") and "text/html" in Headers(scope=scope).get(
+        "accept", ""
+    )
+
+
+def _cached(scope: Scope, send: Send) -> Send:
     """The build names its assets by their content, so a browser may keep them for good."""
-    if not path.startswith("/assets/"):
+    if not scope["path"].startswith("/assets/") or _page(scope):
         return send
 
     async def sending(message: Message) -> None:

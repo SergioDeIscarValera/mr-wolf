@@ -401,6 +401,34 @@ async def test_screen_a_conversation_read_before_shows_at_once_with_what_came_si
         assert await screen.js("seen") == {"loading": False}
 
 
+async def test_screen_an_address_opens_its_session_or_a_new_one_and_goes_back(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        first = await stage.session(wire.Text(text="The basket is ready."))
+        screen = stage.screen
+        address = stage.http.base_url.join
+        await screen.page.call("Page.navigate", url=str(address(f"/car/{first}")))
+        await screen.until("!!by('p', 'The basket is ready.')")
+        await screen.page.call("Page.reload")
+        await screen.until("!!by('p', 'The basket is ready.')")
+
+        # A project alone asks for a new session of it, whose address takes the place of that one.
+        await screen.page.call("Page.navigate", url=str(address("/car")))
+        await screen.until(f"/^\\/car\\/(?!{first}$)/.test(location.pathname)")
+        await screen.until("!!by('h2', 'New session')")
+        made = await screen.js("location.pathname")
+        assert len((await stage.http.get("/api/sessions")).json()) == 2
+
+        await screen.press("by('nav button', 'Fill the basket.')")
+        await screen.until(f"location.pathname === '/car/{first}'")
+        await screen.js("(history.back(), true)")
+        await screen.until(f"location.pathname === {made!r} && !!by('h2', 'New session')")
+        await screen.js("(history.back(), true)")
+        await screen.until("!!by('p', 'The basket is ready.')")
+        assert len((await stage.http.get("/api/sessions")).json()) == 2
+
+
 @pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
 async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_arrive(
     tmp_path: Path, turns: int, slow: bool
