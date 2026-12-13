@@ -21,15 +21,18 @@ const latest = ({ sessions }: Listed) => Math.max(0, ...sessions.map(({ active_a
  * `manual` order does not place yet, after those it does.
  */
 export function ordered<T extends Listed>(projects: T[], order: Order, manual: string[]): T[] {
-  const place = ({ name }: Listed) => (manual.includes(name) ? manual.indexOf(name) : manual.length)
-  const by = {
-    activity: (one: T, other: T) => latest(other) - latest(one),
-    alphabet: () => 0,
-    manual: (one: T, other: T) => place(one) - place(other),
-  }[order]
-  return [...projects].sort(
-    (one, other) => Number(other.pinned) - Number(one.pinned) || by(one, other) || alphabet.compare(one.name, other.name),
-  )
+  const placed = new Map(manual.map((name, at) => [name, at]))
+  const key = (project: T) =>
+    order === 'activity' ? -latest(project) : order === 'manual' ? (placed.get(project.name) ?? manual.length) : 0
+  return projects
+    .map((project) => ({ project, key: key(project) }))
+    .sort(
+      (one, other) =>
+        Number(other.project.pinned) - Number(one.project.pinned) ||
+        one.key - other.key ||
+        alphabet.compare(one.project.name, other.project.name),
+    )
+    .map(({ project }) => project)
 }
 
 /** `names` with `name` moved to where `to` stands: after it going down, before it going up. */
