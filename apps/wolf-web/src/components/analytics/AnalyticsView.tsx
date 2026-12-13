@@ -1,21 +1,51 @@
 import { useMemo, useState } from 'react'
+import { Tiles } from '@/components/analytics/Tiles'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { Analytics } from '@/contracts.gen'
 import { useAnalytics } from '@/hooks/useAnalytics'
 import { useStored } from '@/hooks/useStored'
 import { moment } from '@/lib/analytics/format'
-import { RANGES, type Range } from '@/lib/analytics/slice'
+import { hues } from '@/lib/analytics/palette'
+import { RANGES, type Range, daysBetween, ranked, sliced, tokenSum, totalBy } from '@/lib/analytics/slice'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const EVERY = '\u0000every'
+
+/** Colours given once, over everything ever recorded: a model or a project keeps its hue whatever is sliced. */
+function colours({ tokens, turns, files }: Analytics) {
+  return {
+    models: hues(ranked(totalBy(tokens, ({ model }) => model, ({ tokens }) => tokenSum(tokens)))),
+    projects: hues(ranked(totalBy(turns, ({ project }) => project, () => 1))),
+    extensions: hues(ranked(totalBy(files, ({ extension }) => extension, ({ written, edited }) => written + edited))),
+  }
+}
+
+/** Every moment the slice holds, for the days it spans. */
+function moments({ tokens, turns, tools, commits, pulls, files }: Analytics): number[] {
+  return [
+    ...tokens.map(({ hour }) => hour),
+    ...turns.map(({ at }) => at),
+    ...tools.map(({ hour }) => hour),
+    ...commits.map(({ hour }) => hour),
+    ...pulls.map(({ at }) => at),
+    ...files.map(({ hour }) => hour),
+  ]
+}
 
 /** What the agents of this deployment did and spent, as charts over one slice of time and projects. */
 export function AnalyticsView() {
   const { analytics, readAt, reading, error } = useAnalytics()
   const [range, setRange] = useStored<Range>('wolf.analytics.range', 'month')
   const [project, setProject] = useState<string>()
+  const palette = useMemo(() => analytics && colours(analytics), [analytics])
+  const data = useMemo(() => analytics && sliced(analytics, { range, project }), [analytics, range, project])
+  const days = useMemo(() => {
+    const times = data ? moments(data) : []
+    return times.length ? daysBetween(Math.min(...times), Math.max(...times)) : []
+  }, [data])
   const projects = useMemo(
     () => (analytics ? [...new Set([...analytics.turns, ...analytics.commits].map(({ project }) => project))].sort() : []),
     [analytics],
@@ -66,7 +96,13 @@ export function AnalyticsView() {
             {error}
           </p>
         )}
-        {!analytics && !error && <Spinner className="mx-auto mt-16 size-6" />}
+        {!analytics || !data || !palette ? (
+          !error && <Spinner className="mx-auto mt-16 size-6" />
+        ) : (
+          <div className="space-y-4">
+            <Tiles data={data} days={days} />
+          </div>
+        )}
       </div>
     </main>
   )

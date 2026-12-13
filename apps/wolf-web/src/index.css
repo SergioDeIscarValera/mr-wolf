@@ -112,3 +112,49 @@
     transition-duration: 0s !important;
   }
 }
+
+/* Charts come in as a film reel does: lines drawn along their length, shapes rising from their base. */
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.draw {
+  stroke-dasharray: 1;
+  animation: draw 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.rise {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.rise-up,
+.rise-down {
+  transform-box: fill-box;
+  animation: grow 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.rise-up {
+  transform-origin: bottom;
+}
+.rise-down {
+  transform-origin: top;
+}
+@media (prefers-reduced-motion: reduce) {
+  .draw,
+  .rise,
+  .rise-up,
+  .rise-down {
+    animation: none !important;
+  }
+}
