@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Arsenal } from '@/components/analytics/Arsenal'
 import { City } from '@/components/analytics/City'
 import { Clock } from '@/components/analytics/Clock'
 import { Podium } from '@/components/analytics/Podium'
@@ -110,6 +111,7 @@ export function AnalyticsView() {
             <Podium data={data} models={palette.models} />
             <div className="grid gap-4 lg:grid-cols-2">
               <Clock data={data} now={readAt ?? data.generated_at} />
+              <Arsenal data={data} />
             </div>
           </div>
         )}
