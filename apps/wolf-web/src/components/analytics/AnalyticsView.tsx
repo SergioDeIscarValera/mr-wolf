@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { City } from '@/components/analytics/City'
+import { Clock } from '@/components/analytics/Clock'
+import { Podium } from '@/components/analytics/Podium'
 import { River } from '@/components/analytics/River'
 import { Tiles } from '@/components/analytics/Tiles'
 import { Icon } from '@/components/Icon'
@@ -105,6 +107,10 @@ export function AnalyticsView() {
             <Tiles data={data} days={days} />
             <City data={data} days={days} models={palette.models} />
             <River data={data} days={days} models={palette.models} />
+            <Podium data={data} models={palette.models} />
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Clock data={data} now={readAt ?? data.generated_at} />
+            </div>
           </div>
         )}
       </div>

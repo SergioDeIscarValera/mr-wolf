@@ -33,7 +33,7 @@ beforeEach(() => {
 
 test('every chart stands under its title card, with the headline numbers above them', async () => {
   render(<AnalyticsView />)
-  for (const title of ['Token city', 'Token river']) {
+  for (const title of ['Token city', 'Token river', 'The podium', 'The clock']) {
     expect(await screen.findByRole('region', { name: title })).toBeTruthy()
   }
   expect(screen.getByText('90% read from the cache')).toBeTruthy()
