@@ -1,5 +1,6 @@
 import type {
   Access,
+  Analytics,
   BrowserStatus,
   Job,
   JobChange,
@@ -67,6 +68,7 @@ export const api = {
   options: () => call<Options>('GET', '/options'),
   usage: () => call<UsageStatus>('GET', '/usage'),
   browserStatus: () => call<BrowserStatus>('GET', '/browser/status'),
+  analytics: () => call<Analytics>('GET', '/analytics'),
   jobs: () => call<Job[]>('GET', '/jobs'),
   changeJob: (id: string, change: JobChange) => call<Job>('PATCH', `/jobs/${id}`, change),
   deleteJob: (id: string) => call<void>('DELETE', `/jobs/${id}`),

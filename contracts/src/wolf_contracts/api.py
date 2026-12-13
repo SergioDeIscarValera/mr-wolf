@@ -18,6 +18,7 @@ from wolf_contracts.engine import (
     ModelOption,
     Prompt,
     QuestionAnswer,
+    Tokens,
     UsageReported,
 )
 
@@ -319,6 +320,90 @@ class UsageStatus(Message):
     ceilings: dict[str, float]
 
 
+class TokenSpend(Message):
+    """What the sessions of a project spent on one model within one hour."""
+
+    # The start of the hour, in seconds since 1970, as every `hour` of these tables.
+    hour: int
+    project: str
+    model: str
+    replies: int = Field(ge=0)
+    tokens: Tokens
+
+
+class ToolUse(Message):
+    hour: int
+    project: str
+    tool: str
+    calls: int = Field(ge=0)
+    errors: int = Field(ge=0)
+
+
+class FileTouch(Message):
+    """Files an agent wrote whole or edited in place, by their extension. Empty: none."""
+
+    hour: int
+    project: str
+    extension: str
+    written: int = Field(ge=0)
+    edited: int = Field(ge=0)
+
+
+class CommitTally(Message):
+    """Commits of a project within one hour: Mr. Wolf's own, or a person's alone."""
+
+    hour: int
+    project: str
+    wolf: bool
+    commits: int = Field(ge=0)
+    added: int = Field(ge=0)
+    removed: int = Field(ge=0)
+
+
+class TurnRecord(Message):
+    """One turn: when it was asked for, how long it ran, how it ended and who asked."""
+
+    session: str
+    project: str
+    model: str
+    at: float
+    seconds: float = Field(ge=0)
+    outcome: Literal["completed", "cancelled", "failed", "refused"]
+    tools: int = Field(ge=0)
+    sender: Literal["person", "job", "session"]
+
+
+class SessionRecord(Message):
+    """A session as it was, kept after it is closed."""
+
+    id: str
+    project: str
+    title: str = ""
+    job: bool = False
+
+
+class PullRecord(Message):
+    """A pull request an agent opened."""
+
+    session: str
+    project: str
+    at: float
+    url: str
+
+
+class Analytics(Message):
+    """What the agents of this deployment did, and what it cost, as tables a reader slices."""
+
+    generated_at: float
+    sessions: list[SessionRecord]
+    turns: list[TurnRecord]
+    tokens: list[TokenSpend]
+    tools: list[ToolUse]
+    files: list[FileTouch]
+    commits: list[CommitTally]
+    pulls: list[PullRecord]
+
+
 class Access(Message):
     """Whether this deployment asks for a login, and whether the caller is logged in."""
 
@@ -394,6 +479,7 @@ def schema() -> dict[str, Any]:
         VersionRequest,
         Frame,
         UsageStatus,
+        Analytics,
         Access,
         Login,
         Problem,

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
-from wolf_contracts.engine import Command, Effort, Event, ModelOption, UsageReported
+from wolf_contracts.engine import Command, Effort, Event, ModelOption, Spend, UsageReported
 
 # `ask`: every tool the settings do not allow waits for the person. `auto`: the engine
 # judges each one itself, runs what it finds safe and asks about the rest.
@@ -78,3 +78,7 @@ class Engine(Protocol):
     async def usage(self) -> UsageReported | None: ...
 
     async def models(self) -> list[ModelOption]: ...
+
+    async def spending(self, under: Path) -> list[Spend]:
+        """The tokens its sessions in `under`, or below it, spent by hour and model."""
+        ...

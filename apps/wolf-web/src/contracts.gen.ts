@@ -75,6 +75,125 @@ export interface Access {
   authenticated: boolean;
 }
 /**
+ * What the agents of this deployment did, and what it cost, as tables a reader slices.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Analytics".
+ */
+export interface Analytics {
+  generated_at: number;
+  sessions: SessionRecord[];
+  turns: TurnRecord[];
+  tokens: TokenSpend[];
+  tools: ToolUse[];
+  files: FileTouch[];
+  commits: CommitTally[];
+  pulls: PullRecord[];
+}
+/**
+ * A session as it was, kept after it is closed.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "SessionRecord".
+ */
+export interface SessionRecord {
+  id: string;
+  project: string;
+  title?: string;
+  job?: boolean;
+}
+/**
+ * One turn: when it was asked for, how long it ran, how it ended and who asked.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TurnRecord".
+ */
+export interface TurnRecord {
+  session: string;
+  project: string;
+  model: string;
+  at: number;
+  seconds: number;
+  outcome: "completed" | "cancelled" | "failed" | "refused";
+  tools: number;
+  sender: "person" | "job" | "session";
+}
+/**
+ * What the sessions of a project spent on one model within one hour.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "TokenSpend".
+ */
+export interface TokenSpend {
+  hour: number;
+  project: string;
+  model: string;
+  replies: number;
+  tokens: Tokens;
+}
+/**
+ * Tokens of the model: read fresh, written, and read again from or written to its cache.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Tokens".
+ */
+export interface Tokens {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ToolUse".
+ */
+export interface ToolUse {
+  hour: number;
+  project: string;
+  tool: string;
+  calls: number;
+  errors: number;
+}
+/**
+ * Files an agent wrote whole or edited in place, by their extension. Empty: none.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "FileTouch".
+ */
+export interface FileTouch {
+  hour: number;
+  project: string;
+  extension: string;
+  written: number;
+  edited: number;
+}
+/**
+ * Commits of a project within one hour: Mr. Wolf's own, or a person's alone.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CommitTally".
+ */
+export interface CommitTally {
+  hour: number;
+  project: string;
+  wolf: boolean;
+  commits: number;
+  added: number;
+  removed: number;
+}
+/**
+ * A pull request an agent opened.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PullRecord".
+ */
+export interface PullRecord {
+  session: string;
+  project: string;
+  at: number;
+  url: string;
+}
+/**
  * What a viewer copied or cut on the page, for the clipboard of their own machine.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema

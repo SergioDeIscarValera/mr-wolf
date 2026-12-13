@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { type Side, Beside } from '@/components/Beside'
 import { BrowserView } from '@/components/BrowserView'
+import { AnalyticsView } from '@/components/analytics/AnalyticsView'
 import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
 import { Logo, Wordmark } from '@/components/Logo'
-import { Sidebar } from '@/components/Sidebar'
+import { type Board, Sidebar } from '@/components/Sidebar'
 import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
 import type { SessionChange, SessionInfo } from '@/contracts.gen'
@@ -31,8 +32,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const [conversations] = useState(() => new Conversations(KEPT))
   const { projects, sessions, jobs, usage, options, browser: extension, error, loaded, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
-  // The list of jobs takes the place of the chat while it is asked for.
-  const [listing, setListing] = useState(false)
+  // The list of jobs, or the analytics, take the place of the chat while asked for.
+  const [board, setBoard] = useState<Board>()
   // What stands beside the chat when wide and over it when narrow: the browser the selected
   // session works on, or its terminal.
   const [side, setSide] = useState<Side>()
@@ -56,7 +57,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const show = useCallback((next: Side) => {
     setSide(next)
     if (next === 'terminal') setTerminal(true)
-    setListing(false)
+    setBoard(undefined)
     setMenu(false)
   }, [])
   const watch = useCallback(() => show('browser'), [show])
@@ -91,7 +92,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const signedOut = watchable && extension?.signed_in === false && !extension.signing_in
   const pick = (id?: string) => {
     setSelected(id)
-    setListing(false)
+    setBoard(undefined)
     setSide(undefined)
     setTerminal(false)
     setCommand(undefined)
@@ -120,7 +121,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       show(opened.id)
     })
   const moved = useAddress(
-    session && !listing ? { project: session.project, session: session.id } : {},
+    session && !board ? { project: session.project, session: session.id } : {},
     loaded,
     (asked: Address) => {
       const found = sessions.find(({ id, project }) => id === asked.session && project === asked.project)
@@ -237,12 +238,12 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           folded={folded}
           projects={projects}
           sessions={sessions}
-          selected={listing ? undefined : selected}
+          selected={board ? undefined : selected}
           jobs={jobs.length}
-          listing={listing}
-          onJobs={() => {
+          board={board}
+          onBoard={(shown) => {
             moved()
-            setListing(true)
+            setBoard(shown)
             setSide(undefined)
             setMenu(false)
           }}
@@ -259,7 +260,9 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           onRenameSession={(id, title) => void shelve(() => api.change(id, { title }))}
           onArchiveSession={(id, archived) => void shelve(() => api.change(id, { archived }))}
         />
-        {listing ? (
+        {board === 'analytics' ? (
+          <AnalyticsView />
+        ) : board === 'jobs' ? (
           <Jobs
             jobs={jobs}
             sessions={sessions}
@@ -304,7 +307,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             </div>
           </main>
         )}
-        {side && session && !listing && (
+        {side && session && !board && (
           <div className="flex min-w-0 flex-1 flex-col lg:border-l">
             <Beside
               tabs={[...(watchable ? (['browser'] as const) : []), ...(options?.terminal ? (['terminal'] as const) : [])]}

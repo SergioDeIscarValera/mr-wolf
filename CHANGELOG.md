@@ -4,6 +4,26 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.15.0 (2026-12-13)
+
+What the agents of a deployment spent and did, drawn as a board of charts.
+
+- **Analytics board.** A row above Scheduled jobs opens nine chapters over a
+  range and a project: six headline tiles; a token city, an hour of work per
+  tower; a river of the tokens each model wrote; the projects on a podium
+  with their commits and pull requests; the week as a clock in relief; the
+  tools as a ring whose red is the share of calls that failed; commits as a
+  seismograph; turns as currents from project to outcome; the files touched;
+  and every turn by how long it ran. Each chart turns into a table.
+- **Only this deployment.** Tokens come from the CLI transcripts of the
+  sessions the SDK started under the projects root, each reply counted once,
+  so a person's own use of the same account stays out. A ledger in the data
+  directory keeps what closed sessions did.
+- **Light on the wire and the machine.** `GET /analytics` gathers once for
+  every reader for 30 s, reads the histories of the projects side by side and
+  is gzipped to about an eighth. The board redraws nothing when a reading
+  brings the same numbers, and a hover costs a few milliseconds.
+
 ## v0.14.0 (2026-12-13)
 
 A session has an address to link and come back to, and the projects go in
