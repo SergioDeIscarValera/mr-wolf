@@ -1,0 +1,42 @@
+import type { Analytics } from '@/contracts.gen'
+import { dayOf, tokenSum } from '@/lib/analytics/slice'
+
+export interface Block {
+  /** Which of the days, from the first, and the hour of that day on the person's clock. */
+  day: number
+  hour: number
+  at: number
+  tokens: number
+  byModel: Map<string, number>
+  calls: number
+  /** The model that spent the most in it. */
+  model: string
+}
+
+/** Every hour that saw work, as a block standing on its day and its hour, back ones first. */
+export function city({ tokens, tools }: Analytics, days: number[]): Block[] {
+  const index = new Map(days.map((day, slot) => [day, slot]))
+  const blocks = new Map<string, Block>()
+  const block = (hour: number) => {
+    const day = index.get(dayOf(hour))
+    if (day === undefined) return undefined
+    const local = new Date(hour * 1000).getHours()
+    const key = `${day}:${local}`
+    if (!blocks.has(key)) blocks.set(key, { day, hour: local, at: hour, tokens: 0, byModel: new Map(), calls: 0, model: '' })
+    return blocks.get(key)
+  }
+  for (const row of tokens) {
+    const found = block(row.hour)
+    if (!found) continue
+    const spent = tokenSum(row.tokens)
+    found.tokens += spent
+    found.byModel.set(row.model, (found.byModel.get(row.model) ?? 0) + spent)
+  }
+  for (const row of tools) {
+    const found = block(row.hour)
+    if (found) found.calls += row.calls
+  }
+  return [...blocks.values()]
+    .map((found) => ({ ...found, model: [...found.byModel].sort(([, one], [, other]) => other - one)[0]?.[0] ?? '' }))
+    .sort((one, other) => one.day + one.hour - (other.day + other.hour) || one.day - other.day)
+}

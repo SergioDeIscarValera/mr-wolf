@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { City } from '@/components/analytics/City'
 import { River } from '@/components/analytics/River'
 import { Tiles } from '@/components/analytics/Tiles'
 import { Icon } from '@/components/Icon'
@@ -102,6 +103,7 @@ export function AnalyticsView() {
         ) : (
           <div className="space-y-4">
             <Tiles data={data} days={days} />
+            <City data={data} days={days} models={palette.models} />
             <River data={data} days={days} models={palette.models} />
           </div>
         )}

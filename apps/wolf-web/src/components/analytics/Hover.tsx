@@ -15,6 +15,19 @@ export function Chart({ children, className }: { children: ReactNode; className?
   )
 }
 
+/**
+ * Over a chart while one of its marks is held: the rest sinks under one veil and the held mark is
+ * drawn again above it. One element changes as the pointer moves, not every mark in the chart.
+ */
+export function Spotlight({ width, height, children }: { width: number; height: number; children: ReactNode }) {
+  return (
+    <g className="pointer-events-none">
+      <rect width={width} height={height} fill="var(--card)" fillOpacity={0.6} />
+      {children}
+    </g>
+  )
+}
+
 /** Values first, strong; what each is, after. Kept inside the chart on whichever side has room. */
 export function Readout({ at, width, title, lines }: { at?: { x: number; y: number }; width: number; title: string; lines: Line[] }) {
   if (!at) return null
