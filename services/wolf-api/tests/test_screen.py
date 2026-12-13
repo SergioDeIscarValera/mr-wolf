@@ -609,6 +609,10 @@ async def test_screen_the_projects_go_as_chosen_and_by_hand_are_dragged_or_moved
         assert await screen.js(LISTED) == ["house", "car", "boat"]
         await screen.tap("by('nav button', 'More for boat')")
         await screen.tap("by('nav button', 'Move boat up')")
+        # A tool used puts the rest away: the name moved is there to read in its new place.
+        await screen.until("by('nav button', 'More for boat').ariaExpanded === 'false'")
+        name = "by('nav button', 'boat').querySelector('.truncate')"
+        assert await screen.js(f"{name}.scrollWidth <= {name}.clientWidth")
         await screen.until(f'JSON.stringify({LISTED}) === \'["house","boat","car"]\'')
 
 

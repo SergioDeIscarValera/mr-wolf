@@ -13,14 +13,19 @@ interface Props {
 
 /**
  * The buttons at the end of a row: shown under the pointer or the focus. Under a finger they
- * stay, with More last, where it is pressed again to put the rest away.
+ * stay, with More last, where it is pressed again, or one of the rest used, to put the rest away.
  */
 export function RowTools({ pin, children, more }: Props) {
   const [out, setOut] = useState(false)
   return (
     <>
       <span className="mr-0.5 hidden gap-0.5 group-hover:flex group-focus-within:flex pointer-coarse:order-last pointer-coarse:flex">
-        {more && <span className={cn('contents', !out && 'pointer-coarse:hidden')}>{more.tools}</span>}
+        {more && (
+          // A tool used puts the rest away, and the name of the row comes back to read.
+          <span className={cn('contents', !out && 'pointer-coarse:hidden')} onClick={() => setOut(false)}>
+            {more.tools}
+          </span>
+        )}
         {children}
         {more && <More label={more.label} open={out} onToggle={() => setOut(!out)} />}
       </span>

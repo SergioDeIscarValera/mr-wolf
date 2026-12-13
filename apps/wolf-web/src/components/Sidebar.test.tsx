@@ -142,6 +142,16 @@ test('by hand a project moves up, down and onto another, and keeps its place ren
   expect(listed()).toEqual(['car', 'shed', 'house', 'attic'])
 })
 
+test('a tool used from behind More puts the rest away', async () => {
+  const user = userEvent.setup()
+  const on = sidebar()
+  await user.click(screen.getByRole('button', { name: 'More for car' }))
+  expect(screen.getByRole('button', { name: 'More for car' }).getAttribute('aria-expanded')).toBe('true')
+  await user.click(screen.getByRole('button', { name: 'Archive car' }))
+  expect(on.onArchive).toHaveBeenCalledWith('car', true)
+  expect(screen.getByRole('button', { name: 'More for car' }).getAttribute('aria-expanded')).toBe('false')
+})
+
 test('a project renamed keeps its pin and how it was folded', async () => {
   const user = userEvent.setup()
   const on = handlers()
