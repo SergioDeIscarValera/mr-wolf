@@ -96,6 +96,47 @@ test('a session of an archived project is read without bringing it back, until a
   unmount()
 })
 
+test('the address opens its session, follows the session chosen and goes back with the browser', async () => {
+  const user = userEvent.setup()
+  const wax = { ...SESSION, id: 'b2', title: 'Wax it.' }
+  vi.spyOn(api, 'sessions').mockResolvedValue([{ ...SESSION, title: 'Clean the car.' }, wax])
+  history.replaceState(null, '', '/car/a1')
+  const steps = history.length
+  const { unmount } = render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Clean the car.' })).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: 'Wax it.' }))
+  await waitFor(() => expect(location.pathname).toBe('/car/b2'))
+  expect(history.length).toBe(steps + 1)
+
+  history.replaceState(null, '', '/car/a1')
+  act(() => void dispatchEvent(new PopStateEvent('popstate')))
+  expect(await screen.findByRole('heading', { name: 'Clean the car.' })).toBeTruthy()
+  unmount()
+})
+
+test('a project alone in the address opens a new session of it, in place of the address', async () => {
+  history.replaceState(null, '', '/car')
+  const steps = history.length
+  const { unmount } = render(<App />)
+  await waitFor(() => expect(location.pathname).toBe('/car/a1'))
+  expect(api.open).toHaveBeenCalledTimes(1)
+  expect(api.open).toHaveBeenCalledWith(expect.objectContaining({ project: 'car' }))
+  expect(history.length).toBe(steps)
+  unmount()
+})
+
+test('an address that names nothing there leads to the start, and opens nothing', async () => {
+  for (const address of ['/car/gone', '/boat', '/boat/a1']) {
+    history.replaceState(null, '', address)
+    const { unmount } = render(<App />)
+    await waitFor(() => expect(location.pathname).toBe('/'))
+    expect(screen.getByText('I solve problems.')).toBeTruthy()
+    unmount()
+  }
+  expect(api.open).not.toHaveBeenCalled()
+})
+
 test('a failure of the engine is said, and the models arrive once it works again', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.mocked(api.options).mockRejectedValueOnce(new Error('Not logged in.'))
