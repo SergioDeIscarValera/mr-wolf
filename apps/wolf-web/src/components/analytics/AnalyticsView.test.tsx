@@ -1,0 +1,52 @@
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { AnalyticsView } from '@/components/analytics/AnalyticsView'
+import type { Analytics } from '@/contracts.gen'
+import { api } from '@/lib/api'
+
+const NOW = Date.now() / 1000
+const HOUR = 3600
+const hour = (ago: number) => Math.floor((NOW - ago * HOUR) / HOUR) * HOUR
+const turn = (session: string, project: string, ago: number) =>
+  ({ session, project, model: 'claude-opus-5-5', at: NOW - ago * HOUR, seconds: 90, outcome: 'completed', tools: 3, sender: 'person' }) as const
+const ANALYTICS: Analytics = {
+  generated_at: NOW,
+  sessions: [
+    { id: 's1', project: 'car', title: 'Clean the car' },
+    { id: 's2', project: 'van', title: 'Fix the van' },
+  ],
+  turns: [turn('s1', 'car', 1), turn('s2', 'van', 24 * 20)],
+  tokens: [{ hour: hour(1), project: 'car', model: 'claude-opus-5-5', replies: 4, tokens: { input: 10, output: 900, cache_read: 9000, cache_write: 90 } }],
+  tools: [{ hour: hour(1), project: 'car', tool: 'Bash', calls: 7, errors: 1 }],
+  files: [{ hour: hour(1), project: 'car', extension: 'py', written: 2, edited: 5 }],
+  commits: [{ hour: hour(2), project: 'car', wolf: true, commits: 3, added: 120, removed: 30 }],
+  pulls: [{ session: 's1', project: 'car', at: NOW - HOUR, url: 'https://github.com/o/car/pull/7' }],
+}
+
+afterEach(cleanup)
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.spyOn(api, 'analytics').mockResolvedValue(ANALYTICS)
+})
+
+test('every chart stands under its title card, with the headline numbers above them', async () => {
+  render(<AnalyticsView />)
+  for (const title of ['Token city', 'Token river', 'The podium', 'The clock', 'The arsenal', 'Seismograph', 'Currents', 'The briefcase', 'The swarm']) {
+    expect(await screen.findByRole('region', { name: title })).toBeTruthy()
+  }
+  expect(screen.getByText('90% read from the cache')).toBeTruthy()
+})
+
+test('a chart shows its numbers as a table, and the range narrows every one of them', async () => {
+  const user = userEvent.setup()
+  render(<AnalyticsView />)
+  const swarm = await screen.findByRole('region', { name: 'The swarm' })
+  await user.click(within(swarm).getByRole('button', { name: 'Show The swarm as a table' }))
+  expect(within(swarm).getByText('car')).toBeTruthy()
+  expect(within(swarm).getByText('van')).toBeTruthy()
+  await user.click(screen.getByRole('radio', { name: '7 days' }))
+  expect(within(swarm).queryByText('van')).toBeNull()
+  expect(localStorage.getItem('wolf.analytics.range')).toBe('"week"')
+})

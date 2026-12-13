@@ -11,6 +11,7 @@ from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
 from wolf_api import console, errors, memory, routes, runs, stream, view
+from wolf_api.analytics.analyst import Analyst
 from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
 from wolf_api.changes import Changes
@@ -79,8 +80,9 @@ def create_app(
     elif terminals is None:
         log.warning("no terminal for the sessions: this machine has no setsid")
     archive = Archive(data / "archive.json" if data else None)
+    analyst = Analyst(engine, settings)
     context = Context(
-        engine, settings, registry, registry.jobs, changes, browser, terminals, archive
+        engine, settings, registry, registry.jobs, changes, analyst, browser, terminals, archive
     )
     sessions = registry
 

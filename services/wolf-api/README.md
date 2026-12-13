@@ -37,6 +37,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys and where to go |
 | `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does, and `browser` when the browser of this machine signs in or out or opens for a person to sign in |
 | `GET /usage` | Measures the account and returns it beside the limits |
+| `GET /analytics` | What the agents of this deployment did and spent, as tables by hour: see [Analytics](#analytics) |
 | `GET /health` | Says the service is up |
 | `GET /access` | Says whether a login is asked for, and whether the caller is logged in |
 | `POST /login`, `POST /logout` | Takes the password and sets the session cookie; clears it |
@@ -50,6 +51,19 @@ it is sent and every answer to a question: the stream is the whole transcript. A
 reconnects with `after` set to the last `seq` it saw and misses nothing.
 Each frame also carries `at`, when the API took it in, in seconds since 1970:
 how long the agent has worked is counted from it.
+
+## Analytics
+
+`GET /analytics` gathers, at most once every 30 seconds whoever asks:
+
+- **Sessions, turns, tools, files and pull requests**, folded from the journals into
+  `analytics.json` in the data directory. Each journal is read once and then only for what
+  it added, and a closed session keeps its history there after its journal is gone.
+- **Tokens**, by hour, project and model, from the engine: for Claude Code, the transcripts
+  of the sessions the SDK started inside the projects root. A person's own use of the same
+  account, from the CLI or elsewhere, is not counted.
+- **Commits** of the last year of every project that is a git repository, Mr. Wolf's told
+  apart by its `Co-authored-by` trailer. A history is read again only once a ref moves.
 
 ## Settings
 

@@ -19,6 +19,7 @@ from wolf_agent.claude_events import QUESTION, models, translate, usage
 from wolf_agent.claude_files import LIMIT, Inbox, message, sender
 from wolf_agent.claude_jobs import job_tools
 from wolf_agent.claude_peers import NATIVE, peer_tools
+from wolf_agent.claude_spending import Transcripts, transcripts_root
 from wolf_agent.claude_terminal import suggester
 from wolf_agent.coauthor import git_env
 from wolf_agent.engine import MARK, Engine, EngineError, Rewind, Session, SessionSpec
@@ -392,7 +393,8 @@ class ClaudeSession(Session):
 
 
 class ClaudeEngine(Engine):
-    def __init__(self) -> None:
+    def __init__(self, transcripts: Path | None = None) -> None:
+        self._transcripts = Transcripts(transcripts or transcripts_root())
         self._limits = Limits(
             lambda model: _ask_cli(lambda client: client.get_context_usage(), model)
         )
@@ -412,3 +414,6 @@ class ClaudeEngine(Engine):
 
     async def models(self) -> list[wire.ModelOption]:
         return models(await _ask_cli(lambda client: client.get_server_info()))
+
+    async def spending(self, under: Path) -> list[wire.Spend]:
+        return await asyncio.to_thread(self._transcripts.spending, under)

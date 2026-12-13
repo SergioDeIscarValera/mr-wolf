@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 from wolf_agent.engine import Engine, Session, SessionSpec
 from wolf_agent.usage import UsageGuard
@@ -63,6 +64,9 @@ class GuardedEngine(Engine):
 
     async def models(self) -> list[wire.ModelOption]:
         return await self._inner.models()
+
+    async def spending(self, under: Path) -> list[wire.Spend]:
+        return await self._inner.spending(under)
 
     async def refusal(self) -> str | None:
         await self.measure(fresh=PROMPT_FRESH)

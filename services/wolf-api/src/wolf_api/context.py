@@ -8,6 +8,7 @@ from starlette.requests import HTTPConnection
 
 from wolf_agent.guarded import GuardedEngine
 from wolf_api import auth
+from wolf_api.analytics.analyst import Analyst
 from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
 from wolf_api.changes import Changes
@@ -25,6 +26,7 @@ class Context:
     registry: SessionRegistry
     jobs: Jobs
     changes: Changes
+    analyst: Analyst
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, when the deployment gives them one.

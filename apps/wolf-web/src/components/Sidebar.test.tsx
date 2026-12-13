@@ -31,7 +31,7 @@ const handlers = () => ({
   onCreate: vi.fn(),
   onRename: vi.fn(async () => true),
   onDelete: vi.fn(),
-  onJobs: vi.fn(),
+  onBoard: vi.fn(),
   onRenameSession: vi.fn(),
   onArchive: vi.fn(),
   onArchiveSession: vi.fn(),
@@ -39,7 +39,7 @@ const handlers = () => ({
 
 function sidebar() {
   const on = handlers()
-  render(<Sidebar open projects={PROJECTS} sessions={SESSIONS} selected="s2" jobs={2} listing={false} {...on} />)
+  render(<Sidebar open projects={PROJECTS} sessions={SESSIONS} selected="s2" jobs={2} {...on} />)
   return on
 }
 
@@ -61,7 +61,7 @@ test('sessions sit under their project, and the projects go by name', () => {
 
 test('the names are ordered as a person reads them, whatever their case or their numbers', () => {
   const projects = ['v10', 'Zeta', 'alpha', 'v2', 'Beta'].map((name) => ({ name }))
-  render(<Sidebar open projects={projects} sessions={[]} jobs={0} listing={false} {...handlers()} />)
+  render(<Sidebar open projects={projects} sessions={[]} jobs={0} {...handlers()} />)
   expect(listed()).toEqual(['alpha', 'Beta', 'v2', 'v10', 'Zeta'])
 })
 
@@ -114,7 +114,7 @@ test('the projects go by their last activity, by name or by hand, as chosen, and
 test('by hand a project moves up, down and onto another, and keeps its place renamed', async () => {
   const user = userEvent.setup()
   const on = handlers()
-  const draw = (projects: typeof PROJECTS) => <Sidebar open projects={projects} sessions={SESSIONS} jobs={0} listing={false} {...on} />
+  const draw = (projects: typeof PROJECTS) => <Sidebar open projects={projects} sessions={SESSIONS} jobs={0} {...on} />
   const { rerender } = render(draw(PROJECTS))
   await orderBy(user, 'Last activity')
   await orderBy(user, 'Manual')
@@ -156,7 +156,7 @@ test('a project renamed keeps its pin and how it was folded', async () => {
   const user = userEvent.setup()
   const on = handlers()
   const draw = (projects: typeof PROJECTS) => (
-    <Sidebar open projects={projects} sessions={[]} jobs={0} listing={false} {...on} />
+    <Sidebar open projects={projects} sessions={[]} jobs={0} {...on} />
   )
   const { rerender } = render(draw(PROJECTS))
   await user.click(screen.getByRole('button', { name: 'Pin house' }))
@@ -260,7 +260,7 @@ test('a session says before its name that it waits or holds something unread', (
     { ...session('s2', 'car', 'Clean the seats', 20), unread: true },
     { ...session('s1', 'car', 'Check the oil', 10), unread: true, job: 'Morning' },
   ]
-  render(<Sidebar open projects={PROJECTS} sessions={sessions} selected="s2" jobs={0} listing={false} {...handlers()} />)
+  render(<Sidebar open projects={PROJECTS} sessions={sessions} selected="s2" jobs={0} {...handlers()} />)
   const row = (title: string) => screen.getByText(title).closest('li') as HTMLElement
   expect(within(row('Order the parts')).getByText('Waiting for your answer')).toBeTruthy()
   expect(within(row('Check the oil')).getByText('Not read yet')).toBeTruthy()
@@ -269,10 +269,11 @@ test('a session says before its name that it waits or holds something unread', (
   expect(within(row('Clean the seats')).queryByText('Not read yet')).toBeNull()
 })
 
-test('the list of jobs is asked for from the top of the sidebar, which says how many there are', async () => {
-  const { onJobs } = sidebar()
+test('the analytics and the jobs are asked for from the top of the sidebar, the jobs saying how many', async () => {
+  const { onBoard } = sidebar()
+  await userEvent.click(screen.getByRole('button', { name: 'Analytics' }))
   await userEvent.click(screen.getByRole('button', { name: 'Scheduled jobs, 2' }))
-  expect(onJobs).toHaveBeenCalled()
+  expect(onBoard.mock.calls).toEqual([['analytics'], ['jobs']])
 })
 
 test('a project and a session are archived from their rows', async () => {
@@ -289,7 +290,7 @@ test('what is archived leaves the list for a folded section at its end, and come
   const on = handlers()
   const projects = [{ name: 'car' }, { name: 'garage' }, { name: 'house', archived: true }]
   const sessions = SESSIONS.map((one) => (one.id === 's2' ? { ...one, archived: true } : one))
-  const draw = () => render(<Sidebar open projects={projects} sessions={sessions} jobs={0} listing={false} {...on} />)
+  const draw = () => render(<Sidebar open projects={projects} sessions={sessions} jobs={0} {...on} />)
   draw()
   expect(listed()).toEqual(['car', 'garage'])
   expect(screen.queryByText('Clean the seats')).toBeNull()
@@ -317,7 +318,7 @@ test('what is archived leaves the list for a folded section at its end, and come
 test('the search looks in the archive too, and opens it on what it finds', async () => {
   const user = userEvent.setup()
   const sessions = SESSIONS.map((one) => (one.id === 's2' ? { ...one, archived: true } : one))
-  render(<Sidebar open projects={PROJECTS} sessions={sessions} jobs={0} listing={false} {...handlers()} />)
+  render(<Sidebar open projects={PROJECTS} sessions={sessions} jobs={0} {...handlers()} />)
   await user.type(screen.getByLabelText('Find a project or a session'), 'seats')
   expect(screen.getByRole('button', { name: 'Archived, 1', expanded: true })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Clean the seats' })).toBeTruthy()
@@ -330,7 +331,7 @@ test('the search looks in the archive too, and opens it on what it finds', async
 
 test('the search finds a session of an archived project, and unfolds the project on it', async () => {
   const user = userEvent.setup()
-  render(<Sidebar open projects={[{ name: 'house', archived: true }]} sessions={SESSIONS} jobs={0} listing={false} {...handlers()} />)
+  render(<Sidebar open projects={[{ name: 'house', archived: true }]} sessions={SESSIONS} jobs={0} {...handlers()} />)
   await user.type(screen.getByLabelText('Find a project or a session'), 'tap')
   expect(screen.getByRole('button', { name: 'house', expanded: true })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Fix the tap' })).toBeTruthy()
