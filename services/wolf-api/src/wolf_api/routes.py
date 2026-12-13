@@ -14,6 +14,7 @@ from wolf_api.sessions import LiveSession, spec_for
 from wolf_api.sessions import projects as projects_of
 from wolf_contracts.api import (
     Access,
+    Analytics,
     JobChange,
     Level,
     Login,
@@ -263,3 +264,8 @@ async def options(wolf: Wolf) -> Options:
         watchable=wolf.browser is not None,
         terminal=wolf.terminals is not None,
     )
+
+
+@router.get("/analytics")
+async def analytics(wolf: Wolf) -> Analytics:
+    return await wolf.analyst.analytics()
