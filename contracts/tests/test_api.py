@@ -4,6 +4,7 @@ from pydantic import ValidationError
 from wolf_contracts.api import (
     BROWSER_INPUT,
     TERMINAL_INPUT,
+    Analytics,
     BrowserClipboard,
     BrowserState,
     BrowserTab,
@@ -25,7 +26,7 @@ from wolf_contracts.api import (
     TerminalSize,
     schema,
 )
-from wolf_contracts.engine import Prompt, Text
+from wolf_contracts.engine import Prompt, Text, Tokens
 
 
 def test_a_frame_carries_any_event_with_its_place_in_the_stream() -> None:
@@ -184,3 +185,61 @@ def test_a_terminal_is_sized_and_given_one_line_to_leave_at_its_prompt() -> None
     with pytest.raises(ValidationError):
         TERMINAL_INPUT.validate_python({"type": "resize", "cols": 0, "rows": 24})
     assert {"TerminalInput", "TerminalWritten"} <= schema()["$defs"].keys()
+
+
+def test_analytics_are_tables_whose_counts_never_go_below_zero() -> None:
+    tokens = {"input": 3, "output": 90, "cache_read": 4000, "cache_write": 700}
+    analytics = Analytics.model_validate(
+        {
+            "generated_at": 1795365000.0,
+            "sessions": [{"id": "s1", "project": "car", "title": "Clean it", "job": False}],
+            "turns": [
+                {
+                    "session": "s1",
+                    "project": "car",
+                    "model": "claude-opus-5-5",
+                    "at": 1795361400.5,
+                    "seconds": 42.0,
+                    "outcome": "completed",
+                    "tools": 7,
+                    "sender": "person",
+                }
+            ],
+            "tokens": [
+                {
+                    "hour": 1795359600,
+                    "project": "car",
+                    "model": "claude-opus-5-5",
+                    "replies": 12,
+                    "tokens": tokens,
+                }
+            ],
+            "tools": [
+                {"hour": 1795359600, "project": "car", "tool": "Bash", "calls": 5, "errors": 1}
+            ],
+            "files": [
+                {"hour": 1795359600, "project": "car", "extension": "py", "written": 1, "edited": 3}
+            ],
+            "commits": [
+                {
+                    "hour": 1795359600,
+                    "project": "car",
+                    "wolf": True,
+                    "commits": 2,
+                    "added": 40,
+                    "removed": 9,
+                }
+            ],
+            "pulls": [
+                {
+                    "session": "s1",
+                    "project": "car",
+                    "at": 1795362000.0,
+                    "url": "https://github.com/o/car/pull/7",
+                }
+            ],
+        }
+    )
+    assert analytics.tokens[0].tokens.cache_read == 4000
+    with pytest.raises(ValidationError):
+        Tokens.model_validate(tokens | {"output": -1})

@@ -253,6 +253,26 @@ class UsageReported(Message):
     windows: dict[str, Window]
 
 
+class Tokens(Message):
+    """Tokens of the model: read fresh, written, and read again from or written to its cache."""
+
+    input: int = Field(ge=0)
+    output: int = Field(ge=0)
+    cache_read: int = Field(ge=0)
+    cache_write: int = Field(ge=0)
+
+
+class Spend(Message):
+    """What the sessions an engine ran in one directory spent on one model within one hour."""
+
+    cwd: str
+    # The start of the hour, in seconds since 1970.
+    hour: int
+    model: str
+    replies: int = Field(ge=0)
+    tokens: Tokens
+
+
 class Prompt(Message):
     """What the person says, and anything they attach to it."""
 
