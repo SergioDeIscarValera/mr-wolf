@@ -4,6 +4,25 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.14.0 (2026-12-13)
+
+A session has an address to link and come back to, and the projects go in
+the order their person wants.
+
+- **Addresses.** `/<project>/<session>` opens that session and `/<project>`
+  opens a new one in that project; anything else lands on the start. Picking
+  a session moves the address, so Back and Forward walk the sessions and a
+  reload keeps the one open. The API serves the web for any page address with
+  no file behind it, and still a 404 for a missing asset.
+- **Order of the projects.** Beside New project, the projects at work go by
+  last activity, by name or by hand, the pinned ones always first. By hand, a
+  project is dragged onto the place of another, or moved up and down from
+  its row, behind More under a finger. The choice and the places are kept in
+  this browser and follow a renamed project.
+- **A tray that fits.** Under a finger a button used from More puts the rest
+  away, and a tray out takes the whole row of a project, so it fits a 360 px
+  phone without covering anything.
+
 ## v0.13.2 (2026-12-13)
 
 What is written is kept, what was archived can be read, and a conversation

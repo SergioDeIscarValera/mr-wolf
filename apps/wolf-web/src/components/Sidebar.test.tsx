@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Sidebar } from '@/components/Sidebar'
@@ -90,6 +90,66 @@ test('a pinned project goes first, stays there when the page is opened again, an
   expect(listed()).toEqual(['house', 'car', 'garage'])
   await user.click(screen.getByRole('button', { name: 'Unpin house', pressed: true }))
   expect(listed()).toEqual(['car', 'garage', 'house'])
+})
+
+async function orderBy(user: ReturnType<typeof userEvent.setup>, order: string) {
+  await user.click(screen.getByRole('combobox', { name: 'Order of the projects' }))
+  await user.click(await screen.findByRole('option', { name: order }))
+}
+
+test('the projects go by their last activity, by name or by hand, as chosen, and stay so', async () => {
+  const user = userEvent.setup()
+  sidebar()
+  await orderBy(user, 'Last activity')
+  expect(listed()).toEqual(['house', 'car', 'garage'])
+  expect(screen.queryByRole('button', { name: 'Move car up' })).toBeNull()
+  cleanup()
+
+  sidebar()
+  expect(listed()).toEqual(['house', 'car', 'garage'])
+  await orderBy(user, 'Alphabetical')
+  expect(listed()).toEqual(['car', 'garage', 'house'])
+})
+
+test('by hand a project moves up, down and onto another, and keeps its place renamed', async () => {
+  const user = userEvent.setup()
+  const on = handlers()
+  const draw = (projects: typeof PROJECTS) => <Sidebar open projects={projects} sessions={SESSIONS} jobs={0} listing={false} {...on} />
+  const { rerender } = render(draw(PROJECTS))
+  await orderBy(user, 'Last activity')
+  await orderBy(user, 'Manual')
+  // By hand it starts as it was shown.
+  expect(listed()).toEqual(['house', 'car', 'garage'])
+  expect(screen.queryByRole('button', { name: 'Move house up' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Move garage up' }))
+  expect(listed()).toEqual(['house', 'garage', 'car'])
+  await user.click(screen.getByRole('button', { name: 'Move house down' }))
+  expect(listed()).toEqual(['garage', 'house', 'car'])
+
+  const carried = { types: ['application/x-wolf-project'], setData: vi.fn(), getData: () => 'car' }
+  fireEvent.dragStart(screen.getByRole('button', { name: 'car' }), { dataTransfer: carried })
+  fireEvent.dragOver(screen.getByRole('button', { name: 'garage' }), { dataTransfer: carried })
+  fireEvent.drop(screen.getByRole('button', { name: 'garage' }), { dataTransfer: carried })
+  expect(carried.setData).toHaveBeenCalledWith('application/x-wolf-project', 'car')
+  expect(listed()).toEqual(['car', 'garage', 'house'])
+
+  await user.click(screen.getByRole('button', { name: 'More for garage' }))
+  await user.click(screen.getByRole('button', { name: 'Rename garage' }))
+  await user.clear(screen.getByLabelText('New name for garage'))
+  await user.keyboard('shed{Enter}')
+  rerender(draw([{ name: 'car' }, { name: 'shed' }, { name: 'house' }, { name: 'attic' }]))
+  // A project new to the hand goes after the placed ones.
+  expect(listed()).toEqual(['car', 'shed', 'house', 'attic'])
+})
+
+test('a tool used from behind More puts the rest away', async () => {
+  const user = userEvent.setup()
+  const on = sidebar()
+  await user.click(screen.getByRole('button', { name: 'More for car' }))
+  expect(screen.getByRole('button', { name: 'More for car' }).getAttribute('aria-expanded')).toBe('true')
+  await user.click(screen.getByRole('button', { name: 'Archive car' }))
+  expect(on.onArchive).toHaveBeenCalledWith('car', true)
+  expect(screen.getByRole('button', { name: 'More for car' }).getAttribute('aria-expanded')).toBe('false')
 })
 
 test('a project renamed keeps its pin and how it was folded', async () => {

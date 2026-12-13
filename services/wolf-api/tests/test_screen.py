@@ -401,6 +401,34 @@ async def test_screen_a_conversation_read_before_shows_at_once_with_what_came_si
         assert await screen.js("seen") == {"loading": False}
 
 
+async def test_screen_an_address_opens_its_session_or_a_new_one_and_goes_back(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        first = await stage.session(wire.Text(text="The basket is ready."))
+        screen = stage.screen
+        address = stage.http.base_url.join
+        await screen.page.call("Page.navigate", url=str(address(f"/car/{first}")))
+        await screen.until("!!by('p', 'The basket is ready.')")
+        await screen.page.call("Page.reload")
+        await screen.until("!!by('p', 'The basket is ready.')")
+
+        # A project alone asks for a new session of it, whose address takes the place of that one.
+        await screen.page.call("Page.navigate", url=str(address("/car")))
+        await screen.until(f"/^\\/car\\/(?!{first}$)/.test(location.pathname)")
+        await screen.until("!!by('h2', 'New session')")
+        made = await screen.js("location.pathname")
+        assert len((await stage.http.get("/api/sessions")).json()) == 2
+
+        await screen.press("by('nav button', 'Fill the basket.')")
+        await screen.until(f"location.pathname === '/car/{first}'")
+        await screen.js("(history.back(), true)")
+        await screen.until(f"location.pathname === {made!r} && !!by('h2', 'New session')")
+        await screen.js("(history.back(), true)")
+        await screen.until("!!by('p', 'The basket is ready.')")
+        assert len((await stage.http.get("/api/sessions")).json()) == 2
+
+
 @pytest.mark.parametrize(("turns", "slow"), [(150, False), (24, True)])
 async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_arrive(
     tmp_path: Path, turns: int, slow: bool
@@ -544,6 +572,86 @@ async def test_screen_one_tap_on_more_shows_the_rest_of_a_row_and_more_stays_und
         assert await screen.js(
             f"{pin}.getBoundingClientRect().right <= {rename}.getBoundingClientRect().left"
         )
+
+
+LISTED = """[...document.querySelectorAll('nav li > div > button[aria-expanded]:not([aria-label])')]
+  .map((row) => row.textContent)"""
+
+
+async def test_screen_the_projects_go_as_chosen_and_by_hand_are_dragged_or_moved_with_a_finger(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        for name in ("boat", "house"):
+            await stage.http.post("/api/projects", json={"name": name})
+        await stage.session(wire.Text(text="The basket is ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.until("!!by('nav button', 'house')")
+        assert await screen.js(LISTED) == ["boat", "car", "house"]
+
+        async def order(by: str) -> None:
+            await screen.press("by('[role=combobox]', 'Order of the projects')")
+            await screen.press(f"by('[role=option]', {by!r})")
+            # A select lets nothing under it be pressed until it has closed.
+            await screen.until("getComputedStyle(document.body).pointerEvents !== 'none'")
+
+        await order("Last activity")
+        await screen.until(f'JSON.stringify({LISTED}) === \'["car","boat","house"]\'')
+        await order("Manual")
+
+        # A project dragged with the mouse onto another takes its place.
+        dragged: list[dict[str, Any]] = []
+        screen.page.heard = lambda method, params: (
+            dragged.append(params["data"]) if method == "Input.dragIntercepted" else None
+        )
+        await screen.page.call("Input.setInterceptDrags", enabled=True)
+        # Held by its name: pressed, a row shows its buttons, which then stand at its end.
+        x, y = await screen.until("middle(by('nav button', 'house').querySelector('.truncate'))")
+        to_x, to_y = await screen.until("middle(by('nav button', 'car'))")
+        mouse = "Input.dispatchMouseEvent"
+        await screen.page.call(mouse, type="mouseMoved", x=x, y=y)
+        await screen.page.call(
+            mouse, type="mousePressed", x=x, y=y, button="left", buttons=1, clickCount=1
+        )
+        for step in range(1, 6):
+            at_y = y + (to_y - y) * step / 5
+            await screen.page.call(mouse, type="mouseMoved", x=x, y=at_y, button="left", buttons=1)
+            await asyncio.sleep(0.02)
+        for _ in range(100):
+            if dragged:
+                break
+            await asyncio.sleep(0.02)
+        for kind in ("dragEnter", "dragOver", "drop"):
+            await screen.page.call(
+                "Input.dispatchDragEvent", type=kind, x=to_x, y=to_y, data=dragged[0]
+            )
+        await screen.page.call(mouse, type="mouseReleased", x=to_x, y=to_y, button="left")
+        await screen.until(f'JSON.stringify({LISTED}) === \'["house","car","boat"]\'')
+
+        # On a phone, by the buttons behind More; and the order is there the next time.
+        await screen.phone()
+        await screen.page.call("Page.reload")
+        await screen.tap("by('header button', 'Projects and sessions')")
+        await screen.until("document.querySelector('nav').getBoundingClientRect().left === 0")
+        assert await screen.js(LISTED) == ["house", "car", "boat"]
+        await screen.tap("by('nav button', 'More for boat')")
+        await screen.tap("by('nav button', 'Move boat up')")
+        # A tool used puts the rest away: the name moved is there to read in its new place.
+        await screen.until("by('nav button', 'More for boat').ariaExpanded === 'false'")
+        name = "by('nav button', 'boat').querySelector('.truncate')"
+        assert await screen.js(f"{name}.scrollWidth <= {name}.clientWidth")
+        # Out in full, with both ways to move, the buttons of a row still fit the drawer.
+        await screen.tap("by('nav button', 'More for boat')")
+        await screen.until("!!by('nav button', 'Move boat down')?.offsetParent")
+        listing = "document.querySelector('nav ul')"
+        assert await screen.js(f"{listing}.scrollWidth <= {listing}.clientWidth")
+        # And none of them is drawn over the next: what does not fit is not drawn.
+        boat = "by('nav button', 'More for boat').closest('.group')"
+        assert await screen.js(
+            f"[...{boat}.querySelectorAll('button')].every(b => b.scrollWidth <= b.clientWidth)"
+        )
+        await screen.until(f'JSON.stringify({LISTED}) === \'["house","boat","car"]\'')
 
 
 async def test_screen_a_session_archived_from_its_row_waits_in_the_archive_until_brought_back(

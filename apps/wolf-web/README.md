@@ -63,6 +63,20 @@ always there, sized for a finger. Under a finger the buttons of a sidebar row
 that do not fit wait behind its More button, which stays last in the row: one
 tap brings them out on the side of the name.
 
+The address names what is shown: `/<project>/<session>` is that session, so a
+reload or a link opens it again, and `/<project>` opens a new session of the
+project, whose address then takes its place. Back and forward go through the
+sessions opened. An address that names nothing there leads to the start. The
+server answers any address a browser opens with the web, and a file the page
+asks for and the build lacks with 404.
+
+The projects at work go by name, by their last activity or by hand, as chosen
+beside New project; the pinned ones always first. By hand, a project is dragged
+onto the place of another, or moved up and down from its row, behind More under
+a finger. A project the hand never placed goes after the placed ones, by name.
+The choice and the places are kept in this browser (`localStorage`,
+`wolf.sidebar.order`), and follow a project renamed.
+
 ## Cost
 
 A transcript grows one frame at a time, so the screen is built to pay for one
@@ -87,8 +101,11 @@ parsed once however many frames follow it.
   root, and nothing in the web brings it back or empties that folder.
 - A project or a session archived leaves the list for the Archived section
   at its end, and comes back from there or with the next message a person
-  sends to it. The sessions of an archived project wait with it, out of sight,
-  until it comes back; a scheduled job still runs in it.
+  sends to it. The sessions of an archived project wait with it, read from the
+  archive but not written to, until it comes back; a scheduled job still runs
+  in it.
+- A project named as a file of the build, `favicon.svg` for one, cannot be
+  opened by its address alone: the file answers it.
 - The login is asked for when a call is refused, so a page left open notices
   an ended session on its next refresh, up to 30 seconds later.
 - The image needs the network of the host, which Docker only gives on Linux.

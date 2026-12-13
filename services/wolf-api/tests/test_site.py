@@ -30,3 +30,22 @@ def test_one_port_serves_the_built_web_and_the_api_under_its_prefix(
         assert site.get("/api/nowhere").json()["code"] == "http_error"
         with site.websocket_connect("/api/sessions/nope/stream") as stream:
             assert stream.receive()["code"] == 4404
+
+
+def test_an_address_of_the_web_with_no_file_is_its_page_and_a_missing_file_is_not(
+    client: TestClient, tmp_path: Path
+) -> None:
+    dist = tmp_path / ".dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<title>Mr. Wolf</title>")
+    page = {"accept": "text/html,application/xhtml+xml"}
+    with TestClient(Site(client.app, dist)) as site:
+        # The web reads the project and the session from the address once it is loaded.
+        for address in ("/car", "/car/a1", "/my%20car/a1", "/assets"):
+            answer = site.get(address, headers=page)
+            assert answer.status_code == 200 and "Mr. Wolf" in answer.text, address
+            assert "immutable" not in answer.headers.get("cache-control", ""), address
+        # A file the page asks for and the build has not is missing, not the page.
+        assert site.get("/assets/gone-9f8e.js").status_code == 404
+        assert site.get("/car/a1", headers={"accept": "*/*"}).status_code == 404
+        assert site.post("/car", headers=page).status_code in (404, 405)
