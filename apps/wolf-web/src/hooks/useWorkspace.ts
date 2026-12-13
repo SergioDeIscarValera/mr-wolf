@@ -25,6 +25,8 @@ export function useWorkspace() {
   const [options, setOptions] = useState<Options>()
   const [browser, setBrowser] = useState<BrowserStatus>()
   const [error, setError] = useState<string>()
+  // Whether the lists were read once: until then an empty list says nothing.
+  const [loaded, setLoaded] = useState(false)
   const optioned = useRef(false)
   // The browser is read on every word of it: only the answer to the last read is kept.
   const asked = useRef(0)
@@ -43,6 +45,7 @@ export function useWorkspace() {
   const refresh = useCallback(async () => {
     try {
       await Promise.all([read('projects'), read('sessions'), read('jobs')])
+      setLoaded(true)
       setUsage(unchanged<UsageStatus | undefined>(await api.usage()))
       // The models of a login do not change while the page is open.
       if (!optioned.current) {
@@ -92,5 +95,5 @@ export function useWorkspace() {
     }
   }, [read, refresh])
 
-  return { projects, sessions, jobs, usage, options, browser, error, refresh }
+  return { projects, sessions, jobs, usage, options, browser, error, loaded, refresh }
 }
