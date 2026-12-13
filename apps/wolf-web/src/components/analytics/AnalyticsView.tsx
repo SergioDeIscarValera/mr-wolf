@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react'
 import { Arsenal } from '@/components/analytics/Arsenal'
 import { City } from '@/components/analytics/City'
 import { Clock } from '@/components/analytics/Clock'
+import { Currents } from '@/components/analytics/Currents'
 import { Podium } from '@/components/analytics/Podium'
 import { River } from '@/components/analytics/River'
+import { Seismograph } from '@/components/analytics/Seismograph'
 import { Tiles } from '@/components/analytics/Tiles'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
@@ -112,6 +114,10 @@ export function AnalyticsView() {
             <div className="grid gap-4 lg:grid-cols-2">
               <Clock data={data} now={readAt ?? data.generated_at} />
               <Arsenal data={data} />
+            </div>
+            <Seismograph data={data} />
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Currents data={data} projects={palette.projects} />
             </div>
           </div>
         )}
