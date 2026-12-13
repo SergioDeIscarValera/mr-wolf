@@ -19,7 +19,7 @@ export function RowTools({ pin, children, more }: Props) {
   const [out, setOut] = useState(false)
   return (
     <>
-      <span className="mr-0.5 hidden gap-0.5 group-hover:flex group-focus-within:flex pointer-coarse:order-last pointer-coarse:flex">
+      <span data-out={out || undefined} className="mr-0.5 hidden min-w-0 gap-0.5 group-hover:flex group-focus-within:flex pointer-coarse:order-last pointer-coarse:flex">
         {more && (
           // A tool used puts the rest away, and the name of the row comes back to read.
           <span className={cn('contents', !out && 'pointer-coarse:hidden')} onClick={() => setOut(false)}>
@@ -29,7 +29,7 @@ export function RowTools({ pin, children, more }: Props) {
         {children}
         {more && <More label={more.label} open={out} onToggle={() => setOut(!out)} />}
       </span>
-      {pin && <Pin {...pin} className={cn(!out && !pin.pinned && 'pointer-coarse:hidden')} />}
+      {pin && <Pin {...pin} className={cn('ml-auto', !out && !pin.pinned && 'pointer-coarse:hidden')} />}
     </>
   )
 }

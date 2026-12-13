@@ -613,6 +613,16 @@ async def test_screen_the_projects_go_as_chosen_and_by_hand_are_dragged_or_moved
         await screen.until("by('nav button', 'More for boat').ariaExpanded === 'false'")
         name = "by('nav button', 'boat').querySelector('.truncate')"
         assert await screen.js(f"{name}.scrollWidth <= {name}.clientWidth")
+        # Out in full, with both ways to move, the buttons of a row still fit the drawer.
+        await screen.tap("by('nav button', 'More for boat')")
+        await screen.until("!!by('nav button', 'Move boat down')?.offsetParent")
+        listing = "document.querySelector('nav ul')"
+        assert await screen.js(f"{listing}.scrollWidth <= {listing}.clientWidth")
+        # And none of them is drawn over the next: what does not fit is not drawn.
+        boat = "by('nav button', 'More for boat').closest('.group')"
+        assert await screen.js(
+            f"[...{boat}.querySelectorAll('button')].every(b => b.scrollWidth <= b.clientWidth)"
+        )
         await screen.until(f'JSON.stringify({LISTED}) === \'["house","boat","car"]\'')
 
 

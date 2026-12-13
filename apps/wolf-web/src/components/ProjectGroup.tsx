@@ -48,7 +48,7 @@ export function ProjectGroup(props: Props) {
   return (
     <li>
       <div
-        className={cn(row, over && 'ring-1 ring-primary')}
+        className={cn(row, 'pointer-coarse:min-h-10', over && 'ring-1 ring-primary')}
         draggable={Boolean(move) && !renaming}
         onDragStart={(event) => event.dataTransfer.setData(DRAGGED, name)}
         onDragOver={(event) => {
@@ -77,7 +77,8 @@ export function ProjectGroup(props: Props) {
           <>
             <button
               aria-expanded={open}
-              className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2 pl-1 text-left outline-none pointer-coarse:py-2.5"
+              // Under a finger its buttons out take the whole row, until one is used.
+              className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2 pl-1 text-left outline-none pointer-coarse:py-2.5 pointer-coarse:group-has-data-out:hidden"
               onClick={onToggle}
             >
               <Icon
