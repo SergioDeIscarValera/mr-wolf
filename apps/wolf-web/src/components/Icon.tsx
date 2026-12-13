@@ -55,10 +55,13 @@ import content_copy from '@material-symbols/svg-400/outlined/content_copy.svg?ra
 import forward_to_inbox from '@material-symbols/svg-400/outlined/forward_to_inbox.svg?raw'
 import keyboard_tab from '@material-symbols/svg-400/outlined/keyboard_tab.svg?raw'
 import restart_alt from '@material-symbols/svg-400/outlined/restart_alt.svg?raw'
+import monitoring from '@material-symbols/svg-400/outlined/monitoring.svg?raw'
+import query_stats from '@material-symbols/svg-400/outlined/query_stats.svg?raw'
+import table from '@material-symbols/svg-400/outlined/table.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, draft, edit, error, folder, forum, forward_to_inbox, help, inventory_2, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, menu, more_horiz, pause, play_arrow, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, shield, shield_question, smart_toy, sort, stop, stop_circle, tab_close, tab_close_right, terminal, touch_app, tune, unarchive, visibility }
+const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, draft, edit, error, folder, forum, forward_to_inbox, help, inventory_2, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, menu, monitoring, more_horiz, pause, play_arrow, query_stats, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, shield, shield_question, smart_toy, sort, stop, stop_circle, table, tab_close, tab_close_right, terminal, touch_app, tune, unarchive, visibility }
 
 export type SymbolName = keyof typeof SYMBOLS
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Archive, type Shelf } from '@/components/Archive'
 import { type Asking, Confirm } from '@/components/Confirm'
-import { Icon } from '@/components/Icon'
+import { Icon, type SymbolName } from '@/components/Icon'
 import { Name } from '@/components/Name'
 import { ProjectGroup } from '@/components/ProjectGroup'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -13,6 +13,9 @@ import { type Order, ORDERS, alphabet, ordered } from '@/lib/order'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
+/** What takes the place of a chat: the scheduled jobs, or what the agents did. */
+export type Board = 'jobs' | 'analytics'
+
 interface Props {
   /** On a narrow screen it is a drawer: whether it is out. A wide one always shows it. */
   open: boolean
@@ -22,10 +25,10 @@ interface Props {
   /** Every open session, the last one touched first: pinned ones aside, how a project lists them. */
   sessions: SessionInfo[]
   selected?: string
-  /** How many jobs are scheduled, and whether their list is what is being looked at. */
+  /** How many jobs are scheduled, and which board, if any, is what is being looked at. */
   jobs: number
-  listing: boolean
-  onJobs: () => void
+  board?: Board
+  onBoard: (board: Board) => void
   onSelect: (id: string) => void
   onOpen: (project: string) => void
   onClose: (id: string) => void
@@ -40,7 +43,7 @@ interface Props {
 
 /** The projects, each with the sessions working in it: where a job is found or started. */
 export function Sidebar({ open, folded, projects, sessions, selected, onSelect, onOpen, onClose, ...on }: Props) {
-  const { jobs, listing, onJobs } = on
+  const { jobs, board, onBoard } = on
   const [filter, setFilter] = useState('')
   const [making, setMaking] = useState(false)
   // A project shows its sessions unless it was folded, and hides an empty list unless unfolded.
@@ -128,18 +131,15 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
       </label>
 
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        <li className={cn('flex items-center rounded-md hover:bg-accent focus-within:bg-accent', listing && 'bg-accent')}>
-          <button
-            aria-current={listing}
-            aria-label={t('jobs.count', { count: jobs })}
-            className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none pointer-coarse:py-2.5"
-            onClick={onJobs}
-          >
-            <Icon name="schedule" className="text-[1.125rem]! text-muted-foreground" />
-            {t('jobs.title')}
-            {jobs > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{jobs}</span>}
-          </button>
-        </li>
+        <BoardRow current={board === 'analytics'} icon="query_stats" label={t('analytics.title')} onClick={() => onBoard('analytics')} />
+        <BoardRow
+          current={board === 'jobs'}
+          icon="schedule"
+          label={t('jobs.title')}
+          aria={t('jobs.count', { count: jobs })}
+          count={jobs}
+          onClick={() => onBoard('jobs')}
+        />
         <li className="flex items-center rounded-md hover:bg-accent focus-within:bg-accent">
           {making ? (
             <Name
@@ -231,5 +231,31 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
       </ul>
       <Confirm asking={asking} onDone={() => setAsking(undefined)} />
     </nav>
+  )
+}
+
+interface BoardRowProps {
+  current: boolean
+  icon: SymbolName
+  label: string
+  aria?: string
+  count?: number
+  onClick: () => void
+}
+
+function BoardRow({ current, icon, label, aria, count, onClick }: BoardRowProps) {
+  return (
+    <li className={cn('flex items-center rounded-md hover:bg-accent focus-within:bg-accent', current && 'bg-accent')}>
+      <button
+        aria-current={current}
+        aria-label={aria}
+        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none pointer-coarse:py-2.5"
+        onClick={onClick}
+      >
+        <Icon name={icon} className="text-[1.125rem]! text-muted-foreground" />
+        {label}
+        {Boolean(count) && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>}
+      </button>
+    </li>
   )
 }
