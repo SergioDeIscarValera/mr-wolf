@@ -1,7 +1,11 @@
 from pathlib import Path
 
+import pytest
+
+from wolf_agent.engine import MARK
 from wolf_api import memory
 from wolf_api.machine import devices, system
+from wolf_api.machine.processes import NOBODY, Owner, owners, tasks
 from wolf_contracts.api import GpuReading
 
 WOLF = 100
@@ -15,6 +19,15 @@ def write(path: Path, content: str | bytes) -> None:
         path.write_text(content)
 
 
+def process(
+    root: Path, pid: int, name: str, parent: int, ticks: int, pages: int, mark: str = ""
+) -> None:
+    fields = ["S", str(parent), *["0"] * 9, str(ticks), "0", *["0"] * 6, "7", "0", str(pages)]
+    write(root / f"proc/{pid}/stat", f"{pid} ({name}) {' '.join(fields)}\n")
+    write(root / f"proc/{pid}/environ", f"HOME=/\0{MARK}={mark}\0" if mark else "HOME=/\0")
+    write(root / f"proc/{pid}/cmdline", f"{name}\0--fast\0")
+
+
 def machine(root: Path, busy: int, idle: int, received: int) -> None:
     write(root / "proc/stat", f"cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\ncpu0 {busy} 0 0 0 0 0 0 0\n")
     write(
@@ -26,6 +39,36 @@ def machine(root: Path, busy: int, idle: int, received: int) -> None:
     (root / "sys/class/net/eth0/device").mkdir(parents=True, exist_ok=True)
     (root / "sys/class/net/lo").mkdir(parents=True, exist_ok=True)
     write(root / "proc/meminfo", "MemTotal: 1000 kB\nMemAvailable: 400 kB\nSwapTotal: 0 kB\n")
+
+
+@pytest.mark.parametrize(
+    ("pid", "owner"),
+    [
+        (10, Owner(session="s1")),
+        # `sudo` starts what it runs with an environment of its own.
+        (11, Owner(session="s1")),
+        (12, Owner(session="s1")),
+        # What a person runs in the terminal of a session, which carries no mark.
+        (21, Owner(session="s2")),
+        (30, Owner(wolf=True)),
+        (40, NOBODY),
+    ],
+)
+def test_a_process_is_whose_its_mark_or_its_nearest_marked_ancestor_says(
+    pid: int, owner: Owner
+) -> None:
+    parents = {WOLF: 1, 10: WOLF, 11: 10, 12: 11, 20: WOLF, 21: 20, 30: WOLF, 40: 1}
+    found = owners(parents, {10: "s1"}, {20: "s2"}, WOLF)
+    assert found[pid] == owner
+
+
+def test_parents_that_loop_into_each_other_are_nobodys_and_end() -> None:
+    assert owners({5: 6, 6: 5}, {}, {}, WOLF) == {5: NOBODY, 6: NOBODY}
+
+
+def test_a_name_with_spaces_and_brackets_is_read_whole(tmp_path: Path) -> None:
+    process(tmp_path, 7, "Web Content (2)", 1, 0, 1)
+    assert [task.name for task in tasks(tmp_path)] == ["Web Content (2)"]
 
 
 def test_a_drm_card_says_how_busy_it_is_its_memory_heat_and_power(tmp_path: Path) -> None:
