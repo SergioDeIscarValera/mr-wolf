@@ -440,14 +440,14 @@ class LiveSession:
     async def _put_away(self) -> None:
         await self.rest(0)
         if self._session is None and self.state == "idle":
-            await self._end_leftovers()
+            await self.end_leftovers()
 
     async def end(self) -> None:
         """Closes the session for good: whatever it left running goes with it."""
         await self.close()
-        await self._end_leftovers()
+        await self.end_leftovers()
 
-    async def _end_leftovers(self) -> None:
+    async def end_leftovers(self) -> None:
         if ended := await leftovers.end(self.id):
             log.info("session %s ended %d processes it left running", self.id, ended)
 

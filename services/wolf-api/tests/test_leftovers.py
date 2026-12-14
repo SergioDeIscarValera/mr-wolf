@@ -89,3 +89,32 @@ def test_a_session_archived_or_closed_leaves_nothing_running(
 
 async def test_a_session_with_no_mark_ends_nothing() -> None:
     assert await asyncio.wait_for(leftovers.end(""), 1) == 0
+
+
+def test_a_person_ends_what_an_idle_session_left_running_and_the_session_stays(
+    client: TestClient, started: list[subprocess.Popen[str]]
+) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    start(started, session)
+    assert client.delete(f"/machine/sessions/{session}/processes").status_code == 204
+    assert gone(started[0], 10)
+    assert client.get(f"/sessions/{session}").json()["state"] == "idle"
+
+
+def test_what_a_closed_session_left_behind_ends_too(
+    client: TestClient, started: list[subprocess.Popen[str]]
+) -> None:
+    start(started, "closed-long-ago")
+    assert client.delete("/machine/sessions/closed-long-ago/processes").status_code == 204
+    assert gone(started[0], 10)
+
+
+def test_what_a_session_at_work_runs_is_left_alone(
+    client: TestClient, started: list[subprocess.Popen[str]]
+) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    start(started, session)
+    client.post(f"/sessions/{session}/commands", json={"type": "prompt", "text": "Clean it."})
+    refused = client.delete(f"/machine/sessions/{session}/processes")
+    assert (refused.status_code, refused.json()["code"]) == (409, "session_busy")
+    assert not gone(started[0], 0.3)
