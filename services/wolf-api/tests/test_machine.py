@@ -5,7 +5,7 @@ import pytest
 from wolf_agent.engine import MARK
 from wolf_api import memory
 from wolf_api.machine import devices, system
-from wolf_api.machine.processes import NOBODY, Owner, owners, tasks
+from wolf_api.machine.processes import NOBODY, Owner, mark, owners, tasks
 from wolf_contracts.api import GpuReading
 
 WOLF = 100
@@ -69,6 +69,23 @@ def test_parents_that_loop_into_each_other_are_nobodys_and_end() -> None:
 def test_a_name_with_spaces_and_brackets_is_read_whole(tmp_path: Path) -> None:
     process(tmp_path, 7, "Web Content (2)", 1, 0, 1)
     assert [task.name for task in tasks(tmp_path)] == ["Web Content (2)"]
+
+
+@pytest.mark.parametrize(
+    ("environment", "found"),
+    [
+        (f"{MARK}=s1\0HOME=/\0", "s1"),
+        (f"HOME=/\0{MARK}=s1\0PATH=/bin\0", "s1"),
+        (f"HOME=/\0{MARK}=s1", "s1"),
+        (f"OLD_{MARK}=s2\0HOME=/{MARK}=s3\0", None),
+        ("HOME=/\0", None),
+    ],
+)
+def test_the_mark_is_a_variable_of_its_own_wherever_it_sits(
+    tmp_path: Path, environment: str, found: str | None
+) -> None:
+    write(tmp_path / "proc/7/environ", environment)
+    assert mark(7, tmp_path) == found
 
 
 def test_a_drm_card_says_how_busy_it_is_its_memory_heat_and_power(tmp_path: Path) -> None:

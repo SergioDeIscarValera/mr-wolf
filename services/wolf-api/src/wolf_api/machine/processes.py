@@ -41,18 +41,30 @@ class Owner:
 NOBODY = Owner()
 
 
-def _task(entry: Path) -> Task | None:
+# Longer than any line of `stat`, whose only free field is a name of 64 bytes at most.
+STAT = 4096
+
+
+def _task(proc: str, pid: str) -> Task | None:
+    # Read raw: a reading lists every process each second, and the decoding `Path` does for
+    # each file costs more than the kernel takes to write it.
     try:
-        line = (entry / "stat").read_text()
+        handle = os.open(f"{proc}/{pid}/stat", os.O_RDONLY)
     except OSError:
         return None
+    try:
+        line = os.read(handle, STAT)
+    except OSError:
+        return None
+    finally:
+        os.close(handle)
     # The name sits between the first "(" and the last ")", and may hold either.
-    head, _, rest = line.rpartition(")")
+    head, _, rest = line.rpartition(b")")
     fields = rest.split()
     return Task(
-        pid=int(entry.name),
+        pid=int(pid),
         parent=int(fields[1]),
-        name=head.partition("(")[2],
+        name=head.partition(b"(")[2].decode(errors="replace"),
         started=int(fields[19]),
         ticks=int(fields[11]) + int(fields[12]),
         resident=int(fields[21]) * PAGE,
@@ -61,19 +73,28 @@ def _task(entry: Path) -> Task | None:
 
 def tasks(root: Path = ROOT) -> list[Task]:
     """Every process the machine lists, but the ones that ended while it was read."""
-    return [task for entry in (root / "proc").glob("[0-9]*") if (task := _task(entry))]
+    proc = str(root / "proc")
+    try:
+        with os.scandir(proc) as entries:
+            pids = [entry.name for entry in entries if entry.name.isdigit()]
+    except OSError:
+        return []
+    return [task for pid in pids if (task := _task(proc, pid))]
 
 
 def mark(pid: int, root: Path = ROOT) -> str | None:
     """The session that started the process, as its environment says: None where it carries
     no mark, or belongs to a user whose environment this one may not read."""
-    wanted = f"{MARK}=".encode()
+    wanted = f"\0{MARK}=".encode()
     try:
-        variables = (root / "proc" / str(pid) / "environ").read_bytes().split(b"\0")
+        # Searched whole, not variable by variable: some environments hold thousands.
+        variables = b"\0" + (root / "proc" / str(pid) / "environ").read_bytes()
     except OSError:
         return None
-    found = next((each for each in variables if each.startswith(wanted)), None)
-    return found[len(wanted) :].decode(errors="replace") if found else None
+    if (start := variables.find(wanted)) < 0:
+        return None
+    value = variables[start + len(wanted) :].partition(b"\0")[0]
+    return value.decode(errors="replace")
 
 
 def user(pid: int, root: Path = ROOT) -> str:
