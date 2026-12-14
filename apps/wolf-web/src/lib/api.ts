@@ -98,6 +98,10 @@ export const api = {
     socket.binaryType = 'arraybuffer'
     return socket
   },
+  /** The machine as it is now, one reading a second, while it is open. */
+  machine: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/machine`),
+  /** Ends what a session runs while it does not work, or what a closed one left behind. */
+  endProcesses: (session: string) => call<void>('DELETE', `/machine/sessions/${encodeURIComponent(session)}/processes`),
   /** Says which list changed, each time one does. */
   changes: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/changes`),
   stream: (id: string, after: number) => {
