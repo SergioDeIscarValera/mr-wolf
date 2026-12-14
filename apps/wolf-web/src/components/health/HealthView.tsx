@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react'
 import { type Asking, Confirm } from '@/components/Confirm'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
+import { Deployment } from '@/components/health/Deployment'
 import { Findings } from '@/components/health/Findings'
+import { Cores, Storage } from '@/components/health/Hardware'
 import { Vitals } from '@/components/health/Vitals'
 import type { SessionInfo } from '@/contracts.gen'
 import { useMachine } from '@/hooks/useMachine'
@@ -64,6 +66,11 @@ export function HealthView({ sessions }: Props) {
           <>
             <Findings found={found} onEnd={end} />
             <Vitals reading={reading} history={history} />
+            <div className="grid gap-4 lg:grid-cols-3">
+              <Deployment group={reading.group} pressure={reading.pressure} />
+              <Cores cpu={reading.cpu} />
+              <Storage disks={reading.disks} memory={reading.memory} gpus={reading.gpus} />
+            </div>
           </>
         )}
       </div>
