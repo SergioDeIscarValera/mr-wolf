@@ -12,6 +12,7 @@ from wolf_contracts.api import (
     Frame,
     JobChange,
     Key,
+    MachineReading,
     Pointer,
     ProjectChange,
     ProjectRequest,
@@ -243,3 +244,28 @@ def test_analytics_are_tables_whose_counts_never_go_below_zero() -> None:
     assert analytics.tokens[0].tokens.cache_read == 4000
     with pytest.raises(ValidationError):
         Tokens.model_validate(tokens | {"output": -1})
+
+
+def test_a_machine_reading_counts_cores_beyond_one_and_shares_never_past_whole() -> None:
+    blender = {"pid": 4242, "name": "blender", "command": "blender -b car.blend -a", "user": "wolf"}
+    cpu = {"model": "Ryzen", "used": 0.5, "cores": [0.9, 0.1], "load": [1.0, 0.8, 0.5]}
+    reading = {
+        "at": 1795365000.0,
+        "uptime": 86400.0,
+        "cpu": cpu,
+        "memory": {"total": 16, "available": 8, "cached": 4, "swap_total": 4, "swap_used": 0},
+        "gpus": [],
+        "disks": [{"path": "/", "total": 10, "used": 5, "roles": ["projects", "data"]}],
+        "traffic": {"received": 1.5, "sent": 0, "read": 0, "written": 0},
+        "process_count": 1,
+        "processes": [blender | {"cpu": 3.8, "memory": 2**31, "gpu": 0.7, "session": "s1"}],
+        "sessions": [
+            {"session": "s1", "processes": 1, "cpu": 3.8, "memory": 2**31, "busiest": "blender"}
+        ],
+    }
+    parsed = MachineReading.model_validate(reading)
+    assert parsed.processes[0].cpu == 3.8
+    assert MachineReading.model_validate_json(parsed.model_dump_json()) == parsed
+    with pytest.raises(ValidationError):
+        MachineReading.model_validate(reading | {"cpu": cpu | {"used": 1.2}})
+    assert "MachineReading" in schema()["$defs"]

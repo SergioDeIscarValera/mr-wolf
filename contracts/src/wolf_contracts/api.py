@@ -404,6 +404,141 @@ class Analytics(Message):
     pulls: list[PullRecord]
 
 
+# CPU is counted in cores: 1.0 keeps one core busy the whole time, as `top` counts it.
+type Cores = Annotated[float, Field(ge=0)]
+type Share = Annotated[float, Field(ge=0, le=1)]
+type Bytes = Annotated[int, Field(ge=0)]
+
+
+class ProcessLoad(Message):
+    """One process as it runs now."""
+
+    pid: int
+    name: str
+    # How it was started, shortened.
+    command: str
+    user: str
+    cpu: Cores
+    # Resident, in bytes.
+    memory: Bytes
+    # The share of a GPU its work took. None: it holds no GPU, or the machine cannot tell.
+    gpu: Share | None = None
+    # The session that started it, by id. None: no session did.
+    session: str | None = None
+    # Whether it is the deployment itself, or what it runs for every session.
+    wolf: bool = False
+
+
+class SessionLoad(Message):
+    """What every process a session started takes, together."""
+
+    session: str
+    processes: int = Field(ge=1)
+    cpu: Cores
+    memory: Bytes
+    gpu: Share | None = None
+    # Its busiest process, by name: what a person recognizes.
+    busiest: str
+
+
+class CpuReading(Message):
+    model: str
+    # The share of all cores at work, and of each one.
+    used: Share
+    cores: list[Share]
+    # How many processes waited for a core, on average over 1, 5 and 15 minutes.
+    load: list[float] = Field(min_length=3, max_length=3)
+    # Celsius. None: the machine has no sensor it can read.
+    temperature: float | None = None
+
+
+class MemoryReading(Message):
+    total: Bytes
+    # What could be handed out now without anything going to swap.
+    available: Bytes
+    # Files kept in memory, given back when asked for.
+    cached: Bytes
+    swap_total: Bytes
+    swap_used: Bytes
+
+
+class GroupReading(Message):
+    """The control group the deployment runs in, with everything its sessions started there:
+    past its limit, the kernel ends one of them."""
+
+    # What it holds and cannot give back: the files it read do not count.
+    memory: Bytes
+    limit: Bytes | None = None
+    # The share of the limit at which every idle engine is let go.
+    release_at: Share
+    cpu: Cores
+    # Processes the kernel ended for want of memory, since the deployment started.
+    oom_kills: int = Field(ge=0)
+
+
+class GpuReading(Message):
+    name: str
+    busy: Share | None = None
+    # Its own memory, and the memory of the machine it borrows: an integrated GPU lives on that.
+    memory_used: Bytes | None = None
+    memory_total: Bytes | None = None
+    shared_used: Bytes | None = None
+    shared_total: Bytes | None = None
+    temperature: float | None = None
+    # Watts.
+    power: float | None = None
+
+
+# What the deployment keeps on a file system: the projects, its own data, temporary files.
+type DiskRole = Literal["projects", "data", "temporary"]
+
+
+class DiskReading(Message):
+    """A file system that holds something of the deployment, as `roles` says."""
+
+    path: str
+    total: Bytes
+    used: Bytes
+    roles: list[DiskRole]
+
+
+class Traffic(Message):
+    """Bytes a second, over the last reading."""
+
+    received: float = Field(ge=0)
+    sent: float = Field(ge=0)
+    read: float = Field(ge=0)
+    written: float = Field(ge=0)
+
+
+class Pressure(Message):
+    """The share of the last ten seconds in which some process waited for a core, for memory
+    or for a disk: how much the machine holds its work back."""
+
+    cpu: Share
+    memory: Share
+    io: Share
+
+
+class MachineReading(Message):
+    """The machine the deployment runs on, as it is now: one reading of a stream."""
+
+    at: float
+    uptime: float
+    cpu: CpuReading
+    memory: MemoryReading
+    group: GroupReading | None = None
+    pressure: Pressure | None = None
+    gpus: list[GpuReading]
+    disks: list[DiskReading]
+    traffic: Traffic
+    # How many processes run, and the busiest of them by CPU and by memory.
+    process_count: int = Field(ge=0)
+    processes: list[ProcessLoad]
+    # Every session that has a process running, the busiest first.
+    sessions: list[SessionLoad]
+
+
 class Access(Message):
     """Whether this deployment asks for a login, and whether the caller is logged in."""
 
@@ -480,6 +615,7 @@ def schema() -> dict[str, Any]:
         Frame,
         UsageStatus,
         Analytics,
+        MachineReading,
         Access,
         Login,
         Problem,

@@ -53,6 +53,7 @@ commands and stream its events, so the two contracts share their messages.
 | `Change` | `WS /changes` | Which list changed: `projects`, `sessions` or `jobs`. The reader asks for that list again |
 | `BrowserState`, `BrowserClipboard`, `BrowserInput` | `WS /browser` | The browser of the machine for a viewer: its tabs, the one shown and whether the viewer may drive it, as text beside the picture, which comes as bytes, and what the viewer copied or cut, for their own clipboard. Back go the tab to show, the pointer, the wheel, keys with what they edit, text and where to go |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
+| `MachineReading` | `WS /machine` | The machine as it is now, one reading a second while somebody watches: CPU, memory, GPU, disks, traffic and pressure, the deployment's own control group, the busiest processes and what each session's processes take together |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
 | `Access` | `GET /access` | Whether the deployment asks for a login, and whether the caller is logged in |
 | `Login` | `POST /login` | The password |
