@@ -1,8 +1,23 @@
 """How much of the memory the deployment may hold is taken."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 GROUPS = Path("/sys/fs/cgroup")
+# The share of its memory a deployment may hold before its idle engines go at once.
+SHORT = 0.8
+
+
+@dataclass(frozen=True)
+class Held:
+    """What a control group holds: memory it cannot give back, against its limit if it has
+    one, the CPU it used in microseconds, and how many of its processes the kernel ended for
+    want of memory."""
+
+    memory: int
+    limit: int | None
+    cpu: int
+    oom_kills: int
 
 
 def own() -> Path:
@@ -10,13 +25,38 @@ def own() -> Path:
     return GROUPS / Path("/proc/self/cgroup").read_text().strip().rpartition("::")[2].lstrip("/")
 
 
-def taken(group: Path | None = None) -> float:
-    """The share of its limit the deployment holds and cannot give back: the files it read
-    do not count. 0 where there is no limit to read, since nothing runs short there."""
+def _pairs(path: Path) -> dict[str, int]:
+    lines = path.read_text().splitlines()
+    return {name: int(value) for name, value in (line.split() for line in lines)}
+
+
+def _counter(path: Path, name: str) -> int:
+    """A counter of a file a kernel built without its controller lacks: none counted there."""
     try:
-        group = group or own()
-        limit = int((group / "memory.max").read_text())
-        stat = dict(line.split() for line in (group / "memory.stat").read_text().splitlines())
-        return int(stat["anon"]) / limit
+        return _pairs(path).get(name, 0)
+    except OSError:
+        return 0
+
+
+def held(group: Path) -> Held | None:
+    """None where the group cannot be read: the files it read do not count as held."""
+    try:
+        limit = (group / "memory.max").read_text().strip()
+        return Held(
+            memory=_pairs(group / "memory.stat")["anon"],
+            limit=int(limit) if limit.isdigit() else None,
+            cpu=_counter(group / "cpu.stat", "usage_usec"),
+            oom_kills=_counter(group / "memory.events", "oom_kill"),
+        )
     except OSError, ValueError, KeyError:
+        return None
+
+
+def taken(group: Path | None = None) -> float:
+    """The share of its limit the deployment holds and cannot give back. 0 where there is no
+    limit to read, since nothing runs short there."""
+    try:
+        found = held(group or own())
+    except OSError:
         return 0.0
+    return found.memory / found.limit if found and found.limit else 0.0

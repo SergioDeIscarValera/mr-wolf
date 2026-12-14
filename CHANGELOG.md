@@ -4,6 +4,31 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.16.0 (2026-12-14)
+
+How the server is doing right now, and which session is taking it.
+
+- **Health board.** A row above Analytics opens the machine live, a reading a
+  second: what is wrong first, the worst at the top; CPU, memory, GPU, heat,
+  network and disks with the line of their last minute; the deployment's
+  memory against its limit and the mark where idle engines are released, its
+  CPU, the processes the kernel ended and the work held up waiting; every
+  core; the disks, the swap and the GPU's shared memory.
+- **Whose each process is.** A render, a build or an ffmpeg counts for the
+  session that started it, also through `sudo` and from its terminal, by the
+  mark in its environment or its nearest marked ancestor. Sessions go by what
+  they take, with their busiest process, and processes sort by CPU, memory or
+  GPU. GPU time per process comes from the kernel's DRM file info, and
+  NVIDIA cards are read through `nvidia-smi`.
+- **End what was left running.** What a closed session left behind, or an
+  idle one that still holds much, is ended from the board after a
+  confirmation: `DELETE /machine/sessions/{id}/processes`. A session at work
+  is left alone.
+- **Light while watched, free when not.** `WS /machine` reads the machine
+  only while somebody watches and a hidden page closes it. A reading takes
+  about 20 ms over 1,200 processes, and the bars slide on the compositor, so
+  the board costs a browser about 17 ms a second.
+
 ## v0.15.0 (2026-12-13)
 
 What the agents of a deployment spent and did, drawn as a board of charts.

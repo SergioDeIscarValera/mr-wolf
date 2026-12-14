@@ -13,8 +13,8 @@ import { type Order, ORDERS, alphabet, ordered } from '@/lib/order'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
-/** What takes the place of a chat: the scheduled jobs, or what the agents did. */
-export type Board = 'jobs' | 'analytics'
+/** What takes the place of a chat: the scheduled jobs, what the agents did, or the machine now. */
+export type Board = 'jobs' | 'analytics' | 'health'
 
 interface Props {
   /** On a narrow screen it is a drawer: whether it is out. A wide one always shows it. */
@@ -131,6 +131,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
       </label>
 
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <BoardRow current={board === 'health'} icon="monitor_heart" label={t('health.title')} onClick={() => onBoard('health')} />
         <BoardRow current={board === 'analytics'} icon="query_stats" label={t('analytics.title')} onClick={() => onBoard('analytics')} />
         <BoardRow
           current={board === 'jobs'}
