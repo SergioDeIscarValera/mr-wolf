@@ -36,9 +36,19 @@ def write(path: Path, content: str | bytes) -> None:
 
 
 def process(
-    root: Path, pid: int, name: str, parent: int, ticks: int, pages: int, mark: str = ""
+    root: Path,
+    pid: int,
+    name: str,
+    parent: int,
+    ticks: int,
+    pages: int,
+    mark: str = "",
+    started: int = 7,
 ) -> None:
-    fields = ["S", str(parent), *["0"] * 9, str(ticks), "0", *["0"] * 6, "7", "0", str(pages)]
+    fields = [
+        *["S", str(parent), *["0"] * 9, str(ticks), "0", *["0"] * 6],
+        *[str(started), "0", str(pages)],
+    ]
     write(root / f"proc/{pid}/stat", f"{pid} ({name}) {' '.join(fields)}\n")
     write(root / f"proc/{pid}/environ", f"HOME=/\0{MARK}={mark}\0" if mark else "HOME=/\0")
     write(root / f"proc/{pid}/cmdline", f"{name}\0--fast\0")
@@ -224,6 +234,40 @@ def test_a_group_with_no_cpu_controller_still_tells_its_memory(tmp_path: Path) -
     write(tmp_path / "group/memory.max", "max\n")
     write(tmp_path / "group/memory.stat", "anon 900\nfile 50\n")
     assert memory.held(group) == memory.Held(memory=900, limit=None, cpu=0, oom_kills=0)
+
+
+def gpu_client(root: Path, pid: int, fd: int, client: int, nanoseconds: int) -> None:
+    (root / f"proc/{pid}/fd").mkdir(parents=True, exist_ok=True)
+    link = root / f"proc/{pid}/fd/{fd}"
+    if not link.is_symlink():
+        link.symlink_to("/dev/dri/renderD128")
+    write(
+        root / f"proc/{pid}/fdinfo/{fd}",
+        f"drm-driver:\tamdgpu\ndrm-client-id:\t{client}\ndrm-pdev:\t0000:05:00.0\n"
+        f"drm-engine-gfx:\t{nanoseconds} ns\ndrm-engine-capacity-gfx:\t4\n",
+    )
+
+
+def test_gpu_time_counts_for_the_process_and_its_session_and_a_shared_client_once(
+    tmp_path: Path,
+) -> None:
+    clock = Clock()
+    machine(tmp_path, busy=0, idle=0, received=0)
+    process(tmp_path, 10, "blender", WOLF, ticks=0, pages=1, mark="s1")
+    process(tmp_path, 9, "worker", 10, ticks=0, pages=1, started=8)
+    gpu_client(tmp_path, 10, 5, client=7, nanoseconds=0)
+    # The same client, handed to a child: its time is the parent's, not counted twice.
+    gpu_client(tmp_path, 9, 3, client=7, nanoseconds=0)
+    reader = Machine({}, None, wolf=WOLF, root=tmp_path, clock=clock)
+    reader.read({})
+    clock.now = 2.0
+    gpu_client(tmp_path, 10, 5, client=7, nanoseconds=1_500_000_000)
+    gpu_client(tmp_path, 9, 3, client=7, nanoseconds=1_500_000_000)
+    reading = reader.read({})
+    shares = {load.name: load.gpu for load in reading.processes}
+    assert shares["blender"] == pytest.approx(0.75)
+    assert not shares["worker"]
+    assert reading.sessions[0].gpu == pytest.approx(0.75)
 
 
 class Counted:

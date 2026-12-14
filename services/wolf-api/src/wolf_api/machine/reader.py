@@ -11,6 +11,7 @@ from pathlib import Path
 
 from wolf_api import memory
 from wolf_api.machine import devices, processes, system
+from wolf_api.machine.drm import DrmClients
 from wolf_api.machine.processes import NOBODY, TICKS_A_SECOND, Owner, Task
 from wolf_api.machine.system import ROOT, Counters, Ticks
 from wolf_contracts.api import (
@@ -56,6 +57,11 @@ def _busiest[T](items: Iterable[T], *keys: Callable[[T], float]) -> list[T]:
     return sorted(picked.values(), key=keys[0], reverse=True)
 
 
+def _gpu_of(tasks: list[Task], gpu: Mapping[int, float]) -> float | None:
+    shares = [gpu[task.pid] for task in tasks if task.pid in gpu]
+    return min(sum(shares), 1.0) if shares else None
+
+
 class Machine:
     """Reads the machine whole, each time the difference since it was last read."""
 
@@ -73,6 +79,7 @@ class Machine:
         self._sensor = system.cpu_sensor(root)
         self._gpus = devices.gpu_readers(root)
         self._systems = devices.file_systems(places)
+        self._drm = DrmClients(clock, root)
         # The environment, the command and the user of a process do not change: read once.
         self._marks: dict[tuple[int, int], str | None] = {}
         self._described: dict[tuple[int, int], tuple[str, str]] = {}
@@ -100,7 +107,13 @@ class Machine:
         owners = processes.owners(
             {task.pid: task.parent for task in tasks}, self._session_marks(tasks), roots, self._wolf
         )
-        listed = _busiest(tasks, lambda task: cpu[task.key], lambda task: task.resident)
+        load, held = (lambda task: cpu[task.key]), (lambda task: task.resident)
+        # Only the processes looked at closely are asked whether they hold a GPU.
+        closely = {task.pid: task for task in _busiest(tasks, load, held)} | {
+            task.pid: task for task in tasks if owners[task.pid] != NOBODY
+        }
+        gpu = self._drm.busy(closely.values(), seconds)
+        listed = _busiest(tasks, load, held, lambda task: gpu.get(task.pid, 0.0))
         return MachineReading(
             at=time.time(),
             uptime=system.uptime(root),
@@ -117,8 +130,11 @@ class Machine:
                 written=_rate(counters.written, before.counters.written, seconds),
             ),
             process_count=len(tasks),
-            processes=[self._load(task, cpu[task.key], owners[task.pid]) for task in listed],
-            sessions=self._sessions(tasks, cpu, owners),
+            processes=[
+                self._load(task, cpu[task.key], gpu.get(task.pid), owners[task.pid])
+                for task in listed
+            ],
+            sessions=self._sessions(tasks, cpu, gpu, owners),
         )
 
     def _session_marks(self, tasks: list[Task]) -> dict[int, str]:
@@ -178,7 +194,7 @@ class Machine:
     def _gpu_readings(self) -> list[GpuReading]:
         return [reading for read in self._gpus for reading in read()]
 
-    def _load(self, task: Task, cpu: float, owner: Owner) -> ProcessLoad:
+    def _load(self, task: Task, cpu: float, gpu: float | None, owner: Owner) -> ProcessLoad:
         if task.key not in self._described:
             started = processes.command(task.pid, self._root)[:COMMAND]
             self._described[task.key] = started, processes.user(task.pid, self._root)
@@ -190,13 +206,17 @@ class Machine:
             user=user,
             cpu=cpu,
             memory=task.resident,
+            gpu=gpu,
             session=owner.session,
             wolf=owner.wolf,
         )
 
     @staticmethod
     def _sessions(
-        tasks: list[Task], cpu: Mapping[tuple[int, int], float], owners: Mapping[int, Owner]
+        tasks: list[Task],
+        cpu: Mapping[tuple[int, int], float],
+        gpu: Mapping[int, float],
+        owners: Mapping[int, Owner],
     ) -> list[SessionLoad]:
         by_session: dict[str, list[Task]] = defaultdict(list)
         for task in tasks:
@@ -208,6 +228,7 @@ class Machine:
                 processes=len(held),
                 cpu=sum(cpu[task.key] for task in held),
                 memory=sum(task.resident for task in held),
+                gpu=_gpu_of(held, gpu),
                 busiest=max(held, key=lambda task: (cpu[task.key], task.resident)).name,
             )
             for session, held in by_session.items()

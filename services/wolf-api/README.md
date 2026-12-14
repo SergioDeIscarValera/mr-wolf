@@ -82,6 +82,9 @@ take it skips the ones it missed.
   idle engines are let go.
 - **GPUs** that say how busy they are in `/sys`, as amdgpu does, are read there; NVIDIA's,
   from `nvidia-smi`, when the machine has it.
+- **GPU time of a process** is what its DRM clients' engines worked, from their `fdinfo`, for
+  the processes of sessions, of the deployment and the busiest of the rest. Which files of a
+  process are on a GPU is looked for again every five seconds, not at every reading.
 
 ## Settings
 
