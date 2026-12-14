@@ -2,6 +2,7 @@ import { Meter, Section } from '@/components/health/Gauges'
 import type { MachineReading } from '@/contracts.gen'
 import { bytes, degrees, level, share } from '@/lib/health/format'
 import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
 /** Each core as a column filled to how busy it is. */
 export function Cores({ cpu }: Pick<MachineReading, 'cpu'>) {
@@ -9,10 +10,10 @@ export function Cores({ cpu }: Pick<MachineReading, 'cpu'>) {
     <Section title={t('health.cores')} aside={t('health.cpu.load', { load: cpu.load[0].toFixed(2), cores: cpu.cores.length })}>
       <div className="flex h-24 items-end gap-1" role="list" aria-label={t('health.cores')}>
         {cpu.cores.map((used, index) => (
-          <div key={index} role="listitem" aria-label={t('health.core', { index: index + 1, share: share(used) })} className="flex h-full flex-1 flex-col justify-end rounded-sm bg-muted">
+          <div key={index} role="listitem" aria-label={t('health.core', { index: index + 1, share: share(used) })} className="h-full flex-1 overflow-hidden rounded-sm bg-muted">
             <div
-              className={level(used) === 'calm' ? 'rounded-sm bg-primary transition-[height] duration-700' : 'rounded-sm bg-warning transition-[height] duration-700'}
-              style={{ height: `${Math.max(used * 100, 2)}%` }}
+              className={cn('size-full rounded-sm transition-transform duration-700', level(used) === 'calm' ? 'bg-primary' : 'bg-warning')}
+              style={{ transform: `translateY(${(1 - Math.max(used, 0.02)) * 100}%)` }}
             />
           </div>
         ))}
