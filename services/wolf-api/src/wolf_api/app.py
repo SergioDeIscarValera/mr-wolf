@@ -26,8 +26,6 @@ from wolf_api.terminal import Terminals
 log = logging.getLogger(__name__)
 
 
-# The share of its memory a deployment may hold before its idle engines go at once.
-SHORT = 0.8
 # How often, in seconds, the sessions are looked over for an engine to let go.
 TICK = 10
 
@@ -36,7 +34,7 @@ async def let_go(registry: SessionRegistry, after: float, taken: float) -> None:
     """Lets go of the engine of each session left alone for `after` seconds, or of every
     idle one when memory runs short: better an engine that starts again than a process
     ended for memory in the middle of its work."""
-    short = taken >= SHORT
+    short = taken >= memory.SHORT
     for session in registry.all():
         if await session.rest(0 if short else after):
             log.info(
