@@ -4,7 +4,8 @@ import { type Level, TONES } from '@/lib/health/format'
 import { cn } from '@/lib/utils'
 
 
-/** A bar filled to `value` of the whole, with a tick at `mark` when it has one. */
+/** A bar filled to `value` of the whole, with a tick at `mark` when it has one. It slides rather than grows: a
+ * transform moves on the compositor, where a width would lay the page out again each frame. */
 export function Meter({ value, tone = 'calm', mark, label, className }: { value: number; tone?: Level; mark?: number; label: string; className?: string }) {
   const filled = Math.min(Math.max(value, 0), 1)
   return (
@@ -16,7 +17,7 @@ export function Meter({ value, tone = 'calm', mark, label, className }: { value:
       aria-valuenow={Math.round(filled * 100)}
       className={cn('relative h-2 overflow-hidden rounded-full bg-muted', className)}
     >
-      <div className={cn('h-full rounded-full transition-[width] duration-700 ease-out', TONES[tone].fill)} style={{ width: `${filled * 100}%` }} />
+      <div className={cn('size-full rounded-full transition-transform duration-700 ease-out', TONES[tone].fill)} style={{ transform: `translateX(${(filled - 1) * 100}%)` }} />
       {mark !== undefined && <div className="absolute inset-y-0 w-0.5 bg-foreground/70" style={{ left: `${mark * 100}%` }} />}
     </div>
   )
