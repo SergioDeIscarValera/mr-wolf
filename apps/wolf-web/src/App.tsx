@@ -262,7 +262,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           onArchiveSession={(id, archived) => void shelve(() => api.change(id, { archived }))}
         />
         {board === 'health' ? (
-          <HealthView sessions={sessions} />
+          <HealthView sessions={sessions} onSelect={select} />
         ) : board === 'analytics' ? (
           <AnalyticsView />
         ) : board === 'jobs' ? (

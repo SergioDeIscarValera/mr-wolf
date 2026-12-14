@@ -41,11 +41,30 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+test('a render counts for the session that started it, and a person opens it from there', async () => {
+  const onSelect = vi.fn()
+  render(<HealthView sessions={SESSIONS} onSelect={onSelect} />)
+  act(() => socket.onmessage?.({ data: JSON.stringify(READING) }))
+  const sessions = screen.getByRole('region', { name: 'Sessions' })
+  expect(within(sessions).getByText('Render the car')).toBeTruthy()
+  expect(within(sessions).getByText('390%')).toBeTruthy()
+  const processes = screen.getByRole('region', { name: 'Processes' })
+  await userEvent.click(within(processes).getByRole('button', { name: 'Render the car' }))
+  expect(onSelect).toHaveBeenCalledWith('s1')
+  expect(within(processes).getByText('Mr. Wolf')).toBeTruthy()
+})
+
 test('what a closed session left running is told, and ended once the person confirms', async () => {
-  render(<HealthView sessions={SESSIONS} />)
+  render(<HealthView sessions={SESSIONS} onSelect={() => {}} />)
   act(() => socket.onmessage?.({ data: JSON.stringify(READING) }))
   const finding = screen.getByText(/A closed session left 136 processes running/)
   await userEvent.click(within(finding.closest('li') as HTMLElement).getByRole('button', { name: 'End its processes' }))
   await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'End its processes' }))
   expect(api.endProcesses).toHaveBeenCalledWith('gone')
+})
+
+test('a session at work cannot have its processes ended from the board', () => {
+  render(<HealthView sessions={SESSIONS} onSelect={() => {}} />)
+  act(() => socket.onmessage?.({ data: JSON.stringify(READING) }))
+  expect((screen.getByRole('button', { name: 'End the processes of Render the car' }) as HTMLButtonElement).disabled).toBe(true)
 })

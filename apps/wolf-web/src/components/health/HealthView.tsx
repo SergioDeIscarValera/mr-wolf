@@ -5,6 +5,8 @@ import { Spinner } from '@/components/Spinner'
 import { Deployment } from '@/components/health/Deployment'
 import { Findings } from '@/components/health/Findings'
 import { Cores, Storage } from '@/components/health/Hardware'
+import { Processes } from '@/components/health/Processes'
+import { Sessions } from '@/components/health/Sessions'
 import { Vitals } from '@/components/health/Vitals'
 import type { SessionInfo } from '@/contracts.gen'
 import { useMachine } from '@/hooks/useMachine'
@@ -15,10 +17,11 @@ import { t } from '@/lib/i18n'
 
 interface Props {
   sessions: SessionInfo[]
+  onSelect: (id: string) => void
 }
 
 /** The machine the deployment runs on, as it is this second, and what each session takes of it. */
-export function HealthView({ sessions }: Props) {
+export function HealthView({ sessions, onSelect }: Props) {
   const { reading, history, connected } = useMachine()
   const [asking, setAsking] = useState<Asking>()
   const [failure, setFailure] = useState<string>()
@@ -67,7 +70,9 @@ export function HealthView({ sessions }: Props) {
             <Findings found={found} onEnd={end} />
             <Vitals reading={reading} history={history} />
             <div className="grid gap-4 lg:grid-cols-3">
+              <Sessions loads={reading.sessions} sessions={sessions} cores={reading.cpu.cores.length} onSelect={onSelect} onEnd={end} />
               <Deployment group={reading.group} pressure={reading.pressure} />
+              <Processes loads={reading.processes} count={reading.process_count} sessions={sessions} onSelect={onSelect} />
               <Cores cpu={reading.cpu} />
               <Storage disks={reading.disks} memory={reading.memory} gpus={reading.gpus} />
             </div>
