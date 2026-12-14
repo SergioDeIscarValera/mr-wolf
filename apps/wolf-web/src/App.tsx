@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { type Side, Beside } from '@/components/Beside'
 import { BrowserView } from '@/components/BrowserView'
 import { AnalyticsView } from '@/components/analytics/AnalyticsView'
+import { HealthView } from '@/components/health/HealthView'
 import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
@@ -32,7 +33,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const [conversations] = useState(() => new Conversations(KEPT))
   const { projects, sessions, jobs, usage, options, browser: extension, error, loaded, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
-  // The list of jobs, or the analytics, take the place of the chat while asked for.
+  // The list of jobs, the analytics or the health of the machine take the place of the chat while asked for.
   const [board, setBoard] = useState<Board>()
   // What stands beside the chat when wide and over it when narrow: the browser the selected
   // session works on, or its terminal.
@@ -260,7 +261,9 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           onRenameSession={(id, title) => void shelve(() => api.change(id, { title }))}
           onArchiveSession={(id, archived) => void shelve(() => api.change(id, { archived }))}
         />
-        {board === 'analytics' ? (
+        {board === 'health' ? (
+          <HealthView sessions={sessions} />
+        ) : board === 'analytics' ? (
           <AnalyticsView />
         ) : board === 'jobs' ? (
           <Jobs
