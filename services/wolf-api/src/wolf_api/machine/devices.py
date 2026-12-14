@@ -1,6 +1,9 @@
 """The GPUs of the machine and the file systems the deployment keeps things on."""
 
+import csv
 import os
+import shutil
+import subprocess
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +14,8 @@ from wolf_contracts.api import DiskReading, DiskRole, GpuReading
 VENDORS = {"0x1002": "AMD", "0x10de": "NVIDIA", "0x8086": "Intel"}
 # Where distributions keep the names of PCI devices.
 PCI_IDS = (Path("/usr/share/misc/pci.ids"), Path("/usr/share/hwdata/pci.ids"))
+NVIDIA_QUERY = "name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw"
+MEBIBYTE = 1024 * 1024
 
 
 def pci_name(vendor: str, device: str, lists: Iterable[Path] = PCI_IDS) -> str | None:
@@ -73,9 +78,55 @@ def drm_cards(root: Path = ROOT, lists: Iterable[Path] = PCI_IDS) -> list[DrmCar
     return cards
 
 
+def nvidia(answer: str) -> list[GpuReading]:
+    """What `nvidia-smi` says of each GPU, as CSV with no header and no units."""
+
+    def number(value: str) -> float | None:
+        try:
+            return float(value)
+        except ValueError:
+            return None
+
+    readings = []
+    for row in csv.reader(answer.splitlines(), skipinitialspace=True):
+        if len(row) < 6:
+            continue
+        busy, used, total, temperature, power = (number(value) for value in row[1:6])
+        readings.append(
+            GpuReading(
+                name=row[0],
+                busy=min(busy / 100, 1) if busy is not None else None,
+                memory_used=int(used * MEBIBYTE) if used is not None else None,
+                memory_total=int(total * MEBIBYTE) if total is not None else None,
+                temperature=temperature,
+                power=power,
+            )
+        )
+    return readings
+
+
+def ask_nvidia() -> list[GpuReading]:
+    try:
+        done = subprocess.run(  # noqa: S603
+            ["nvidia-smi", f"--query-gpu={NVIDIA_QUERY}", "--format=csv,noheader,nounits"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=True,
+        )
+    except OSError, subprocess.SubprocessError:
+        return []
+    return nvidia(done.stdout)
+
+
 def gpu_readers(root: Path = ROOT) -> list[Callable[[], list[GpuReading]]]:
-    """How each GPU of the machine is read."""
-    return [card.readings for card in drm_cards(root)]
+    """How each GPU of the machine is read: NVIDIA's own driver says nothing in `/sys`."""
+    readers: list[Callable[[], list[GpuReading]]] = [
+        card.readings for card in drm_cards(root) if not card.name.startswith("NVIDIA")
+    ]
+    if shutil.which("nvidia-smi"):
+        readers.append(ask_nvidia)
+    return readers
 
 
 def _mount(path: Path) -> Path:

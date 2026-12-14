@@ -80,7 +80,8 @@ take it skips the ones it missed.
 - **The control group** is where the kernel ends a process once the deployment holds more
   memory than its limit: the reading gives what it holds, the limit, and the share at which
   idle engines are let go.
-- **GPUs** that say how busy they are in `/sys`, as amdgpu does, are read there.
+- **GPUs** that say how busy they are in `/sys`, as amdgpu does, are read there; NVIDIA's,
+  from `nvidia-smi`, when the machine has it.
 
 ## Settings
 

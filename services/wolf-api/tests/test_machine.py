@@ -185,6 +185,16 @@ def test_a_drm_card_says_how_busy_it_is_its_memory_heat_and_power(tmp_path: Path
     )
 
 
+def test_nvidia_smi_is_read_with_what_it_cannot_tell_left_unknown() -> None:
+    answer = (
+        "NVIDIA GeForce RTX 4090, 87, 20480, 24564, 71, 402.5\n"
+        "Tesla T4, [N/A], 0, 15360, 40, [N/A]\n"
+    )
+    rtx, tesla = devices.nvidia(answer)
+    assert (rtx.busy, rtx.memory_used, rtx.power) == (0.87, 20480 * 2**20, 402.5)
+    assert (tesla.busy, tesla.power) == (None, None)
+
+
 def test_places_on_one_file_system_are_one_disk_with_every_role(tmp_path: Path) -> None:
     (tmp_path / "projects").mkdir()
     (tmp_path / "data").mkdir()
