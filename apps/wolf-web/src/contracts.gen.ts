@@ -7,9 +7,29 @@
 
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Bytes".
+ */
+export type Bytes = number;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Changed".
  */
 export type Changed = "projects" | "sessions" | "jobs" | "browser";
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Cores".
+ */
+export type Cores = number;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Share".
+ */
+export type Share = number;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "DiskRole".
+ */
+export type DiskRole = "projects" | "data" | "temporary";
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Effort".
@@ -279,6 +299,33 @@ export interface ContextReported {
   limit: number;
   model: string;
   parent?: string | null;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CpuReading".
+ */
+export interface CpuReading {
+  model: string;
+  used: Share;
+  cores: Share[];
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  load: [number, number, number];
+  temperature?: number | null;
+}
+/**
+ * A file system that holds something of the deployment, as `roles` says.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "DiskReading".
+ */
+export interface DiskReading {
+  path: string;
+  total: Bytes;
+  used: Bytes;
+  roles: DiskRole[];
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -569,6 +616,34 @@ export interface Rewound {
   files?: boolean;
 }
 /**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "GpuReading".
+ */
+export interface GpuReading {
+  name: string;
+  busy?: Share | null;
+  memory_used?: Bytes | null;
+  memory_total?: Bytes | null;
+  shared_used?: Bytes | null;
+  shared_total?: Bytes | null;
+  temperature?: number | null;
+  power?: number | null;
+}
+/**
+ * The control group the deployment runs in, with everything its sessions started there:
+ * past its limit, the kernel ends one of them.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "GroupReading".
+ */
+export interface GroupReading {
+  memory: Bytes;
+  limit?: Bytes | null;
+  release_at: Share;
+  cpu: Cores;
+  oom_kills: number;
+}
+/**
  * A prompt that runs by itself: each time it is due, in a new session of its project.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -616,6 +691,92 @@ export interface Level {
  */
 export interface Login {
   password: string;
+}
+/**
+ * The machine the deployment runs on, as it is now: one reading of a stream.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "MachineReading".
+ */
+export interface MachineReading {
+  at: number;
+  uptime: number;
+  cpu: CpuReading;
+  memory: MemoryReading;
+  group?: GroupReading | null;
+  pressure?: Pressure | null;
+  gpus: GpuReading[];
+  disks: DiskReading[];
+  traffic: Traffic;
+  process_count: number;
+  processes: ProcessLoad[];
+  sessions: SessionLoad[];
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "MemoryReading".
+ */
+export interface MemoryReading {
+  total: Bytes;
+  available: Bytes;
+  cached: Bytes;
+  swap_total: Bytes;
+  swap_used: Bytes;
+}
+/**
+ * The share of the last ten seconds in which some process waited for a core, for memory
+ * or for a disk: how much the machine holds its work back.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Pressure".
+ */
+export interface Pressure {
+  cpu: Share;
+  memory: Share;
+  io: Share;
+}
+/**
+ * Bytes a second, over the last reading.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Traffic".
+ */
+export interface Traffic {
+  received: number;
+  sent: number;
+  read: number;
+  written: number;
+}
+/**
+ * One process as it runs now.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ProcessLoad".
+ */
+export interface ProcessLoad {
+  pid: number;
+  name: string;
+  command: string;
+  user: string;
+  cpu: Cores;
+  memory: Bytes;
+  gpu?: Share | null;
+  session?: string | null;
+  wolf?: boolean;
+}
+/**
+ * What every process a session started takes, together.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "SessionLoad".
+ */
+export interface SessionLoad {
+  session: string;
+  processes: number;
+  cpu: Cores;
+  memory: Bytes;
+  gpu?: Share | null;
+  busiest: string;
 }
 /**
  * A model an engine can run a session on, and the efforts it accepts.

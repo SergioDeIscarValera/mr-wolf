@@ -38,6 +38,8 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does, and `browser` when the browser of this machine signs in or out or opens for a person to sign in |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /analytics` | What the agents of this deployment did and spent, as tables by hour: see [Analytics](#analytics) |
+| `DELETE /machine/sessions/{id}/processes` | Ends what a session runs while it is not working: its engine, which starts again at its next prompt, and whatever it left running. Of a closed session, what it left behind. `409 session_busy` during a turn |
+| `WS /machine` | Sends a `MachineReading` a second while it is open: see [The machine](#the-machine) |
 | `GET /health` | Says the service is up |
 | `GET /access` | Says whether a login is asked for, and whether the caller is logged in |
 | `POST /login`, `POST /logout` | Takes the password and sets the session cookie; clears it |
@@ -64,6 +66,26 @@ how long the agent has worked is counted from it.
   account, from the CLI or elsewhere, is not counted.
 - **Commits** of the last year of every project that is a git repository, Mr. Wolf's told
   apart by its `Co-authored-by` trailer. A history is read again only once a ref moves.
+
+## The machine
+
+`WS /machine` reads the machine only while somebody watches it, from `/proc`, `/sys` and the
+control group of the deployment, and sends the newest reading to each watcher: one slow to
+take it skips the ones it missed.
+
+- **Whose a process is.** A process is a session's when it carries `WOLF_SESSION=<id>`, or
+  when its nearest ancestor that does is the session's: `sudo` and its like start with an
+  environment of their own. What runs in the terminal of a session is the session's too.
+  The rest of what the deployment started, its browser and itself, is the deployment's.
+- **CPU** is counted in cores, as `top` does: 1.0 is one core busy for the whole second.
+- **The control group** is where the kernel ends a process once the deployment holds more
+  memory than its limit: the reading gives what it holds, the limit, and the share at which
+  idle engines are let go.
+- **GPUs** that say how busy they are in `/sys`, as amdgpu does, are read there; NVIDIA's,
+  from `nvidia-smi`, when the machine has it.
+- **GPU time of a process** is what its DRM clients' engines worked, from their `fdinfo`, for
+  the processes of sessions, of the deployment and the busiest of the rest. Which files of a
+  process are on a GPU is looked for again every five seconds, not at every reading.
 
 ## Settings
 

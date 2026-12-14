@@ -1,7 +1,7 @@
 import { language } from '@/lib/i18n'
 
 /** One formatter per language, made the first time it is asked for: making one costs far more than using it. */
-function cached<T>(make: (language: string) => T): () => T {
+export function cached<T>(make: (language: string) => T): () => T {
   let made: [string, T] | undefined
   return () => {
     const now = language()

@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, Request, Response
 from fastapi.responses import FileResponse
 
-from wolf_api import auth
+from wolf_api import auth, leftovers
 from wolf_api import projects as shelf
 from wolf_api.context import Wolf, logged_in, require_login
 from wolf_api.errors import ApiError
@@ -265,6 +265,22 @@ async def options(wolf: Wolf) -> Options:
         watchable=wolf.browser is not None,
         terminal=wolf.terminals is not None,
     )
+
+
+@router.delete("/machine/sessions/{session_id}/processes", status_code=204)
+async def end_processes(session_id: str, wolf: Wolf) -> None:
+    """Ends what a session runs while it does not work: its engine, which starts again at its
+    next prompt, and whatever it left running. Of a session closed, what it left behind."""
+    try:
+        session = wolf.registry.get(session_id)
+    except ApiError:
+        if ended := await leftovers.end(session_id):
+            log.info("ended %d processes a closed session %s left running", ended, session_id)
+        return
+    if session.state == "busy":
+        raise ApiError(409, "session_busy", "The session is working: stop its turn first.")
+    await session.rest(0, quiet=False)
+    await session.end_leftovers()
 
 
 @router.get("/analytics", response_model=Analytics)

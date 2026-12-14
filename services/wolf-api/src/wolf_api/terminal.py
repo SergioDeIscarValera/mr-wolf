@@ -105,6 +105,10 @@ class Shell:
         return cls(process, master)
 
     @property
+    def pid(self) -> int:
+        return self._process.pid
+
+    @property
     def alive(self) -> bool:
         return not self.ended.is_set()
 
@@ -245,6 +249,10 @@ class Terminals:
                     self._program or login_shell(), cwd, self._env
                 )
             return shell
+
+    def shells(self) -> dict[int, str]:
+        """The session of each shell running, by its pid."""
+        return {shell.pid: session for session, shell in self._shells.items() if shell.alive}
 
     async def close(self, session_id: str) -> None:
         if shell := self._shells.pop(session_id, None):
