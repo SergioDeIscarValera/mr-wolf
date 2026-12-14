@@ -5,10 +5,19 @@ import pytest
 from wolf_agent.engine import MARK
 from wolf_api import memory
 from wolf_api.machine import devices, system
-from wolf_api.machine.processes import NOBODY, Owner, mark, owners, tasks
+from wolf_api.machine.processes import NOBODY, TICKS_A_SECOND, Owner, mark, owners, tasks
+from wolf_api.machine.reader import Machine
 from wolf_contracts.api import GpuReading
 
 WOLF = 100
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
 
 
 def write(path: Path, content: str | bytes) -> None:
@@ -86,6 +95,60 @@ def test_the_mark_is_a_variable_of_its_own_wherever_it_sits(
 ) -> None:
     write(tmp_path / "proc/7/environ", environment)
     assert mark(7, tmp_path) == found
+
+
+def test_a_second_reading_tells_what_the_machine_and_each_session_did_since_the_first(
+    tmp_path: Path,
+) -> None:
+    clock = Clock()
+    machine(tmp_path, busy=100, idle=900, received=0)
+    process(tmp_path, WOLF, "uvicorn", 1, ticks=0, pages=10)
+    process(tmp_path, 10, "claude", WOLF, ticks=0, pages=10, mark="s1")
+    process(tmp_path, 11, "blender", 10, ticks=0, pages=100)
+    reader = Machine({}, None, wolf=WOLF, root=tmp_path, clock=clock)
+    first = reader.read({})
+    assert first.cpu.used == 0
+    assert all(load.cpu == 0 for load in first.processes)
+
+    clock.now = 2.0
+    machine(tmp_path, busy=600, idle=1400, received=4000)
+    process(tmp_path, 11, "blender", 10, ticks=3 * 2 * TICKS_A_SECOND, pages=100)
+    # Started between the two readings: every tick it spent was spent since the first.
+    process(tmp_path, 12, "ffmpeg", 11, ticks=TICKS_A_SECOND, pages=50)
+    reading = reader.read({})
+
+    assert reading.cpu.used == pytest.approx(500 / 1000)
+    assert reading.cpu.cores == [1.0]
+    # The loopback is the machine talking to itself, not traffic.
+    assert reading.traffic.received == 2000
+    assert reading.processes[0].name == "blender"
+    assert reading.processes[0].cpu == pytest.approx(3.0)
+    assert reading.processes[0].session == "s1"
+    assert reading.processes[0].command == "blender --fast"
+    [session] = reading.sessions
+    assert session.session == "s1"
+    assert session.processes == 3
+    assert session.cpu == pytest.approx(3.5)
+    assert session.busiest == "blender"
+    assert {load.name: load.wolf for load in reading.processes}["uvicorn"]
+
+
+def test_the_group_of_the_deployment_tells_its_cpu_and_what_the_kernel_ended(
+    tmp_path: Path,
+) -> None:
+    clock, group = Clock(), tmp_path / "group"
+    write(group / "memory.max", "1000\n")
+    write(group / "memory.stat", "anon 900\nfile 50\n")
+    write(group / "memory.events", "oom 1\noom_kill 2\n")
+    write(group / "cpu.stat", "usage_usec 1000000\n")
+    reader = Machine({}, group, wolf=WOLF, root=tmp_path, clock=clock)
+    reader.read({})
+    clock.now = 1.0
+    write(group / "cpu.stat", "usage_usec 2500000\n")
+    reading = reader.read({}).group
+    assert reading is not None
+    assert (reading.memory, reading.limit, reading.oom_kills) == (900, 1000, 2)
+    assert reading.cpu == pytest.approx(1.5)
 
 
 def test_a_drm_card_says_how_busy_it_is_its_memory_heat_and_power(tmp_path: Path) -> None:
