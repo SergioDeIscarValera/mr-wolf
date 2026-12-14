@@ -18,10 +18,14 @@ from wolf_api.changes import Changes
 from wolf_api.context import Context
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
+from wolf_api.machine import stream as machine_stream
+from wolf_api.machine.reader import Machine
+from wolf_api.machine.watch import Watch
 from wolf_api.registry import DiskRegistry, MemoryRegistry, SessionRegistry
 from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
+from wolf_contracts.api import DiskRole
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +52,20 @@ async def _rest(registry: SessionRegistry, after: float) -> None:
     while True:
         await asyncio.sleep(TICK)
         await let_go(registry, after, memory.taken())
+
+
+def _machine(settings: Settings) -> Machine:
+    places: dict[DiskRole, Path] = {
+        "projects": settings.projects_root,
+        "temporary": Path(tempfile.gettempdir()),
+    }
+    if settings.data_dir:
+        places["data"] = settings.data_dir
+    try:
+        group: Path | None = memory.own()
+    except OSError:
+        group = None
+    return Machine(places, group)
 
 
 def create_app(
@@ -79,8 +97,18 @@ def create_app(
         log.warning("no terminal for the sessions: this machine has no setsid")
     archive = Archive(data / "archive.json" if data else None)
     analyst = Analyst(engine, settings)
+    machine = Watch(lambda: _machine(settings), terminals.shells if terminals else dict)
     context = Context(
-        engine, settings, registry, registry.jobs, changes, analyst, browser, terminals, archive
+        engine,
+        settings,
+        registry,
+        registry.jobs,
+        changes,
+        analyst,
+        machine,
+        browser,
+        terminals,
+        archive,
     )
     sessions = registry
 
@@ -125,4 +153,5 @@ def create_app(
     app.include_router(stream.router)
     app.include_router(view.router)
     app.include_router(console.router)
+    app.include_router(machine_stream.router)
     return app

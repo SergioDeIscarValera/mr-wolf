@@ -1,13 +1,20 @@
+import asyncio
+import os
+from collections.abc import Mapping
 from pathlib import Path
+from typing import cast
 
 import pytest
+from fastapi.testclient import TestClient
 
 from wolf_agent.engine import MARK
 from wolf_api import memory
 from wolf_api.machine import devices, system
 from wolf_api.machine.processes import NOBODY, TICKS_A_SECOND, Owner, mark, owners, tasks
 from wolf_api.machine.reader import Machine
-from wolf_contracts.api import GpuReading
+from wolf_api.machine.watch import Watch
+from wolf_api.terminal import Terminals
+from wolf_contracts.api import GpuReading, MachineReading
 
 WOLF = 100
 
@@ -207,3 +214,61 @@ def test_a_group_with_no_cpu_controller_still_tells_its_memory(tmp_path: Path) -
     write(tmp_path / "group/memory.max", "max\n")
     write(tmp_path / "group/memory.stat", "anon 900\nfile 50\n")
     assert memory.held(group) == memory.Held(memory=900, limit=None, cpu=0, oom_kills=0)
+
+
+class Counted:
+    """A machine that says how many times it was read."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        machine(tmp_path, busy=0, idle=0, received=0)
+        self.reads = 0
+        self._machine = Machine({}, None, wolf=WOLF, root=tmp_path)
+
+    def read(self, roots: Mapping[int, str]) -> MachineReading:
+        self.reads += 1
+        return self._machine.read(roots)
+
+
+async def test_the_machine_is_read_while_somebody_watches_and_never_after(tmp_path: Path) -> None:
+    counted = Counted(tmp_path)
+    watch = Watch(lambda: cast(Machine, counted), dict, every=0.01)
+    with watch.watch() as one, watch.watch() as other:
+        await asyncio.wait_for(one.get(), 2)
+        await asyncio.wait_for(other.get(), 2)
+    await asyncio.sleep(0.05)
+    left = counted.reads
+    await asyncio.sleep(0.1)
+    assert counted.reads == left
+
+
+async def test_a_watcher_slow_to_take_gets_the_newest_reading_not_a_queue(tmp_path: Path) -> None:
+    watch = Watch(lambda: cast(Machine, Counted(tmp_path)), dict, every=0.01)
+    with watch.watch() as slow:
+        await asyncio.sleep(0.4)
+        assert slow.qsize() == 1
+
+
+def test_the_machine_streams_to_whoever_is_logged_in(client: TestClient) -> None:
+    with client.websocket_connect("/machine") as socket:
+        reading = MachineReading.model_validate_json(socket.receive_text())
+    assert reading.process_count > 0
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="no /proc to read")
+async def test_what_a_person_runs_in_the_terminal_of_a_session_counts_for_it(
+    tmp_path: Path,
+) -> None:
+    terminals = Terminals({"PATH": os.environ["PATH"], "HOME": "/"}, ("bash", "--norc", "-i"))
+    shell = await terminals.open("s1", tmp_path)
+    try:
+        shell.write(b"sleep 30 &\n")
+        reader, held = Machine({}, None), 0
+        for _ in range(50):
+            sessions = {load.session: load for load in reader.read(terminals.shells()).sessions}
+            if (held := sessions["s1"].processes if "s1" in sessions else 0) == 2:
+                break
+            await asyncio.sleep(0.1)
+        # The shell, and what it started.
+        assert held == 2
+    finally:
+        await terminals.close_all()
