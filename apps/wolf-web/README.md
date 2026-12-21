@@ -87,6 +87,10 @@ are drawn together, once a screen refresh; the input and output of a tool are
 drawn only when it is opened. `Chat.cost.test.tsx` holds this: a text is
 parsed once however many frames follow it.
 
+The boards, the view of the browser and the terminal are files of their own,
+fetched the first time each is shown (`Late`, `lib/terminal.ts`): what every
+visit loads is the chat and the list of sessions.
+
 ## Where it breaks
 
 - A file attached is sent to the session the moment it is picked, pasted or
