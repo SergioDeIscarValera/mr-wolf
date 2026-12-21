@@ -86,3 +86,69 @@ test('a reader who went up is taken to the end by the message they send', async 
   expect(sent).toHaveBeenCalled()
   expect(box.scrollTop).toBe(2000)
 })
+
+/** A chat of `count` texts, with the reader gone up from its end. */
+async function wentUp(count: number) {
+  const socket = { close: vi.fn() } as unknown as WebSocket
+  vi.spyOn(api, 'stream').mockImplementation(() => socket)
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => (queueMicrotask(draw), 1))
+  render(<Chat session={SESSION} onChange={() => undefined} onTurn={() => undefined} />)
+  const say = (from: number, to: number) => {
+    const frames = Array.from({ length: to - from + 1 }, (_, at) => ({
+      seq: from + at,
+      event: { type: 'text', text: `Step ${from + at}.` },
+    }))
+    return act(async () => socket.onmessage?.({ data: JSON.stringify(frames) } as MessageEvent))
+  }
+  await say(1, count)
+  const box = document.querySelector('.overflow-y-auto') as HTMLElement
+  Object.defineProperty(box, 'scrollHeight', { value: 2000, configurable: true })
+  Object.defineProperty(box, 'clientHeight', { value: 300, configurable: true })
+  box.scrollTop = 1700
+  await act(async () => box.dispatchEvent(new Event('scroll', { bubbles: true })))
+  expect(screen.queryByRole('button', { name: /^Go to the end/ })).toBeNull()
+  fireEvent.wheel(box, { deltaY: -400 })
+  box.scrollTop = 900
+  await act(async () => box.dispatchEvent(new Event('scroll', { bubbles: true })))
+  return { box, say }
+}
+
+test('away from the end a button leads back to it, and says when there is something new there', async () => {
+  const { box, say } = await wentUp(70)
+  expect(screen.getByRole('button', { name: 'Go to the end' })).toBeTruthy()
+  expect(screen.queryByText('Step 10.')).toBeNull()
+
+  await say(71, 75)
+  // What is being read stays drawn, however much is said after it.
+  expect(screen.getByText('Step 11.')).toBeTruthy()
+  expect(box.scrollTop).toBe(900)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Go to the end: there is more' }))
+  expect(box.scrollTop).toBe(2000)
+  expect(screen.queryByRole('button', { name: /^Go to the end/ })).toBeNull()
+})
+
+test('what came before is drawn as its reader gets near, and not while they are at the end', async () => {
+  const watched: (() => void)[] = []
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(near: (seen: { isIntersecting: boolean }[]) => void) {
+        watched.push(() => near([{ isIntersecting: true }]))
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  await wentUp(130)
+  expect(watched).toHaveLength(1)
+  expect(screen.queryByText('Step 70.')).toBeNull()
+  act(() => watched[0]())
+  expect(screen.getByText('Step 11.')).toBeTruthy()
+  expect(screen.queryByText('Step 10.')).toBeNull()
+  act(() => watched[1]())
+  expect(screen.getByText('Step 1.')).toBeTruthy()
+  // All of it is there: nothing is left to watch for.
+  expect(screen.queryByRole('button', { name: 'Show earlier' })).toBeNull()
+  expect(watched).toHaveLength(2)
+})
