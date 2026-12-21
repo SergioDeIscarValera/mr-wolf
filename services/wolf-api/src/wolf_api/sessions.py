@@ -7,7 +7,7 @@ import contextlib
 import logging
 import time
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +20,7 @@ from wolf_api import leftovers
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
+from wolf_api.recall import Recalled
 from wolf_api.scratch import Scratch
 from wolf_api.settings import Settings
 from wolf_contracts.api import (
@@ -129,16 +130,6 @@ def _runs(job: Job) -> str:
     return f"It runs next on {datetime.fromtimestamp(job.next_at):%A %Y-%m-%d at %H:%M}."
 
 
-def _resumed(frame: Frame) -> str | None:
-    """The engine session a frame says the conversation goes on in, if it says one."""
-    match frame.event:
-        case SessionStarted(session_id=started):
-            return started
-        case Rewound(restored=str(), resumes=resumes):
-            return resumes
-    return None
-
-
 def _title(prompt: str | None) -> str | None:
     """A session is named by how its first prompt starts: one line, cut at a word."""
     line = next(iter((prompt or "").strip().splitlines()), "").strip()
@@ -164,8 +155,8 @@ class Board(Protocol):
 
 
 class LiveSession:
-    """A session and its transcript. Its engine session starts with `connect`, or on its next
-    prompt when it was brought back from a journal."""
+    """A session and its transcript, which its journal holds when it has one. Its engine session
+    starts with `connect`, or on its next prompt when it was brought back from a journal."""
 
     def __init__(
         self,
@@ -173,12 +164,13 @@ class LiveSession:
         spec: SessionSpec,
         opener: Opener,
         session_id: str | None = None,
-        frames: Sequence[Frame] = (),
+        frames: Iterable[Frame] = (),
         active_at: float | None = None,
         job: str | None = None,
         read: int = 0,
         title: str | None = None,
         archived: bool = False,
+        journal: Journal | None = None,
     ) -> None:
         self.id = session_id or uuid4().hex
         self.project, self.spec = project, spec
@@ -201,14 +193,18 @@ class LiveSession:
         self._queued: set[str] = set()
         self.jobs: Jobs | None = None
         self.state: Literal["idle", "busy", "closed"] = "idle"
-        self.journal: Journal | None = None
+        self.journal = journal
         self._opener = opener
         self._session: Session | None = None
         # Held while an engine starts: whoever else wants one waits for that one.
         self._starting = asyncio.Lock()
-        # Every frame, or None while only the journal holds them; how many there are, either way.
-        self._frames: list[Frame] | None = list(frames)
-        self._count = len(frames)
+        # Every frame as its JSON, only while there is no journal to hold them.
+        self._lines: list[str] = []
+        if journal is None:
+            frames = list(frames)
+            self._lines = [frame.model_dump_json() for frame in frames]
+        recalled = Recalled(frames)
+        self._count = recalled.count
         self._changed = asyncio.Condition()
         self._collecting: asyncio.Task[None] | None = None
         # Where the other sessions are, once this one is among them, and what it asks of them.
@@ -228,21 +224,15 @@ class LiveSession:
         # The media of a session without a journal. With one, they are in the journal.
         self._scratch = Scratch()
         # What each media of the session is, by its id: from its frames, and from what is attached.
-        self._known: dict[str, Media] = {
-            media.id: media
-            for frame in frames
-            if isinstance(frame.event, Prompt | ToolResult | MediaShared)
-            for media in frame.event.media
-            if media.id
-        }
-        prompts = (frame.event.text for frame in frames if isinstance(frame.event, Prompt))
+        self._known = recalled.media
         # The name a person gave it, or else how its first prompt starts.
-        self.title = title or _title(next(prompts, None))
-        # The engine session the next engine picks up from: the one the last engine started,
-        # or the one of a version brought back after it.
-        self._resumes = next(
-            (resumed for frame in reversed(frames) if (resumed := _resumed(frame))), None
-        )
+        self.title = title or _title(recalled.first_prompt)
+        # The engine session the next engine picks up from.
+        self._resumes = recalled.resumes
+        # Each time the conversation went back, in order.
+        self._rewound = recalled.rewound
+        # What a process that died left unended: a turn, and the prompts behind it.
+        self._cut, self._behind = recalled.running, recalled.queued
         # Where the next engine takes the conversation up, when not at the end of `_resumes`.
         self._rewind: Rewind | None = None
 
@@ -261,10 +251,7 @@ class LiveSession:
         self._still()
         async with self._starting:
             await self.rest(after=0, quiet=False)
-            left = (
-                frame.event.left for frame in self._transcript if isinstance(frame.event, Rewound)
-            )
-            earlier = tuple(dict.fromkeys(session for session in left if session))
+            earlier = tuple(dict.fromkeys(gone.left for gone in self._rewound if gone.left))
             self._rewind = Rewind(request.prompt_id, request.files, earlier)
             try:
                 await self.connect()
@@ -275,11 +262,7 @@ class LiveSession:
     async def show(self, request: VersionRequest) -> None:
         """Brings back a version of the conversation that was left, in place of the one shown."""
         self._still()
-        left = [
-            frame.event
-            for frame in self._transcript
-            if isinstance(frame.event, Rewound) and frame.event.prompt_id == request.prompt_id
-        ]
+        left = [gone for gone in self._rewound if gone.prompt_id == request.prompt_id]
         if not left:
             raise ApiError(404, "version_not_found", "No version starts with that message.")
         async with self._starting:
@@ -315,7 +298,8 @@ class LiveSession:
     def keep(self, journal: Journal) -> None:
         """From here on every frame is written down too."""
         self.journal = journal
-        journal.start(self.info, self._transcript)
+        journal.start(self.info, self._lines)
+        self._lines = []
         for kept in self._scratch.kept():
             journal.put(kept.name, kept.read_bytes())
         self._scratch.delete()
@@ -367,22 +351,9 @@ class LiveSession:
     async def interrupted(self) -> None:
         """Ends a turn the process died in the middle of, and drops the prompts that waited
         behind it, so no reader waits for them."""
-        running, queued = False, set[str]()
-        for frame in self._transcript:
-            match frame.event:
-                case Prompt(queued=True, id=waiting):
-                    queued.add(waiting)
-                case Prompt():
-                    running = True
-                case PromptTaken(prompt_id=taken):
-                    running = True
-                    queued.discard(taken)
-                case TurnFinished(dropped=dropped):
-                    running = False
-                    queued.difference_update(dropped)
-        if running or queued:
-            end = TurnFinished(outcome="failed", detail=INTERRUPTED, dropped=sorted(queued))
-            await self._record(end)
+        if self._cut or self._behind:
+            dropped = sorted(self._behind)
+            await self._record(TurnFinished(outcome="failed", detail=INTERRUPTED, dropped=dropped))
 
     @property
     def working(self) -> bool:
@@ -428,7 +399,6 @@ class LiveSession:
             self.journal.describe(self.info)
         self.tell()
         if archived:
-            self.unload()
             self.let_go()
 
     def let_go(self) -> None:
@@ -450,20 +420,6 @@ class LiveSession:
     async def end_leftovers(self) -> None:
         if ended := await leftovers.end(self.id):
             log.info("session %s ended %d processes it left running", self.id, ended)
-
-    @property
-    def _transcript(self) -> list[Frame]:
-        """Every frame, read back from the journal when it was let go."""
-        if self._frames is None:
-            assert self.journal is not None
-            _, self._frames = self.journal.read()
-        return self._frames
-
-    def unload(self) -> None:
-        """Lets go of the transcript of a session nobody is reading: it stays on disk, takes
-        what the session says next there, and is read back when somebody opens it."""
-        if self.readers == 0 and self.journal:
-            self._frames = None
 
     def read(self, seq: int) -> None:
         """Notes that a person was shown the transcript up to that frame."""
@@ -528,17 +484,24 @@ class LiveSession:
     async def frames(self, after: int = 0) -> AsyncIterator[Frame]:
         """Every frame past `after`, then the new ones until the session closes."""
         async for ready in self.batches(after):
-            for frame in ready:
-                yield frame
+            for line in ready:
+                yield Frame.model_validate_json(line)
 
-    async def batches(self, after: int = 0) -> AsyncIterator[list[Frame]]:
-        """The frames past `after` in one go, then the new ones as they come, together when
-        they come together, until the session closes."""
+    async def batches(self, after: int = 0) -> AsyncIterator[list[str]]:
+        """The frames past `after`, each as its JSON, in one go; then the new ones as they come,
+        together when they come together, until the session closes."""
+        # Where in the journal this reader is, once it has read from it.
+        at = 0
         while True:
             async with self._changed:
                 while after >= self._count and self.state != "closed":
                     await self._changed.wait()
-            ready = self._transcript[after:]
+            if self.journal is None:
+                ready = self._lines[after:]
+            else:
+                # Apart from the loop: a long transcript is megabytes, and others are at work.
+                skip = 0 if at else after
+                ready, at = await asyncio.to_thread(self.journal.tail, skip, at)
             if not ready:
                 return
             yield ready
@@ -780,11 +743,11 @@ class LiveSession:
                     self.title = _title(entry.text)
                 if isinstance(entry, SessionStarted):
                     self._resumes = entry.session_id
+                if isinstance(entry, Rewound):
+                    self._rewound.append(entry)
                 self._count += 1
                 frame = Frame(seq=self._count, event=entry, at=self.active_at)
-                if self._frames is not None:
-                    self._frames.append(frame)
-                if self.journal is not None:
-                    self.journal.append(frame)
+                keep = self._lines.append if self.journal is None else self.journal.append
+                keep(frame.model_dump_json())
             self._changed.notify_all()
         self.tell()

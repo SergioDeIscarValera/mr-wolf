@@ -1,8 +1,9 @@
 """A session on disk: who it is in `meta.json`, and every frame it recorded in `frames.jsonl`."""
 
 import json
+import os
 import shutil
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -16,13 +17,13 @@ class Journal:
     def __init__(self, directory: Path) -> None:
         self._directory = directory
 
-    def start(self, info: SessionInfo, frames: list[Frame]) -> None:
+    def start(self, info: SessionInfo, lines: Iterable[str]) -> None:
         # What the agent read from a project ends up here: nobody else's to see.
         self._directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.describe(info)
         (self._directory / FRAMES).touch()
-        for frame in frames:
-            self.append(frame)
+        for line in lines:
+            self.append(line)
 
     def describe(self, info: SessionInfo) -> None:
         """Writes who the session is, again when that changes."""
@@ -31,27 +32,47 @@ class Journal:
         )
         (self._directory / META).write_text(json.dumps(meta))
 
-    def append(self, frame: Frame) -> None:
-        """Frames only ever get added, one a line, so a reader of the file is never wrong."""
-        with (self._directory / FRAMES).open("a") as file:
-            file.write(frame.model_dump_json() + "\n")
+    def append(self, line: str) -> None:
+        """Takes a frame as its JSON. Frames only ever get added, one a line, so a reader of the
+        file is never wrong."""
+        with (self._directory / FRAMES).open("a", encoding="utf-8") as file:
+            file.write(line + "\n")
 
-    def read(self) -> tuple[SessionInfo, list[Frame]]:
-        meta = json.loads((self._directory / META).read_text())
-        frames: list[Frame] = []
+    def info(self) -> SessionInfo:
+        return SessionInfo(state="idle", **json.loads((self._directory / META).read_text()))
+
+    def frames(self) -> Iterator[Frame]:
+        """Every frame, one at a time: a transcript may be larger than all else in memory."""
+        path, whole = self._directory / FRAMES, 0
+        with path.open("rb") as lines:
+            for line in lines:
+                try:
+                    frame = Frame.model_validate_json(line)
+                except ValidationError:
+                    break
+                if not line.endswith(b"\n"):
+                    break
+                whole += len(line)
+                yield frame
+            else:
+                return
+        # A line cut short by a crash. What came before it stands, and the file is cut back to
+        # it, or the next frame would be written onto the broken line.
+        os.truncate(path, whole)
+
+    def tail(self, after: int, at: int = 0) -> tuple[list[str], int]:
+        """The frames from byte `at` on, as they are written, past the first `after` of them;
+        and the byte where they end, to go on from. None once the session was deleted."""
+        try:
+            with (self._directory / FRAMES).open("rb") as file:
+                file.seek(at)
+                read = file.read()
+        except FileNotFoundError:
+            return [], at
+        # One may be half written: it is read whole the next time.
+        whole = read[: read.rfind(b"\n") + 1]
         # Only a line feed ends a line: `splitlines` also cuts at what a text may hold, as U+2028.
-        lines = [line for line in (self._directory / FRAMES).read_bytes().split(b"\n") if line]
-        for line in lines:
-            try:
-                frames.append(Frame.model_validate_json(line))
-            except ValidationError:
-                break
-        if len(frames) < len(lines):
-            # A line cut short by a crash. What came before it stands, and the file is cut
-            # back to it, or the next frame would be written onto the broken line.
-            kept = "".join(frame.model_dump_json() + "\n" for frame in frames)
-            (self._directory / FRAMES).write_text(kept)
-        return SessionInfo(state="idle", **meta), frames
+        return [line.decode() for line in whole.split(b"\n")[after:-1]], at + len(whole)
 
     def mark(self, seq: int) -> None:
         """Notes how far a person has read, in a file of its own: it changes with every frame."""

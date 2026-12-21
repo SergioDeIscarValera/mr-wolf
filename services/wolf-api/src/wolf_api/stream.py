@@ -42,15 +42,14 @@ async def _send(socket: WebSocket, session: LiveSession, after: int, batch: bool
             await socket.send_text("[]")
         async for ready in session.batches(after):
             # A page of before batches came a frame a message: it may still be open.
-            said = [frame.model_dump_json() for frame in ready]
-            for text in [f"[{','.join(said)}]"] if batch else said:
+            for text in [f"[{','.join(ready)}]"] if batch else ready:
                 await socket.send_text(text)
-            session.read(ready[-1].seq)
+            after += len(ready)
+            session.read(after)
             session.tell()
     finally:
         session.readers -= 1
         session.tell()
-        session.unload()
 
 
 @router.websocket("/changes")
