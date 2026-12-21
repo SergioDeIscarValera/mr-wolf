@@ -28,7 +28,8 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /sessions/{id}/media/{media}` | Serves a media of the session by the `id` in its frame: attached by the person, brought back by a tool or handed over by the agent |
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer`, a `question.answer` or a `cancel` |
 | `POST /sessions/{id}/wake` | Says a person is writing to the session: an idle one starts its engine, so the prompt finds it up. Left untouched, it is let go again |
-| `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
+| `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones. With `batch=true`, those ready together come as one list; with `brief=true`, the long texts of a tool call or its result are cut and the frame says `cut` |
+| `GET /sessions/{id}/frames/{seq}` | One frame of the transcript, whole: what a brief stream cut of it |
 | `GET /jobs` | Lists the scheduled jobs, by name |
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
@@ -117,6 +118,8 @@ take it skips the ones it missed.
 | `routes`, `stream` | The HTTP routes and the WebSocket |
 | `sessions` | `LiveSession`: one engine session, its state and its numbered events |
 | `journal` | `Journal`: one session on disk, its `meta.json` and its `frames.jsonl` |
+| `brief` | A frame with the long texts of its tool cut, for a chat that shows a line of it |
+| `recall` | `Recalled`: what a session brought back needs of its transcript, folded in one pass |
 | `registry` | `SessionRegistry`: the one in memory and the one that also keeps journals |
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
 | `runs` | What makes a job happen: a new session for each run that is due |
@@ -137,6 +140,10 @@ With `WOLF_DATA_DIR` set, each session has a directory under `sessions/`, named
 by its id, readable by its owner only. `frames.jsonl` holds every frame, one a
 line, only ever added to; `meta.json` holds its project, model and effort, the
 job that opened it if one did and the name a person gave it; `read` holds how far a person has read.
+
+The transcript is never held in memory: a stream sends the lines of the file as
+they are, read off the event loop, and goes on from the byte it reached. Only
+without a data directory, where there is no file, does a session keep its frames.
 
 A session says two things for whoever is not looking at it. It is `unread`
 while its transcript is longer than what a stream has carried to somebody:
@@ -256,8 +263,8 @@ minute, with `too_many_attempts` (429).
   stay on disk and a warning is logged.
 - The journal is written inside the event loop, a line at a time. Fine for one
   user; a busy deployment would want it off the loop.
-- A session keeps every event in memory and on disk until it is closed. A very
-  long one grows without bound.
+- A session keeps every event on disk until it is closed, and in memory too
+  without `WOLF_DATA_DIR`. A very long one grows without bound.
 - Transcripts are plain text on disk, and hold what the agent read.
 - The stream of an unknown session is accepted and closed with code 4404.
 - A project is a direct child of the root. A symlink there is followed.
