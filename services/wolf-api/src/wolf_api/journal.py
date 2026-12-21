@@ -39,7 +39,8 @@ class Journal:
     def read(self) -> tuple[SessionInfo, list[Frame]]:
         meta = json.loads((self._directory / META).read_text())
         frames: list[Frame] = []
-        lines = (self._directory / FRAMES).read_text().splitlines()
+        # Only a line feed ends a line: `splitlines` also cuts at what a text may hold, as U+2028.
+        lines = [line for line in (self._directory / FRAMES).read_bytes().split(b"\n") if line]
         for line in lines:
             try:
                 frames.append(Frame.model_validate_json(line))
