@@ -197,9 +197,7 @@ def test_what_was_archived_comes_back_archived(tmp_path: Path) -> None:
         assert second.get("/projects").json() == [{"name": "car", "archived": True}]
 
 
-def test_a_session_nobody_reads_keeps_its_transcript_only_on_disk_while_it_works(
-    tmp_path: Path,
-) -> None:
+def test_a_transcript_is_kept_on_disk_and_never_in_memory(tmp_path: Path) -> None:
     first, engine = process(tmp_path)
     with first:
         opened = first.post("/sessions", json={"project": "car"}).json()["id"]
@@ -212,15 +210,15 @@ def test_a_session_nobody_reads_keeps_its_transcript_only_on_disk_while_it_works
         ):
             engine.session.queue.put_nowait(event)
         said = frames(first, opened, 4)
-        assert held._frames is None
+        assert held._lines == []
         first.patch(f"/sessions/{opened}", json={"archived": True})
         assert frames(first, opened, 4) == said
-        assert held._frames is None
+        assert held._lines == []
 
     second, engine = process(tmp_path)
     with second:
         held = second.app.state.context.registry.get(opened)  # type: ignore[attr-defined]
-        assert held._frames is None
+        assert held._lines == []
         assert second.get(f"/sessions/{opened}").json()["unread"] is False
         second.post(f"/sessions/{opened}/commands", json=PROMPT)
         assert engine.opened[-1][0].resume == "engine-1"
@@ -230,7 +228,7 @@ def test_a_session_nobody_reads_keeps_its_transcript_only_on_disk_while_it_works
             if second.get(f"/sessions/{opened}").json()["state"] == "idle":
                 break
             time.sleep(0.01)
-        assert held._frames is None
+        assert held._lines == []
         assert [event["type"] for event in frames(second, opened, 7)] == [
             "prompt",
             "session.started",

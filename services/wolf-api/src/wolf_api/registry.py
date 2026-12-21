@@ -83,7 +83,7 @@ class DiskRegistry(MemoryRegistry):
         """Brings back what a previous process left: idle, with its transcript, no engine yet."""
         self._root.mkdir(mode=0o700, parents=True, exist_ok=True)
         for journal in journals(self._root):
-            info, frames = journal.read()
+            info = journal.info()
             request = SessionRequest(
                 project=info.project, model=info.model, effort=info.effort, browser=info.browser
             )
@@ -105,22 +105,20 @@ class DiskRegistry(MemoryRegistry):
                 spec,
                 self._opener,
                 info.id,
-                frames,
+                journal.frames(),
                 journal.written_at(),
                 info.job,
                 journal.marked(),
                 info.title,
                 info.archived,
+                journal,
             )
-            session.journal = journal
             await session.interrupted()
             super().add(session)
-            session.unload()
 
     def add(self, session: LiveSession) -> None:
         session.keep(Journal(self._root / session.id))
         super().add(session)
-        session.unload()
 
     def remove(self, session_id: str) -> LiveSession:
         session = super().remove(session_id)
