@@ -64,6 +64,13 @@ test('a result that cannot be read whole says so beside what came of it', async 
   expect(screen.getByText('The first…')).toBeTruthy()
 })
 
+test('a permission says what the tool does and whose it is', () => {
+  const request = { type: 'permission.request', request_id: 'r1', tool: 'mcp__claude-in-chrome__get_page_text', input: {} } as const
+  show({ kind: 'permission', seq: 1, request, open: true })
+  expect(screen.getByText('get page text')).toBeTruthy()
+  expect(screen.getByText('claude in chrome')).toBeTruthy()
+})
+
 test('the prompt of a job that came due is named as one', () => {
   show({ kind: 'prompt', seq: 1, text: 'Check the oil.', media: [], sender: 'Morning', job: true })
   expect(screen.getByText('Scheduled job “Morning”')).toBeTruthy()
