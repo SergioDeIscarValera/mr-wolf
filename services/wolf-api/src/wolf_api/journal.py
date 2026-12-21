@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 from collections.abc import Iterable, Iterator
+from itertools import islice
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -73,6 +74,12 @@ class Journal:
         whole = read[: read.rfind(b"\n") + 1]
         # Only a line feed ends a line: `splitlines` also cuts at what a text may hold, as U+2028.
         return [line.decode() for line in whole.split(b"\n")[after:-1]], at + len(whole)
+
+    def line(self, seq: int) -> str | None:
+        """One frame, as it is written: each sits on the line of its number."""
+        with (self._directory / FRAMES).open("rb") as lines:
+            found = next(islice(lines, seq - 1, None), None)
+        return found.decode() if found else None
 
     def mark(self, seq: int) -> None:
         """Notes how far a person has read, in a file of its own: it changes with every frame."""

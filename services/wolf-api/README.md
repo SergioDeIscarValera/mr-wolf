@@ -28,7 +28,8 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /sessions/{id}/media/{media}` | Serves a media of the session by the `id` in its frame: attached by the person, brought back by a tool or handed over by the agent |
 | `POST /sessions/{id}/commands` | Takes a `prompt`, a `permission.answer`, a `question.answer` or a `cancel` |
 | `POST /sessions/{id}/wake` | Says a person is writing to the session: an idle one starts its engine, so the prompt finds it up. Left untouched, it is let go again |
-| `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones |
+| `WS /sessions/{id}/stream?after=N` | Sends every event past frame `N`, then the new ones. With `batch=true`, those ready together come as one list; with `brief=true`, the long texts of a tool call or its result are cut and the frame says `cut` |
+| `GET /sessions/{id}/frames/{seq}` | One frame of the transcript, whole: what a brief stream cut of it |
 | `GET /jobs` | Lists the scheduled jobs, by name |
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
@@ -117,6 +118,7 @@ take it skips the ones it missed.
 | `routes`, `stream` | The HTTP routes and the WebSocket |
 | `sessions` | `LiveSession`: one engine session, its state and its numbered events |
 | `journal` | `Journal`: one session on disk, its `meta.json` and its `frames.jsonl` |
+| `brief` | A frame with the long texts of its tool cut, for a chat that shows a line of it |
 | `recall` | `Recalled`: what a session brought back needs of its transcript, folded in one pass |
 | `registry` | `SessionRegistry`: the one in memory and the one that also keeps journals |
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |

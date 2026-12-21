@@ -507,6 +507,18 @@ class LiveSession:
             yield ready
             after += len(ready)
 
+    async def frame(self, seq: int) -> str:
+        """One frame of the transcript, whole, as its JSON."""
+        found: str | None = None
+        if 1 <= seq <= self._count:
+            if self.journal is None:
+                found = self._lines[seq - 1]
+            else:
+                found = await asyncio.to_thread(self.journal.line, seq)
+        if found is None:
+            raise ApiError(404, "frame_not_found", f"This session has no frame {seq}.")
+        return found
+
     async def change(self, spec: SessionSpec) -> None:
         """Sets what the session runs on and may drive from its next turn.
 
