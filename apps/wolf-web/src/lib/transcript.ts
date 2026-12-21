@@ -26,6 +26,16 @@ export interface Said {
   dropped?: boolean
 }
 
+/** A tool call, and its result once it is back. */
+export interface Work {
+  kind: 'tool'
+  seq: number
+  call: ToolCall
+  result?: ToolResult
+  /** The frames the stream cut short, by their `seq`: where the rest of it is read. */
+  cut?: number[]
+}
+
 export type Item =
   | Said
   | { kind: 'text'; seq: number; text: string }
@@ -33,7 +43,7 @@ export type Item =
   | { kind: 'media'; seq: number; media: Media[]; note: string }
   /** A command the agent hands the person, for their terminal. */
   | { kind: 'command'; seq: number; command: string; note: string }
-  | { kind: 'tool'; seq: number; call: ToolCall; result?: ToolResult }
+  | Work
   | { kind: 'permission'; seq: number; request: PermissionRequest; open: boolean }
   | {
       kind: 'question'
@@ -100,11 +110,11 @@ export const EMPTY: Transcript = {
 }
 
 /** Folds a result into its call, which it follows closely: looked for from the end. */
-function fold(items: Item[], result: ToolResult) {
+function fold(items: Item[], result: ToolResult, cut?: number) {
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index]
     if (item.kind === 'tool' && item.call.call_id === result.call_id) {
-      items[index] = { ...item, result }
+      items[index] = { ...item, result, ...(cut !== undefined && { cut: [...(item.cut ?? []), cut] }) }
       return
     }
   }
@@ -145,7 +155,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
     tasked = true
   }
 
-  for (const { seq, event, at } of frames) {
+  for (const { seq, event, at, cut } of frames) {
     const work = () => {
       if (!busy) since = at ?? undefined
       busy = true
@@ -202,10 +212,10 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
         break
       case 'tool.call':
         if (!event.parent) work()
-        said(event.parent).push({ kind: 'tool', seq, call: event })
+        said(event.parent).push({ kind: 'tool', seq, call: event, ...(cut && { cut: [seq] }) })
         break
       case 'tool.result':
-        fold(said(event.parent), event)
+        fold(said(event.parent), event, cut ? seq : undefined)
         break
       case 'task.started':
         tasked = true

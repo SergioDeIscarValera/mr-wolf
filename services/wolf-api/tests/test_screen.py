@@ -344,6 +344,40 @@ async def test_screen_a_long_session_says_it_is_loading_and_never_that_it_is_emp
         assert await screen.js("!by('[role=status]', 'Loading the conversation')")
 
 
+async def test_screen_the_output_of_a_tool_arrives_whole_only_once_it_is_opened(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        output = "a line of output\n" * 2000 + "THE LAST LINE"
+        await stage.session(
+            wire.ToolCall(call_id="1", tool="Bash", input={"command": "cat plan.md"}),
+            wire.ToolResult(call_id="1", output=output),
+        )
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        # Every byte the streams of the page bring, from before it opens the session.
+        await screen.page.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""window.brought = 0
+              window.WebSocket = class extends WebSocket {
+                constructor(...given) {
+                  super(...given)
+                  this.addEventListener('message', ({ data }) => {
+                    window.brought += data.length ?? 0
+                  })
+                }
+              }""",
+        )
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.until("!!by('nav button', 'Fill the basket.')")
+        await stage.open()
+        await screen.until("!!by('summary', 'Bash')")
+        assert 0 < await screen.js("window.brought") < 5000
+        await screen.press("by('summary', 'Bash')")
+        await screen.until("!!by('details pre', 'THE LAST LINE')")
+        assert not await screen.js("!!by('[role=status]', 'Reading the rest')")
+
+
 async def test_screen_a_session_opening_on_a_slow_link_never_says_it_reconnects(
     tmp_path: Path,
 ) -> None:
