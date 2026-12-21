@@ -15,7 +15,8 @@ const unchanged =
 /**
  * The projects, the sessions, the jobs, the usage and whether the browser of the server is
  * signed in. Each list is read again the moment the API says it changed, and all of it on a
- * slow timer and on demand; the options, until read; the browser, once listening and then when told.
+ * slow timer while the page is looked at, and on demand; the options, until read; the browser,
+ * once listening and then when told.
  */
 export function useWorkspace() {
   const [projects, setProjects] = useState<Project[]>([])
@@ -61,8 +62,16 @@ export function useWorkspace() {
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- it sets state after the fetch, not in the effect
     void refresh()
-    const timer = setInterval(() => void refresh(), REFRESH_MS)
-    return () => clearInterval(timer)
+    // A page nobody looks at asks for nothing: reading the usage starts a process on the server.
+    const look = () => {
+      if (!document.hidden) void refresh()
+    }
+    const timer = setInterval(look, REFRESH_MS)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', look)
+    }
   }, [refresh])
 
   useEffect(() => {
