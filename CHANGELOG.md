@@ -4,6 +4,34 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.17.0 (2026-12-21)
+
+Lighter on the server and on the page, and a chat that is easier to move in.
+
+- **A transcript is never cut on a restart.** A message holding one of the line
+  separators of Unicode, as U+2028, was read as a broken line of the journal:
+  a restart dropped it and everything after it, on disk too. Only a line feed
+  ends a line now.
+- **Transcripts stay on disk.** The API no longer holds them in memory: a
+  restart folds each one a frame at a time, and a stream sends the lines of the
+  file as they are, read off the event loop. With 55 real sessions the API
+  takes 57 MB after a restart instead of 119, and opening the longest chat
+  holds the others up for 57 ms instead of 338.
+- **The work of the agent is read when it is opened.** A stream asked to be
+  `brief` cuts the long texts of a tool, and `GET /sessions/{id}/frames/{seq}`
+  gives one whole. The chat asks for both, and draws 60 messages at first
+  instead of 150: the longest one shows in about half the time.
+- **Nothing for whoever is not looking.** A hidden page stops asking for the
+  usage, which started a process on the server, and the boards and the view of
+  the browser are fetched the first time each is shown.
+- **Around a chat.** A button leads back to the end and marks what arrived
+  meanwhile, earlier messages load by themselves without moving what is being
+  read, and each block of code has a button to copy it.
+- **Where one left it.** The start screen lists the five sessions touched last.
+- **Tools by what they do.** `mcp__wolf__send_file` reads “send file”, with who
+  serves it beside, in the chat, the permission prompt and the analytics.
+- **Health without its title**, as the analytics board.
+
 ## v0.16.1 (2026-12-21)
 
 Opus 5.6 and Sonnet 5.6.
