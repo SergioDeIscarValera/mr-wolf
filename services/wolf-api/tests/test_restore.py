@@ -121,6 +121,21 @@ def test_a_cut_line_and_a_vanished_project_do_not_stop_the_rest(tmp_path: Path) 
     assert engine.opened
 
 
+def test_a_line_separator_in_a_text_does_not_cut_the_transcript(tmp_path: Path) -> None:
+    first, engine = process(tmp_path)
+    with first:
+        opened = first.post("/sessions", json={"project": "car"}).json()["id"]
+        first.post(f"/sessions/{opened}/commands", json=PROMPT)
+        # Written as they are in JSON, and a line break to `str.splitlines`.
+        for event in (Text(text="One\u2028two\x85three."), TurnFinished(outcome="completed")):
+            engine.session.queue.put_nowait(event)
+        said = frames(first, opened, 3)
+
+    second, _ = process(tmp_path)
+    with second:
+        assert frames(second, opened, 3) == said
+
+
 def test_a_changed_session_comes_back_on_what_it_was_changed_to(tmp_path: Path) -> None:
     first, _ = process(tmp_path)
     with first:
