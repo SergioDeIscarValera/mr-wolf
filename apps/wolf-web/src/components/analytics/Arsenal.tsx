@@ -7,8 +7,9 @@ import { useWidth } from '@/hooks/useWidth'
 import { compact, percent, whole } from '@/lib/analytics/format'
 import { iso, shade, wedge } from '@/lib/analytics/iso'
 import { SERIES } from '@/lib/analytics/palette'
-import { type Family, FAMILIES, branches, sectors, toolName } from '@/lib/analytics/tools'
+import { type Family, FAMILIES, branches, sectors } from '@/lib/analytics/tools'
 import { t } from '@/lib/i18n'
+import { toolName } from '@/lib/tools'
 
 const CORE = 1.7
 const MIDDLE = 2.7
