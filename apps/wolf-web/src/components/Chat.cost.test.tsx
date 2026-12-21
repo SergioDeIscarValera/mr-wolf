@@ -49,6 +49,6 @@ test('a long session is drawn from its end, and the output of a closed tool not 
   expect(screen.getByRole('button', { name: 'Show earlier' })).toBeTruthy()
   expect(screen.queryByText('Step 0.')).toBeNull()
   expect(screen.getByText('Step 597.')).toBeTruthy()
-  expect(document.querySelectorAll('details')).toHaveLength(75)
+  expect(document.querySelectorAll('details')).toHaveLength(30)
   expect(document.querySelectorAll('pre')).toHaveLength(0)
 })

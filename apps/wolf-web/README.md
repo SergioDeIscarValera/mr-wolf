@@ -38,8 +38,9 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/hooks/useSession.ts` | The stream of one session, resumed after the last frame when it drops |
 | `src/lib/options.ts` | The names a reader sees for a model and an effort |
 | `src/lib/i18n.ts` | Every word the screen says, in English and Spanish, and `t` to say them in the language of the browser |
-| `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer and after a turn; the options, once |
+| `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer while the page is looked at and after a turn; the options, once |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
+| `src/hooks/useWhole.ts` | A tool call and its result with all they said, read when one is opened |
 | `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
@@ -84,8 +85,14 @@ frame at a time. `lib/transcript.ts` adds frames to what it already holds and
 keeps every unchanged item as the same object; `TranscriptItem` and `Markdown`
 are drawn again only when their own item changes; frames that arrive together
 are drawn together, once a screen refresh; the input and output of a tool are
-drawn only when it is opened. `Chat.cost.test.tsx` holds this: a text is
+drawn only when it is opened. The stream brings their long texts cut, and
+`useWhole` reads the rest at that moment, so a long session costs neither the
+link nor the memory of the browser what nobody looks at. `Chat.cost.test.tsx` holds this: a text is
 parsed once however many frames follow it.
+
+The boards, the view of the browser and the terminal are files of their own,
+fetched the first time each is shown (`Late`, `lib/terminal.ts`): what every
+visit loads is the chat and the list of sessions.
 
 ## Where it breaks
 

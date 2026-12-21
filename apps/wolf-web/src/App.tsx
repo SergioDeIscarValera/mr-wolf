@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { type Side, Beside } from '@/components/Beside'
-import { BrowserView } from '@/components/BrowserView'
-import { AnalyticsView } from '@/components/analytics/AnalyticsView'
-import { HealthView } from '@/components/health/HealthView'
 import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
+import { late } from '@/components/Late'
 import { Logo, Wordmark } from '@/components/Logo'
 import { Recent } from '@/components/Recent'
 import { type Board, Sidebar } from '@/components/Sidebar'
@@ -23,6 +21,10 @@ import { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
 import { loadedTerminal, preloadTerminal } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
+
+const AnalyticsView = late(() => import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView))
+const HealthView = late(() => import('@/components/health/HealthView').then((module) => module.HealthView))
+const BrowserView = late(() => import('@/components/BrowserView').then((module) => module.BrowserView))
 
 // As wide as the chat and what stands beside it are shown together.
 const WIDE = '(min-width: 1024px)'

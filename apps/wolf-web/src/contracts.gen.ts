@@ -571,6 +571,7 @@ export interface Frame {
   seq: number;
   event: Event | Prompt | QuestionAnswer | Rewound;
   at?: number | null;
+  cut?: boolean;
 }
 /**
  * What the person says, and anything they attach to it.

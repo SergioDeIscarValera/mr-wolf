@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Composer } from '@/components/Composer'
 import { ContextLeft } from '@/components/ContextLeft'
 import { Elapsed } from '@/components/Elapsed'
@@ -42,8 +42,10 @@ interface Props {
 const NEAR_PX = 80
 // How long after the reader moved the chat a move of it is still theirs: a flick keeps going.
 const HAND_MS = 1000
-// A long session is drawn from its end: the rest comes when asked for.
-const PAGE = 150
+// A long session is drawn from its end: the rest comes a page at a time, as the reader goes up.
+const PAGE = 60
+// How far above what is in sight the next page is fetched, so nobody waits for it.
+const AHEAD = '800px 0px 0px'
 // How often, in ms, a person writing says so: under the minute the server keeps an engine.
 const WAKE_EVERY = 30_000
 
@@ -71,6 +73,12 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   // Only what was said, without the tools it took: for whoever wants the answer, not the work.
   const [quiet, setQuiet] = useKept('wolf.quiet')
   const read = useMemo(() => (quiet ? items.filter(({ kind }) => kind !== 'tool') : items), [items, quiet])
+  // The newest there was when the reader left the end: unset while they are at it.
+  const [left, setLeft] = useState<number>()
+  const away = left !== undefined
+  const newer = away ? read.findIndex(({ seq }) => seq > left) : -1
+  // What is said meanwhile adds to what is drawn, or it would push out what is being read.
+  const drawn = shown + (newer < 0 ? 0 : read.length - newer)
   // What the session has beside its chat stays out of the way until it is asked for.
   const [panel, setPanel] = useState(false)
   const [opened, setOpened] = useState<string>()
@@ -86,6 +94,35 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
     if (box && following.current) box.scrollTop = box.scrollHeight
   }, [])
   useEffect(follow, [last, follow])
+  const end = useCallback(() => {
+    following.current = true
+    setLeft(undefined)
+    follow()
+  }, [follow])
+
+  // What came before is drawn above what is being read, which stays where it was: not every
+  // browser sees to that by itself.
+  const earlier = useRef<HTMLButtonElement>(null)
+  const reading = useRef<{ item: Element; top: number }>(undefined)
+  const more = useCallback(() => {
+    const item = earlier.current?.nextElementSibling
+    if (item) reading.current = { item, top: item.getBoundingClientRect().top }
+    setShown((count) => count + PAGE)
+  }, [])
+  useLayoutEffect(() => {
+    const kept = reading.current
+    reading.current = undefined
+    if (kept && scroller.current) scroller.current.scrollTop += kept.item.getBoundingClientRect().top - kept.top
+  }, [shown])
+  useEffect(() => {
+    if (!away || !earlier.current || typeof IntersectionObserver === 'undefined') return
+    const near = new IntersectionObserver(([{ isIntersecting }]) => isIntersecting && more(), {
+      root: scroller.current,
+      rootMargin: AHEAD,
+    })
+    near.observe(earlier.current)
+    return () => near.disconnect()
+  }, [away, more, shown])
 
   // What is said grows after it is drawn too: a picture loads, a font arrives, the chat gets
   // narrower. The reader who was at the end stays at the end.
@@ -129,10 +166,10 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   )
   const rewind = useCallback(
     (request: RewindRequest) => {
-      following.current = true
+      end()
       void settle(api.rewind(session.id, request))
     },
-    [session.id, settle],
+    [end, session.id, settle],
   )
   const version = useCallback(
     (request: VersionRequest) => void settle(api.version(session.id, request)),
@@ -205,9 +242,14 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         onScroll={({ currentTarget: box }) => {
           // Only a reader who goes up stops it following. Being short of the end is no reason,
           // nor is moving up: what was said grows and shrinks under the chat as it loads.
-          const reading = held.current || performance.now() - touched.current < HAND_MS
-          if (box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX) following.current = true
-          else if (reading && box.scrollTop < was.current) following.current = false
+          const byHand = held.current || performance.now() - touched.current < HAND_MS
+          if (box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX) {
+            following.current = true
+            setLeft(undefined)
+          } else if (byHand && box.scrollTop < was.current) {
+            following.current = false
+            setLeft((newest) => newest ?? read.at(-1)?.seq ?? 0)
+          }
           was.current = box.scrollTop
         }}
         // A wheel turned down is not a reader going up, though the browser, still easing to
@@ -239,15 +281,16 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               <p>{t('chat.empty.body', { project: session.project })}</p>
             </div>
           )}
-          {read.length > shown && (
+          {read.length > drawn && (
             <button
+              ref={earlier}
               className="mx-auto rounded-md px-3 py-1 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => setShown((count) => count + PAGE)}
+              onClick={more}
             >
               {t('chat.earlier')}
             </button>
           )}
-          {read.slice(-shown).map((item) => {
+          {read.slice(-drawn).map((item) => {
             const task = item.kind === 'tool' ? started.get(item.call.call_id) : undefined
             return task ? (
               <TaskCall
@@ -300,7 +343,18 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-4">
+      <div className="relative mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-4">
+        {away && (
+          <button
+            aria-label={t(newer < 0 ? 'chat.end' : 'chat.end.new')}
+            title={t(newer < 0 ? 'chat.end' : 'chat.end.new')}
+            className="absolute bottom-full left-1/2 z-10 mb-3 grid size-9 -translate-x-1/2 place-items-center rounded-full border bg-card text-muted-foreground shadow-lg outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
+            onClick={end}
+          >
+            <Icon name="arrow_downward" />
+            {newer >= 0 && <span className="absolute top-0 right-0 size-2.5 rounded-full bg-primary" />}
+          </button>
+        )}
         {onSignIn && (
           <div role="alert" className="mb-2 flex items-center gap-3 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm">
             <Icon name="login" className="text-primary" />
@@ -352,8 +406,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             onAttach={(file) => api.attach(session.id, file)}
             onPrompt={(text, media) => {
               // Whoever writes is done reading: what they said, and its answer, is at the end.
-              following.current = true
-              follow()
+              end()
               void send({ type: 'prompt', text, media })
             }}
             onStop={() => void send({ type: 'cancel' })}
