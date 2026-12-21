@@ -344,6 +344,40 @@ async def test_screen_a_long_session_says_it_is_loading_and_never_that_it_is_emp
         assert await screen.js("!by('[role=status]', 'Loading the conversation')")
 
 
+async def test_screen_the_output_of_a_tool_arrives_whole_only_once_it_is_opened(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        output = "a line of output\n" * 2000 + "THE LAST LINE"
+        await stage.session(
+            wire.ToolCall(call_id="1", tool="Bash", input={"command": "cat plan.md"}),
+            wire.ToolResult(call_id="1", output=output),
+        )
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        # Every byte the streams of the page bring, from before it opens the session.
+        await screen.page.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""window.brought = 0
+              window.WebSocket = class extends WebSocket {
+                constructor(...given) {
+                  super(...given)
+                  this.addEventListener('message', ({ data }) => {
+                    window.brought += data.length ?? 0
+                  })
+                }
+              }""",
+        )
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.until("!!by('nav button', 'Fill the basket.')")
+        await stage.open()
+        await screen.until("!!by('summary', 'Bash')")
+        assert 0 < await screen.js("window.brought") < 5000
+        await screen.press("by('summary', 'Bash')")
+        await screen.until("!!by('details pre', 'THE LAST LINE')")
+        assert not await screen.js("!!by('[role=status]', 'Reading the rest')")
+
+
 async def test_screen_a_session_opening_on_a_slow_link_never_says_it_reconnects(
     tmp_path: Path,
 ) -> None:
@@ -1089,6 +1123,55 @@ async def test_screen_a_message_sent_takes_the_chat_to_its_end_from_wherever_it_
         await screen.press("by('button', 'Send')")
         await screen.until("!!by('p', 'Now the tyres.')")
         await screen.until(f"gap({box}) <= 2", seconds=3)
+
+
+@pytest.mark.parametrize("anchoring", [True, False])
+async def test_screen_what_came_before_loads_as_the_reader_goes_up_and_a_button_leads_back(
+    tmp_path: Path, anchoring: bool
+) -> None:
+    async with staged(tmp_path) as stage:
+        said = [wire.Text(text=f"Step {n} is done.\n\n- one\n- two") for n in range(400)]
+        session = await stage.session(*said)
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.until("!!by('p', 'Step 399 is done.')")
+        box = "document.querySelector('section .overflow-y-auto')"
+        items = f"[...{box}.firstElementChild.children]"
+        await screen.until(f"gap({box}) <= 2")
+        if not anchoring:
+            # As in a browser that does not keep in place what is read by itself.
+            await screen.js(f"({box}.style.overflowAnchor = 'none', true)")
+        back = "by('button', 'Go to the end')"
+        assert await screen.js(f"!{back}")
+        drawn = await screen.js(f"{items}.length")
+        assert drawn < 100
+
+        x, y = await screen.js(f"middle({box})")
+        for _ in range(12):
+            # A turn of the wheel moves what is read by that much, whatever is drawn above it.
+            await screen.js(
+                f"(window.reading = {items}.find((one) => "
+                f"one.getBoundingClientRect().bottom > {y}), true)"
+            )
+            top = await screen.js("reading.getBoundingClientRect().top")
+            await screen.page.call(
+                "Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y, deltaX=0, deltaY=-800
+            )
+            await screen.until(f"reading.getBoundingClientRect().top - {top} >= 798", seconds=3)
+            await asyncio.sleep(0.15)
+            assert abs(await screen.js("reading.getBoundingClientRect().top") - top - 800) <= 2
+        assert await screen.js(f"{items}.length") >= drawn + 60
+
+        # It says there is more, over the chat and clear of the message, and leads there.
+        assert await screen.js(f"{back}.getAttribute('aria-label')") == "Go to the end"
+        await stage.say(session, wire.Text(text="And the tyres."))
+        await screen.until("!!by('button', 'Go to the end: there is more')")
+        over = f"{back}.getBoundingClientRect().bottom"
+        assert await screen.js(f"{over} < {box}.getBoundingClientRect().bottom")
+        await screen.press(back)
+        await screen.until(f"gap({box}) <= 2 && !{back}", seconds=3)
+        assert await screen.js("!!by('p', 'And the tyres.')")
 
 
 async def test_screen_nothing_said_in_a_chat_is_wider_than_a_phone(tmp_path: Path) -> None:

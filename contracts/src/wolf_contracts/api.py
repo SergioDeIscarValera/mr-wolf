@@ -306,6 +306,9 @@ class Frame(Message):
     event: Event | Prompt | QuestionAnswer | Rewound
     # When it was taken in, in seconds since 1970. None in a transcript kept before frames had it.
     at: float | None = None
+    # Whether the long texts of its tool call or result were cut, in a stream asked to be brief:
+    # the whole of it is read by its `seq`. Said only when they were.
+    cut: bool = Field(default=False, exclude_if=lambda cut: not cut)
 
 
 class UsageStatus(Message):
