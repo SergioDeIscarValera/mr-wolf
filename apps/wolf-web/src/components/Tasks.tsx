@@ -3,9 +3,10 @@ import { Elapsed } from '@/components/Elapsed'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { TranscriptItem } from '@/components/TranscriptItem'
+import { useWhole } from '@/hooks/useWhole'
 import { language, t } from '@/lib/i18n'
 import { modelLabel } from '@/lib/options'
-import type { Gauge, Item, Task } from '@/lib/transcript'
+import type { Gauge, Item, Task, Work } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 
 const ENDS = {
@@ -113,6 +114,22 @@ export function TaskCall({ task, gauge, onOpen }: CallProps) {
   )
 }
 
+/** What a task was asked, folded: the whole of it, which the chat may hold cut short. */
+function Asked({ session, work: held }: { session: string; work: Work }) {
+  const { input } = useWhole(session, held).work.call
+  const asked = String(input.prompt ?? input.command ?? '')
+  if (!asked) return null
+  return (
+    <details className="group rounded-lg border text-xs">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <Icon name="chevron_right" className="text-[1.125rem]! transition-transform group-open:rotate-90" />
+        {t('tasks.asked')}
+      </summary>
+      <p className="border-t px-3 py-2 whitespace-pre-wrap wrap-anywhere">{asked}</p>
+    </details>
+  )
+}
+
 const FACT = 'flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-muted-foreground'
 
 interface DetailProps {
@@ -129,8 +146,6 @@ interface DetailProps {
 
 /** One task up close: what it was asked, where it is, and, for a sub-agent, all it does. */
 export function TaskDetail({ session, task, gauge, call, said, onBack, onClose }: DetailProps) {
-  const input = call?.kind === 'tool' ? call.call.input : {}
-  const asked = String(input.prompt ?? input.command ?? '')
   return (
     <>
       <header className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
@@ -171,15 +186,7 @@ export function TaskDetail({ session, task, gauge, call, said, onBack, onClose }
         </ul>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-        {asked && (
-          <details className="group rounded-lg border text-xs">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-              <Icon name="chevron_right" className="text-[1.125rem]! transition-transform group-open:rotate-90" />
-              {t('tasks.asked')}
-            </summary>
-            <p className="border-t px-3 py-2 whitespace-pre-wrap wrap-anywhere">{asked}</p>
-          </details>
-        )}
+        {call?.kind === 'tool' && <Asked session={session} work={call} />}
         {said.map((item) => (
           <TranscriptItem key={item.seq} session={session} item={item} answered={false} onAnswer={none} onReply={none} />
         ))}

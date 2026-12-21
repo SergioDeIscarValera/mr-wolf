@@ -1,9 +1,13 @@
+from pathlib import Path
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from wolf_agent.fake import FakeEngine
-from wolf_contracts.engine import Event, Text, TurnFinished
+from wolf_api.journal import Journal
+from wolf_contracts.engine import Event, Text, ToolCall, ToolResult, TurnFinished
 
 DONE = TurnFinished(outcome="completed")
 
@@ -63,6 +67,42 @@ def test_a_stream_in_batches_says_at_once_when_there_is_nothing_to_send(
 
     with client.websocket_connect(f"/sessions/{session}/stream?batch=true&after=2") as socket:
         assert socket.receive_json() == []
+
+
+@pytest.mark.parametrize("disk", [False, True])
+def test_a_brief_stream_cuts_the_work_and_each_frame_of_it_is_read_whole(
+    disk: bool, client: TestClient, engine: FakeEngine, tmp_path: Path
+) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    if disk:
+        held = client.app.state.context.registry.get(session)  # type: ignore[attr-defined]
+        held.keep(Journal(tmp_path / "journal"))
+    long = "Ñ" * 5000
+    said: list[Event] = [
+        Text(text=long),
+        ToolCall(call_id="1", tool="Write", input={"file_path": "a.md", "edits": [{"new": long}]}),
+        ToolResult(call_id="1", output=long),
+        ToolCall(call_id="2", tool="Bash", input={"command": "ls " * 90}),
+    ]
+    with client.websocket_connect(f"/sessions/{session}/stream?batch=true&brief=true") as socket:
+        assert socket.receive_json() == []
+        emit(client, engine, *said)
+        frames: list[dict[str, Any]] = []
+        while len(frames) < len(said):
+            frames += socket.receive_json()
+    text, call, result, short = frames
+    # What is said to the person is never cut, nor what is short already.
+    assert text["event"]["text"] == long and "cut" not in text
+    assert short["event"] == said[3].model_dump() and "cut" not in short
+    assert call["cut"] and call["event"]["input"]["file_path"] == "a.md"
+    assert len(call["event"]["input"]["edits"][0]["new"]) < 400
+    assert result["cut"] and len(result["event"]["output"]) < 400
+
+    whole = [client.get(f"/sessions/{session}/frames/{seq}").json() for seq in (2, 3)]
+    assert [frame["event"] for frame in whole] == [said[1].model_dump(), said[2].model_dump()]
+    for seq in (0, 5):
+        missing = client.get(f"/sessions/{session}/frames/{seq}")
+        assert (missing.status_code, missing.json()["code"]) == (404, "frame_not_found")
 
 
 def test_the_stream_ends_when_the_session_closes(client: TestClient) -> None:
