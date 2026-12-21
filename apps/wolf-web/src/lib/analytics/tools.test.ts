@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { branches, familyOf, sectors, toolName } from '@/lib/analytics/tools'
+import { branches, familyOf, sectors } from '@/lib/analytics/tools'
 
 test('a tool goes under the kind of work it does', () => {
   expect(familyOf('Bash')).toBe('shell')
@@ -7,7 +7,6 @@ test('a tool goes under the kind of work it does', () => {
   expect(familyOf('mcp__claude-in-chrome__navigate')).toBe('browser')
   expect(familyOf('mcp__wolf__send_file')).toBe('wolf')
   expect(familyOf('mcp__blender__look')).toBe('mcp')
-  expect(toolName('mcp__claude-in-chrome__navigate')).toBe('navigate')
 })
 
 test('a family folds its tail past the tools it shows, and keeps every call', () => {

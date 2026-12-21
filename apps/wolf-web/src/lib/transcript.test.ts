@@ -5,6 +5,21 @@ import { add, transcript } from '@/lib/transcript'
 const frames = (...events: Frame['event'][]): Frame[] =>
   events.map((event, index) => ({ seq: index + 1, event }))
 
+test('a call and a result cut short say where the rest of each is', () => {
+  const call = { type: 'tool.call', call_id: 'c1', tool: 'Write', input: { content: 'a…' } } as const
+  const result = { type: 'tool.result', call_id: 'c1', output: 'b…' } as const
+  const whole = { type: 'tool.call', call_id: 'c2', tool: 'Bash', input: { command: 'ls' } } as const
+  const { items } = transcript([
+    { seq: 1, event: call, cut: true },
+    { seq: 2, event: whole },
+    { seq: 3, event: result, cut: true },
+  ])
+  expect(items).toEqual([
+    { kind: 'tool', seq: 1, call, result, cut: [1, 3] },
+    { kind: 'tool', seq: 2, call: whole },
+  ])
+})
+
 test('a result folds into its call and a completed turn leaves no trace', () => {
   const call = { type: 'tool.call', call_id: 'c1', tool: 'Bash', input: { command: 'ls' } } as const
   const result = { type: 'tool.result', call_id: 'c1', output: 'README.md' } as const
