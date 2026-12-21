@@ -4,6 +4,15 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.16.1 (2026-12-21)
+
+Opus 5.6 and Sonnet 5.6.
+
+- **The newest models.** `claude-agent-sdk` 0.2.201 brings Claude Code
+  2.1.354, where `opus` is Opus 5.6 and `sonnet` is Sonnet 5.6. The simple
+  selector follows: Medium runs Sonnet 5.6 and High runs Opus 5.6. Low stays
+  on Haiku 5.5. Opus 5.5 and Sonnet 5.5 stay in the menu by their full ids.
+
 ## v0.16.0 (2026-12-14)
 
 How the server is doing right now, and which session is taking it.
