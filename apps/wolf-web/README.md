@@ -90,6 +90,10 @@ drawn only when it is opened. The stream brings their long texts cut, and
 link nor the memory of the browser what nobody looks at. `Chat.cost.test.tsx` holds this: a text is
 parsed once however many frames follow it.
 
+The boards, the view of the browser and the terminal are files of their own,
+fetched the first time each is shown (`Late`, `lib/terminal.ts`): what every
+visit loads is the chat and the list of sessions.
+
 ## Where it breaks
 
 - A file attached is sent to the session the moment it is picked, pasted or
