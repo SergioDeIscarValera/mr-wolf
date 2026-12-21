@@ -48,7 +48,7 @@ export function HealthView({ sessions, onSelect }: Props) {
             {connected ? t('health.live') : t('health.connecting')}
           </p>
           {reading && (
-            <p className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
+            <p className="flex items-center gap-3 text-xs text-muted-foreground sm:ml-auto">
               <span className="flex items-center gap-1">
                 <Icon name="schedule" className="text-[0.875rem]!" />
                 {t('health.uptime', { uptime: uptime(reading.uptime) })}
