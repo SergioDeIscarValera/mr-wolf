@@ -40,10 +40,9 @@ export function HealthView({ sessions, onSelect }: Props) {
     })
   }
   return (
-    <main className="min-w-0 flex-1 overflow-y-auto">
+    <main aria-label={t('health.title')} className="min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
         <header className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <h2 className="title-card text-2xl">{t('health.title')}</h2>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
             <span aria-hidden className={connected ? 'size-2 animate-pulse rounded-full bg-primary' : 'size-2 rounded-full bg-muted-foreground'} />
             {connected ? t('health.live') : t('health.connecting')}
