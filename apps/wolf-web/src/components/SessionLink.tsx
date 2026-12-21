@@ -35,7 +35,7 @@ export function SessionLink({ session, selected, onSelect }: Props) {
 }
 
 /** What a session is doing, before its name: waiting for the person, working, unread, or nothing. */
-function Mark({ session, unread }: { session: SessionInfo; unread: boolean }) {
+export function Mark({ session, unread }: { session: SessionInfo; unread: boolean }) {
   const said = session.waiting ? t('side.session.waiting') : unread ? t('side.session.unread') : ''
   return (
     <span className="grid size-4 shrink-0 place-items-center" title={said || undefined}>

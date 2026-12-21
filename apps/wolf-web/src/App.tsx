@@ -7,6 +7,7 @@ import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
 import { Logo, Wordmark } from '@/components/Logo'
+import { Recent } from '@/components/Recent'
 import { type Board, Sidebar } from '@/components/Sidebar'
 import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
@@ -292,8 +293,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             />
           </div>
         ) : (
-          <main className="grid min-w-0 flex-1 place-items-center p-6">
-            <div className="max-w-sm text-center">
+          <main className="grid min-w-0 flex-1 place-items-center overflow-y-auto p-6">
+            <div className="w-full max-w-sm text-center">
               <p className="text-[clamp(2rem,9vw,3.25rem)]">
                 <Wordmark />
               </p>
@@ -307,6 +308,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               >
                 {t('app.pick')}
               </button>
+              <Recent projects={projects} sessions={sessions} onSelect={select} />
             </div>
           </main>
         )}
