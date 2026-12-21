@@ -537,6 +537,36 @@ async def test_screen_a_long_session_opens_at_its_end_while_its_pictures_still_a
         assert await screen.js(gap) <= 2
 
 
+async def test_screen_the_start_leads_back_to_the_sessions_touched_last(tmp_path: Path) -> None:
+    async with staged(tmp_path) as stage:
+        made = [await stage.session(wire.Text(text=f"Job {n} is done.")) for n in range(7)]
+        for n, session in enumerate(made):
+            await stage.http.patch(f"/api/sessions/{session}", json={"title": f"Job {n}"})
+        await stage.http.patch(f"/api/sessions/{made[5]}", json={"archived": True})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        rows = "[...document.querySelectorAll('main section li button')]"
+        await screen.until(f"{rows}.length === 5")
+        titles = f"{rows}.map((one) => one.querySelector('.truncate').textContent)"
+        assert await screen.js(titles) == ["Job 6", "Job 4", "Job 3", "Job 2", "Job 1"]
+
+        # On a phone lying down there is less room than list: the start scrolls to its last row.
+        await screen.phone()
+        await screen.page.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=740,
+            height=360,
+            deviceScaleFactor=1,
+            mobile=True,
+        )
+        await screen.until("innerHeight === 360")
+        await screen.js("(document.querySelector('main').scrollTop = 1e6, true)")
+        await screen.until(f"{rows}[4].getBoundingClientRect().bottom <= innerHeight", seconds=3)
+        assert await screen.js(f"{rows}[4].getBoundingClientRect().height") >= 44
+        await screen.tap(f"{rows}[4]")
+        await screen.until("!!by('p', 'Job 1 is done.')")
+
+
 async def test_screen_a_folded_project_is_still_folded_when_the_page_is_opened_again(
     tmp_path: Path,
 ) -> None:
