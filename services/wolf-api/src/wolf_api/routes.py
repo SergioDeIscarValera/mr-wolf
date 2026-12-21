@@ -16,6 +16,7 @@ from wolf_api.sessions import projects as projects_of
 from wolf_contracts.api import (
     Access,
     Analytics,
+    Frame,
     JobChange,
     Level,
     Login,
@@ -184,6 +185,13 @@ async def media(session_id: str, media_id: str, wolf: Wolf) -> FileResponse:
             "cache-control": "private, max-age=31536000, immutable",
         },
     )
+
+
+@router.get("/sessions/{session_id}/frames/{seq}", response_model=Frame)
+async def frame(session_id: str, seq: int, wolf: Wolf) -> Response:
+    """One frame of the transcript, whole: what a brief stream cut of it."""
+    line = await wolf.registry.get(session_id).frame(seq)
+    return Response(line, media_type="application/json")
 
 
 @router.post("/sessions/{session_id}/commands", status_code=202)

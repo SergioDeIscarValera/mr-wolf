@@ -6,6 +6,7 @@ import type {
   JobChange,
   Media,
   Command,
+  Frame,
   Options,
   Problem,
   Project,
@@ -106,6 +107,8 @@ export const api = {
   changes: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/changes`),
   stream: (id: string, after: number) => {
     const origin = location.origin.replace(/^http/, 'ws')
-    return new WebSocket(`${origin}/api/sessions/${id}/stream?after=${after}&batch=true`)
+    return new WebSocket(`${origin}/api/sessions/${id}/stream?after=${after}&batch=true&brief=true`)
   },
+  /** One frame of a transcript with all it said, where the stream cut it short. */
+  frame: (id: string, seq: number) => call<Frame>('GET', `/sessions/${id}/frames/${seq}`),
 }

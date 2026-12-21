@@ -6,10 +6,12 @@ import { OwnPrompt } from '@/components/OwnPrompt'
 import { QuestionCard } from '@/components/QuestionCard'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
+import { useWhole } from '@/hooks/useWhole'
 import { copy } from '@/lib/clipboard'
 import { preloadTerminal } from '@/lib/terminal'
 import type { RewindRequest, VersionRequest } from '@/contracts.gen'
-import type { Item } from '@/lib/transcript'
+import { toolName, toolServer } from '@/lib/tools'
+import type { Item, Work } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
@@ -100,9 +102,9 @@ export const TranscriptItem = memo(function TranscriptItem({
     case 'tool':
       return (
         <div className="space-y-2">
-          <Tool item={item} />
+          <Tool session={session} item={item} />
           {/* Out of the fold: a picture is worth seeing without opening anything. */}
-          <MediaList session={session} media={item.result?.media ?? []} from={item.call.tool} />
+          <MediaList session={session} media={item.result?.media ?? []} from={toolName(item.call.tool)} />
         </div>
       )
     case 'permission': {
@@ -121,7 +123,11 @@ export const TranscriptItem = memo(function TranscriptItem({
             />
             <span>
               {t(waiting ? 'permission.wants' : 'permission.asked')}{' '}
-              <span className="font-medium">{item.request.tool}</span>
+              <span className="font-medium" title={item.request.tool}>
+                {toolName(item.request.tool)}
+              </span>
+              {/* Whoever allows it must know whose it is, on a phone too. */}
+              <Served tool={item.request.tool} className="ml-1.5" />
             </span>
           </p>
           <pre className={block}>{summary(item.request.input)}</pre>
@@ -199,17 +205,53 @@ function Command({ item, onTerminal }: { item: Extract<Item, { kind: 'command' }
   )
 }
 
+/** Who serves a tool that is not of the CLI, after its name. */
+function Served({ tool, className }: { tool: string; className?: string }) {
+  const server = toolServer(tool)
+  if (!server) return null
+  return (
+    <span className={cn('shrink-0 text-xs text-muted-foreground', className)} title={tool}>
+      {server}
+    </span>
+  )
+}
+
 /** The tool an agent messages another session with, as the engine names it. */
 const MESSAGE = 'mcp__wolf__message_session'
 
+const messaging = ({ tool, input }: Work['call']) => tool === MESSAGE && typeof input.message === 'string'
+
+/** What a tool was asked and what it answered, in full. */
+function Whole({ session, item }: { session: string; item: Work }) {
+  const { work, missing } = useWhole(session, item)
+  const { call, result } = work
+  return (
+    <>
+      <pre className={block}>
+        {messaging(call) ? (call.input.message as string) : JSON.stringify(call.input, null, 2)}
+      </pre>
+      {result && (
+        <pre className={cn(block, result.is_error && 'text-destructive')}>{result.output || t('tool.none')}</pre>
+      )}
+      {missing && (
+        <p role="status" className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+          {missing === 'coming' ? <Spinner className="size-3" /> : <Icon name="error" className="text-[0.875rem]!" />}
+          {t(`tool.rest.${missing}`)}
+        </p>
+      )}
+    </>
+  )
+}
+
 /** A tool call. Its input and output can be long, so they are drawn only once it is opened. */
-function Tool({ item }: { item: Extract<Item, { kind: 'tool' }> }) {
+function Tool({ session, item }: { session: string; item: Work }) {
   const { call, result } = item
-  const message = call.tool === MESSAGE && typeof call.input.message === 'string'
+  const message = messaging(call)
   return (
     <Fold
       icon={message ? 'forum' : undefined}
-      title={message ? t('peer.to') : call.tool}
+      title={message ? t('peer.to') : toolName(call.tool)}
+      by={message ? undefined : <Served tool={call.tool} className="max-sm:hidden" />}
       line={message ? (call.input.message as string) : summary(call.input)}
       mark={
         !result ? (
@@ -221,14 +263,7 @@ function Tool({ item }: { item: Extract<Item, { kind: 'tool' }> }) {
         )
       }
     >
-      <pre className={block}>
-        {message ? (call.input.message as string) : JSON.stringify(call.input, null, 2)}
-      </pre>
-      {result && (
-        <pre className={cn(block, result.is_error && 'text-destructive')}>
-          {result.output || t('tool.none')}
-        </pre>
-      )}
+      <Whole session={session} item={item} />
     </Fold>
   )
 }
@@ -236,13 +271,15 @@ function Tool({ item }: { item: Extract<Item, { kind: 'tool' }> }) {
 interface FoldProps {
   icon?: 'forum' | 'schedule'
   title: string
+  /** Whose it is, after its name. */
+  by?: ReactNode
   line: string
   mark?: ReactNode
   children: ReactNode
 }
 
 /** One line that opens. What it holds is drawn only once it is opened. */
-function Fold({ icon, title, line, mark, children }: FoldProps) {
+function Fold({ icon, title, by, line, mark, children }: FoldProps) {
   const [open, setOpen] = useState(false)
   return (
     <details
@@ -256,6 +293,7 @@ function Fold({ icon, title, line, mark, children }: FoldProps) {
         />
         {icon && <Icon name={icon} className="text-[1.125rem]! text-primary" />}
         <span className="min-w-0 truncate font-medium">{title}</span>
+        {by}
         <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
           {line}
         </code>

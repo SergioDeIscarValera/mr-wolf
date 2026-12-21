@@ -33,8 +33,6 @@ export function familyOf(tool: string): Family {
   return tool.startsWith('mcp__') ? 'mcp' : 'agents'
 }
 
-/** `mcp__claude-in-chrome__navigate` as it reads in a legend: navigate. */
-export const toolName = (tool: string) => tool.replace(/^mcp__.+?__/, '')
 
 export interface Branch {
   family: Family

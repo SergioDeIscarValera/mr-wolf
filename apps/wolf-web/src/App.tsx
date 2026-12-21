@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { type Side, Beside } from '@/components/Beside'
-import { BrowserView } from '@/components/BrowserView'
-import { AnalyticsView } from '@/components/analytics/AnalyticsView'
-import { HealthView } from '@/components/health/HealthView'
 import { Chat } from '@/components/Chat'
 import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
+import { late } from '@/components/Late'
 import { Logo, Wordmark } from '@/components/Logo'
+import { Recent } from '@/components/Recent'
 import { type Board, Sidebar } from '@/components/Sidebar'
 import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
@@ -22,6 +21,10 @@ import { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
 import { loadedTerminal, preloadTerminal } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
+
+const AnalyticsView = late(() => import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView))
+const HealthView = late(() => import('@/components/health/HealthView').then((module) => module.HealthView))
+const BrowserView = late(() => import('@/components/BrowserView').then((module) => module.BrowserView))
 
 // As wide as the chat and what stands beside it are shown together.
 const WIDE = '(min-width: 1024px)'
@@ -292,8 +295,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             />
           </div>
         ) : (
-          <main className="grid min-w-0 flex-1 place-items-center p-6">
-            <div className="max-w-sm text-center">
+          <main className="grid min-w-0 flex-1 place-items-center overflow-y-auto p-6">
+            <div className="w-full max-w-sm text-center">
               <p className="text-[clamp(2rem,9vw,3.25rem)]">
                 <Wordmark />
               </p>
@@ -307,6 +310,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               >
                 {t('app.pick')}
               </button>
+              <Recent projects={projects} sessions={sessions} onSelect={select} />
             </div>
           </main>
         )}
