@@ -1,7 +1,10 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import ReactMarkdown from 'react-markdown'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { Markdown } from '@/components/Markdown'
+import * as clipboard from '@/lib/clipboard'
+
+afterEach(cleanup)
 
 vi.mock('react-markdown', async (real) => {
   const { default: parse } = await real<typeof import('react-markdown')>()
@@ -23,4 +26,15 @@ test('a text is parsed once while what holds it lives, however often it is drawn
   render(<Markdown of={{ text: 'Clean the **car**.' }} />)
   expect(ReactMarkdown).toHaveBeenCalledTimes(2)
   expect(screen.getByText('car').tagName).toBe('STRONG')
+})
+
+test('a block of code is copied as it was written, and a word of code in a line is not a block', async () => {
+  const copy = vi.spyOn(clipboard, 'copy').mockResolvedValue(true)
+  const said = { text: 'Run `ls`:\n\n```sh\ncd trunk\n  ls -la\n```' }
+  render(<Markdown of={said} />).unmount()
+  // Drawn again from what was kept of it, it still answers.
+  render(<Markdown of={said} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+  expect(copy).toHaveBeenCalledWith('cd trunk\n  ls -la')
+  expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy()
 })
