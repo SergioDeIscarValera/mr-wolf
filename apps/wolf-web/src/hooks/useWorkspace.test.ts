@@ -1,5 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SessionInfo } from '@/contracts.gen'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
@@ -7,6 +7,8 @@ import { api } from '@/lib/api'
 type Socket = { onopen?: () => void; onmessage?: (message: { data: string }) => void; onclose?: () => void; close: () => void }
 let sockets: Socket[]
 const SESSION: SessionInfo = { id: 'a1', project: 'car', state: 'idle' }
+
+afterEach(cleanup)
 
 beforeEach(() => {
   sockets = []
@@ -66,4 +68,22 @@ test('a read of the browser that answers late does not undo the news after it', 
   await waitFor(() => expect(result.current.browser).toEqual({ signed_in: false }))
   await act(async () => late({ signed_in: true }))
   expect(result.current.browser).toEqual({ signed_in: false })
+})
+
+test('a page nobody looks at asks for nothing, and reads it all when looked at again', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { result } = renderHook(() => useWorkspace())
+  await waitFor(() => expect(result.current.loaded).toBe(true))
+  await waitFor(() => expect(api.usage).toHaveBeenCalledTimes(1))
+
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  await act(() => vi.advanceTimersByTimeAsync(120_000))
+  expect(api.usage).toHaveBeenCalledTimes(1)
+
+  hidden.mockReturnValue(false)
+  act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  await waitFor(() => expect(api.usage).toHaveBeenCalledTimes(2))
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(api.usage).toHaveBeenCalledTimes(3)
+  vi.useRealTimers()
 })
