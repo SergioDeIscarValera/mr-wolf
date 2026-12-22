@@ -550,8 +550,15 @@ async def test_screen_the_start_leads_back_to_the_sessions_touched_last(tmp_path
         titles = f"{rows}.map((one) => one.querySelector('.truncate').textContent)"
         assert await screen.js(titles) == ["Job 6", "Job 4", "Job 3", "Job 2", "Job 1"]
 
-        # On a phone lying down there is less room than list: the start scrolls to its last row.
+        # A title longer than a phone is wide is cut short: nothing pushes the start sideways.
+        await stage.http.patch(f"/api/sessions/{made[4]}", json={"title": "A long job " * 5})
         await screen.phone()
+        await screen.page.call("Page.reload")
+        await screen.until(f"{rows}[1]?.textContent.includes('A long job')")
+        main = "document.querySelector('main')"
+        assert await screen.js(f"{main}.scrollWidth - {main}.clientWidth") == 0
+
+        # On a phone lying down there is less room than list: the start scrolls to its last row.
         await screen.page.call(
             "Emulation.setDeviceMetricsOverride",
             width=740,
@@ -560,8 +567,8 @@ async def test_screen_the_start_leads_back_to_the_sessions_touched_last(tmp_path
             mobile=True,
         )
         await screen.until("innerHeight === 360")
-        await screen.js("(document.querySelector('main').scrollTop = 1e6, true)")
-        await screen.until(f"{rows}[4].getBoundingClientRect().bottom <= innerHeight", seconds=3)
+        last = f"{rows}[4].getBoundingClientRect().bottom"
+        await screen.until(f"({main}.scrollTop = 1e6, {last} <= innerHeight)", seconds=3)
         assert await screen.js(f"{rows}[4].getBoundingClientRect().height") >= 44
         await screen.tap(f"{rows}[4]")
         await screen.until("!!by('p', 'Job 1 is done.')")
