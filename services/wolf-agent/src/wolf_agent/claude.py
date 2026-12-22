@@ -4,7 +4,7 @@ import asyncio
 import json
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -27,6 +27,8 @@ from wolf_contracts import engine as wire
 
 # The largest message read from the CLI: the largest file, as base64, with room to spare.
 MESSAGE_BYTES = LIMIT * 2
+# How long, in seconds, a CLI has to answer that it stopped before it is closed all the same.
+STOPPING = 2.0
 
 
 class _Stderr(deque[str]):
@@ -263,11 +265,19 @@ class ClaudeSession(Session):
             self._reading.cancel()
         for gauging in self._gauging:
             gauging.cancel()
+        if self._waiting:
+            await self._stop()
         await self._client.disconnect()
         if self._ending is not None:
             await self._ending
         self._inbox.close()
         self._events.put_nowait(None)
+
+    async def _stop(self) -> None:
+        """Stops the work under way: the CLI holds a close back five seconds for it."""
+        with suppress(Exception):
+            async with asyncio.timeout(STOPPING):
+                await self._client.interrupt()
 
     async def _read(self) -> None:
         """Reads everything the CLI says for as long as the session lives.

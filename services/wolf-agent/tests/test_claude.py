@@ -8,6 +8,7 @@ from typing import Any
 import claude_agent_sdk as sdk
 import pytest
 
+from wolf_agent import claude
 from wolf_agent.claude import ClaudeEngine, ClaudeSession
 from wolf_agent.claude_context import Limits
 from wolf_agent.coauthor import git_env
@@ -124,6 +125,37 @@ async def test_a_prompt_runs_a_turn_in_the_directory_with_the_instructions() -> 
         "preset": "claude_code",
         "append": "Be brief.",
     }
+
+
+async def test_a_close_stops_the_work_under_way_first_and_only_then() -> None:
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    await session.connect()
+    await session.send(wire.Prompt(text="Clean the car."))
+    await session.close()
+    assert (client.interrupted.is_set(), client.connected) == (True, False)
+
+    _, idle = await turn([INIT, says("On it."), replied])
+    assert (idle.interrupted.is_set(), idle.connected) == (False, False)
+
+
+@pytest.mark.parametrize("answer", ["never", "dead"])
+async def test_a_cli_that_does_not_stop_is_closed_all_the_same(
+    answer: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def interrupt() -> None:
+        if answer == "dead":
+            raise sdk.CLIConnectionError("gone")
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(claude, "STOPPING", 0.01)
+    session = ClaudeSession(SPEC, client=FakeClient)  # type: ignore[arg-type]
+    client: FakeClient = session._client  # type: ignore[assignment]
+    monkeypatch.setattr(client, "interrupt", interrupt)
+    await session.connect()
+    await session.send(wire.Prompt(text="Clean the car."))
+    await asyncio.wait_for(session.close(), 1)
+    assert not client.connected
 
 
 def test_a_session_gets_the_browser_only_when_its_spec_says_so() -> None:
