@@ -204,7 +204,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           <Icon name={folded ? 'left_panel_open' : 'left_panel_close'} className="text-[1.25rem]!" />
         </button>
         <Logo className="size-7" />
-        <h1 className="text-[1.0625rem]">
+        <h1 className="text-[1.0625rem] max-sm:sr-only">
           <Wordmark />
         </h1>
         {problem && (
@@ -217,16 +217,6 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
         )}
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-4">
           <UsageBar status={usage} />
-          {onLogout && (
-            <button
-              aria-label={t('app.logout')}
-              title={t('app.logout')}
-              className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:size-7"
-              onClick={onLogout}
-            >
-              <Icon name="logout" className="text-[1.125rem]!" />
-            </button>
-          )}
         </div>
       </header>
       <div className="relative flex min-h-0 flex-1">
@@ -263,6 +253,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           onArchive={(name, archived) => void shelve(() => api.changeProject(name, { archived }))}
           onRenameSession={(id, title) => void shelve(() => api.change(id, { title }))}
           onArchiveSession={(id, archived) => void shelve(() => api.change(id, { archived }))}
+          onLogout={onLogout}
         />
         {board === 'health' ? (
           <HealthView sessions={sessions} onSelect={select} />
