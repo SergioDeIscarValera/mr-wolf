@@ -68,6 +68,9 @@ class GuardedEngine(Engine):
     async def spending(self, under: Path) -> list[wire.Spend]:
         return await self._inner.spending(under)
 
+    async def forget(self, cwd: Path) -> None:
+        await self._inner.forget(cwd)
+
     async def refusal(self) -> str | None:
         await self.measure(fresh=PROMPT_FRESH)
         return self.guard.refusal()

@@ -82,3 +82,7 @@ class Engine(Protocol):
     async def spending(self, under: Path) -> list[Spend]:
         """The tokens its sessions in `under`, or below it, spent by hour and model."""
         ...
+
+    async def forget(self, cwd: Path) -> None:
+        """Erases all it kept of the sessions that worked in `cwd`, which no longer run."""
+        ...
