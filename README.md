@@ -31,6 +31,7 @@ https://github.com/user-attachments/assets/51fa2224-a7a2-4009-9e1a-fffbe1a3c595
 - **A chat from any browser.** Replies in Markdown, the tool calls as they happen, and the agent's questions as choices to pick. On a phone too, in English or Spanish.
 - **Your say on what it does.** A tool the settings do not allow stops the agent and asks you: *Allow* or *Deny*.
 - **Files both ways.** Attach images, audio, video and documents to a prompt; the agent hands back what it made, and it shows in the chat.
+- **Temporary chats.** For a job of no project. The same agent and the same tools, in an empty directory; leave it and the conversation and its files are gone.
 - **Jobs for later.** Tell the agent "every weekday at 08:00" or "tomorrow at nine". Each run opens a session of its own, and the list in the web pauses or deletes one.
 - **A browser for each session.** The one on the server or the one on your own machine. Watch the agent's tab live from the chat, and take the wheel when it is not driving.
 - **A terminal beside the chat.** The server's shell, in the project of the session. When a step is yours alone, such as `sudo`, the agent hands you the command written at the prompt, and you press Enter.
