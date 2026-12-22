@@ -26,6 +26,10 @@ login.
 `Engine.models()` lists the models the login offers, each with the efforts it
 accepts. It spends nothing.
 
+`Engine.forget(cwd)` erases all the CLI wrote of the sessions of a directory:
+transcripts, memory, copies of changed files and scratch output. It is for a
+directory no session runs in any more.
+
 When the CLI fails, `open`, `usage` and `models` raise `EngineError` with the
 last lines it wrote to stderr, and a turn ends `failed` with them as `detail`.
 

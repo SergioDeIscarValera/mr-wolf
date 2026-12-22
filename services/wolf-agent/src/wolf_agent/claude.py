@@ -21,6 +21,7 @@ from wolf_agent.claude_jobs import job_tools
 from wolf_agent.claude_peers import NATIVE, peer_tools
 from wolf_agent.claude_spending import Transcripts, transcripts_root
 from wolf_agent.claude_terminal import suggester
+from wolf_agent.claude_traces import erase, scratch_root
 from wolf_agent.coauthor import git_env
 from wolf_agent.engine import MARK, Engine, EngineError, Rewind, Session, SessionSpec
 from wolf_contracts import engine as wire
@@ -403,8 +404,9 @@ class ClaudeSession(Session):
 
 
 class ClaudeEngine(Engine):
-    def __init__(self, transcripts: Path | None = None) -> None:
-        self._transcripts = Transcripts(transcripts or transcripts_root())
+    def __init__(self, transcripts: Path | None = None, scratch: Path | None = None) -> None:
+        self._root, self._scratch = transcripts or transcripts_root(), scratch or scratch_root()
+        self._transcripts = Transcripts(self._root)
         self._limits = Limits(
             lambda model: _ask_cli(lambda client: client.get_context_usage(), model)
         )
@@ -427,3 +429,6 @@ class ClaudeEngine(Engine):
 
     async def spending(self, under: Path) -> list[wire.Spend]:
         return await asyncio.to_thread(self._transcripts.spending, under)
+
+    async def forget(self, cwd: Path) -> None:
+        await asyncio.to_thread(erase, cwd, self._root, self._scratch)

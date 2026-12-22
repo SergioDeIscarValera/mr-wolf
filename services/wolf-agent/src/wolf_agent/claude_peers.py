@@ -19,6 +19,10 @@ def _said(text: str, failed: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "is_error": failed}
 
 
+def _place(peer: wire.Peer) -> str:
+    return "temporary chat" if peer.project is None else f"project {peer.project}"
+
+
 def peer_tools(ask: Asker) -> list[sdk.SdkMcpTool[Any]]:
     @sdk.tool(
         LIST,
@@ -32,7 +36,7 @@ def peer_tools(ask: Asker) -> list[sdk.SdkMcpTool[Any]]:
         if not isinstance(answer, wire.PeersAnswer) or not answer.peers:
             return _said("There is no other session.")
         lines = (
-            f"{peer.id}  {peer.state}  project {peer.project}  {peer.title or '(no prompt yet)'}"
+            f"{peer.id}  {peer.state}  {_place(peer)}  {peer.title or '(no prompt yet)'}"
             for peer in answer.peers
         )
         return _said("\n".join(lines))

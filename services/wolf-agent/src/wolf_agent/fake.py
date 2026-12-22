@@ -35,6 +35,7 @@ class FakeEngine(Engine):
         self.readings = list(readings)
         self.opened: list[tuple[SessionSpec, FakeSession]] = []
         self.spends: list[wire.Spend] = []
+        self.forgotten: list[Path] = []
 
     @property
     def session(self) -> FakeSession:
@@ -55,3 +56,6 @@ class FakeEngine(Engine):
 
     async def spending(self, under: Path) -> list[wire.Spend]:
         return [spend for spend in self.spends if Path(spend.cwd).is_relative_to(under)]
+
+    async def forget(self, cwd: Path) -> None:
+        self.forgotten.append(cwd)
