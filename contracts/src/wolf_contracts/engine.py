@@ -87,7 +87,8 @@ class Peer(Message):
     """Another session an agent can talk to."""
 
     id: str
-    project: str
+    # None: a temporary chat.
+    project: str | None
     title: str = ""
     state: str = "idle"
 

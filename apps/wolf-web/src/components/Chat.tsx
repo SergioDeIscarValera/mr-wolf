@@ -5,6 +5,7 @@ import { Elapsed } from '@/components/Elapsed'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/Icon'
 import { SessionPanel } from '@/components/SessionPanel'
+import { SessionPath } from '@/components/SessionPath'
 import { Spinner } from '@/components/Spinner'
 import { TaskCall } from '@/components/Tasks'
 import { TranscriptItem } from '@/components/TranscriptItem'
@@ -16,6 +17,7 @@ import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
 import type { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
+import { placeOf } from '@/lib/place'
 import { browsing } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 
@@ -193,26 +195,13 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
     [send],
   )
 
+  const temporary = session.project === null
+
   return (
     <div className="relative flex min-w-0 flex-1">
-    <section aria-label={t('chat.label', { project: session.project })} className="flex min-w-0 flex-1 flex-col">
+    <section aria-label={t('chat.label', { project: placeOf(session) })} className="flex min-w-0 flex-1 flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-4">
-        <nav aria-label={t('chat.path')} className="min-w-0">
-          <ol className="flex min-w-0 items-center gap-1.5">
-            <li className="flex max-w-[40%] min-w-0 shrink-0 items-center gap-2 text-muted-foreground">
-              <Icon name="folder" className="text-[1.125rem]!" />
-              <span className="truncate">{session.project}</span>
-            </li>
-            <li aria-hidden className="flex text-muted-foreground">
-              <Icon name="chevron_right" className="text-[1rem]!" />
-            </li>
-            <li className="min-w-0" aria-current="page">
-              <h2 className={cn('truncate font-medium', !session.title && 'text-muted-foreground')}>
-                {session.title ?? t('side.session.new')}
-              </h2>
-            </li>
-          </ol>
-        </nav>
+        <SessionPath session={session} />
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
           {context && <ContextLeft gauge={context} className="px-1.5" />}
           {dropped && (
@@ -292,8 +281,8 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           )}
           {loaded && items.length === 0 && (
             <div className="m-auto text-center text-muted-foreground">
-              <p className="text-sm text-foreground">{t('chat.empty.title')}</p>
-              <p>{t('chat.empty.body', { project: session.project })}</p>
+              <p className="text-sm text-foreground">{t(temporary ? 'temporary.empty.title' : 'chat.empty.title')}</p>
+              <p>{temporary ? t('temporary.empty.body') : t('chat.empty.body', { project: placeOf(session) })}</p>
             </div>
           )}
           {read.length > drawn && (
@@ -401,7 +390,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           </div>
         ) : (
           <Composer
-            session={session.id}
+            session={temporary ? undefined : session.id}
             busy={busy}
             loading={!loaded}
             draft={draft}

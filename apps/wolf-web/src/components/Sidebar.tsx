@@ -12,6 +12,7 @@ import { useStored } from '@/hooks/useStored'
 import { type Order, ORDERS, alphabet, ordered } from '@/lib/order'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
+import { placeOf } from '@/lib/place'
 
 /** What takes the place of a chat: the scheduled jobs, what the agents did, or the machine now. */
 export type Board = 'jobs' | 'analytics' | 'health'
@@ -98,7 +99,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   const askClose = (session: SessionInfo) =>
     setAsking({
       title: t('confirm.close.title'),
-      body: t('confirm.close.body', { title: session.title ?? t('side.session.new'), name: session.project }),
+      body: t('confirm.close.body', { title: session.title ?? t('side.session.new'), name: placeOf(session) }),
       action: t('confirm.close.action'),
       onConfirm: () => onClose(session.id),
     })

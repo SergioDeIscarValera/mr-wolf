@@ -89,16 +89,22 @@ def browser_for(settings: Settings, name: str | None) -> Browser | None:
     return Browser(wanted, known[wanted])
 
 
-def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
-    directory = projects(settings).get(request.project)
+def spec_for(
+    settings: Settings, request: SessionRequest, workspace: Path | None = None
+) -> SessionSpec:
+    """`workspace` is where a request that names no project works."""
+    directory = workspace if request.project is None else projects(settings).get(request.project)
     if directory is None:
         raise ApiError(404, "project_not_found", f"No project {request.project}.")
     browser = browser_for(settings, request.browser)
-    rules = WOLFE + TERMINAL if settings.terminal else WOLFE
+    notes = (
+        TERMINAL if settings.terminal else "",
+        browser_note(browser) if browser else "",
+    )
     return SessionSpec(
         cwd=directory,
         resume=request.resume,
-        instructions=rules + browser_note(browser) if browser else rules,
+        instructions=WOLFE + "".join(notes),
         model=request.model or settings.model,
         effort=request.effort or settings.effort,
         browser=browser,
@@ -117,6 +123,10 @@ DELIVERED = (
 QUEUED = (
     "That session is in the middle of a turn: your message waits and is read when the turn "
     "ends. Its answer will arrive in this conversation as a message from that session."
+)
+NO_PROJECT = (
+    "This chat is temporary and has no project for a job to run in. Tell the person to ask for "
+    "it in a session of a project."
 )
 # The largest media a transcript keeps. A larger one is named and dropped.
 MEDIA_BYTES = 25 * 1024 * 1024
@@ -160,7 +170,7 @@ class LiveSession:
 
     def __init__(
         self,
-        project: str,
+        project: str | None,
         spec: SessionSpec,
         opener: Opener,
         session_id: str | None = None,
@@ -551,7 +561,7 @@ class LiveSession:
 
     async def _read(self, letter: Letter) -> None:
         """Starts the turn a message from another session asks for."""
-        name = letter.sender.title or letter.sender.project
+        name = letter.sender.title or letter.sender.project or "Temporary chat"
         if letter.answers is None:
             note = (
                 f"Message from the session “{name}” of this control room. What you say in "
@@ -618,6 +628,8 @@ class LiveSession:
             if self.jobs is None:
                 raise ApiError(409, "no_jobs", "This session cannot schedule jobs.")
             if order.action == "create":
+                if self.project is None:
+                    raise ApiError(409, "no_project", NO_PROJECT)
                 job = self.jobs.create(
                     self.project,
                     order.name or "",
