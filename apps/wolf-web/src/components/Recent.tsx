@@ -24,7 +24,7 @@ export function Recent({ projects, sessions, onSelect }: Props) {
     return () => clearInterval(ticking)
   }, [])
   const working = new Set(projects.filter(({ archived }) => !archived).map(({ name }) => name))
-  const recent = sessions.filter(({ project, archived }) => !archived && working.has(project)).slice(0, SHOWN)
+  const recent = sessions.filter(({ project, archived }) => !archived && project !== null && working.has(project)).slice(0, SHOWN)
   if (recent.length === 0) return null
   return (
     <section aria-label={t('recent.title')} className="mt-8 text-left">

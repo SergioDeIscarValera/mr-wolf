@@ -3,10 +3,12 @@
 import re
 
 from wolf_agent.engine import Browser
-from wolf_agent.persona import BROWSER, RULES, WOLFE, browser_note
+from wolf_agent.persona import BROWSER, RULES, TEMPORARY, WOLFE, browser_note
 from wolf_agent.persona import LINES as FILM
 
-LINES = [line for line in (RULES + BROWSER).splitlines() if line and not line.startswith("#")]
+LINES = [
+    line for line in (RULES + BROWSER + TEMPORARY).splitlines() if line and not line.startswith("#")
+]
 ENTRY = re.compile(r'- When: (.+)\n  EN: "(.+)"\n  ES: "(.+)"\n')
 
 

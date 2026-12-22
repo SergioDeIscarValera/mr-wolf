@@ -12,6 +12,7 @@ import { useStored } from '@/hooks/useStored'
 import { type Order, ORDERS, alphabet, ordered } from '@/lib/order'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
+import { placeOf } from '@/lib/place'
 
 /** What takes the place of a chat: the scheduled jobs, what the agents did, or the machine now. */
 export type Board = 'jobs' | 'analytics' | 'health'
@@ -39,6 +40,8 @@ interface Props {
   onArchive: (name: string, archived: boolean) => void
   onRenameSession: (id: string, title: string) => void
   onArchiveSession: (id: string, archived: boolean) => void
+  /** Left out where the deployment has no login. */
+  onLogout?: () => void
 }
 
 /** The projects, each with the sessions working in it: where a job is found or started. */
@@ -98,7 +101,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   const askClose = (session: SessionInfo) =>
     setAsking({
       title: t('confirm.close.title'),
-      body: t('confirm.close.body', { title: session.title ?? t('side.session.new'), name: session.project }),
+      body: t('confirm.close.body', { title: session.title ?? t('side.session.new'), name: placeOf(session) }),
       action: t('confirm.close.action'),
       onConfirm: () => onClose(session.id),
     })
@@ -114,12 +117,12 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
     <nav
       aria-label={t('app.menu')}
       className={cn(
-        'absolute inset-y-0 left-0 z-40 flex w-[min(20rem,86vw)] shrink-0 flex-col gap-2 border-r bg-card pt-3 transition-transform duration-200 md:static md:w-72 md:translate-x-0',
+        'absolute inset-y-0 left-0 z-40 flex w-[min(20rem,86vw)] shrink-0 flex-col border-r bg-card pt-3 transition-transform duration-200 md:static md:w-72 md:translate-x-0',
         !open && '-translate-x-full',
         folded && 'md:hidden',
       )}
     >
-      <label className="mx-2 flex h-8 items-center gap-1.5 rounded-lg border border-input px-2 focus-within:border-ring/60 dark:bg-input/30">
+      <label className="mx-2 mb-2 flex h-8 items-center gap-1.5 rounded-lg border border-input px-2 focus-within:border-ring/60 dark:bg-input/30">
         <Icon name="search" className="text-[1rem]! text-muted-foreground" />
         <input
           aria-label={t('side.find')}
@@ -230,6 +233,17 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
           </li>
         )}
       </ul>
+      {on.onLogout && (
+        <div className="border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <button
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2.5"
+            onClick={on.onLogout}
+          >
+            <Icon name="logout" className="text-[1.125rem]!" />
+            {t('app.logout')}
+          </button>
+        </div>
+      )}
       <Confirm asking={asking} onDone={() => setAsking(undefined)} />
     </nav>
   )

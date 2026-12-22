@@ -7,7 +7,7 @@ import contextlib
 import logging
 import time
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable, Iterator
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -15,7 +15,7 @@ from typing import Literal, Protocol
 from uuid import uuid4
 
 from wolf_agent.engine import Browser, EngineError, Rewind, Session, SessionSpec
-from wolf_agent.persona import TERMINAL, WOLFE, browser_note
+from wolf_agent.persona import TEMPORARY, TERMINAL, WOLFE, browser_note
 from wolf_api import leftovers
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
@@ -89,16 +89,23 @@ def browser_for(settings: Settings, name: str | None) -> Browser | None:
     return Browser(wanted, known[wanted])
 
 
-def spec_for(settings: Settings, request: SessionRequest) -> SessionSpec:
-    directory = projects(settings).get(request.project)
+def spec_for(
+    settings: Settings, request: SessionRequest, workspace: Path | None = None
+) -> SessionSpec:
+    """`workspace` is where a request that names no project works."""
+    directory = workspace if request.project is None else projects(settings).get(request.project)
     if directory is None:
         raise ApiError(404, "project_not_found", f"No project {request.project}.")
     browser = browser_for(settings, request.browser)
-    rules = WOLFE + TERMINAL if settings.terminal else WOLFE
+    notes = (
+        TERMINAL if settings.terminal else "",
+        browser_note(browser) if browser else "",
+        TEMPORARY if request.project is None else "",
+    )
     return SessionSpec(
         cwd=directory,
         resume=request.resume,
-        instructions=rules + browser_note(browser) if browser else rules,
+        instructions=WOLFE + "".join(notes),
         model=request.model or settings.model,
         effort=request.effort or settings.effort,
         browser=browser,
@@ -117,6 +124,10 @@ DELIVERED = (
 QUEUED = (
     "That session is in the middle of a turn: your message waits and is read when the turn "
     "ends. Its answer will arrive in this conversation as a message from that session."
+)
+NO_PROJECT = (
+    "This chat is temporary and has no project for a job to run in. Tell the person to ask for "
+    "it in a session of a project."
 )
 # The largest media a transcript keeps. A larger one is named and dropped.
 MEDIA_BYTES = 25 * 1024 * 1024
@@ -160,7 +171,7 @@ class LiveSession:
 
     def __init__(
         self,
-        project: str,
+        project: str | None,
         spec: SessionSpec,
         opener: Opener,
         session_id: str | None = None,
@@ -184,6 +195,7 @@ class LiveSession:
         self._told: SessionInfo | None = None
         # How many streams carry the session to somebody right now.
         self.readers = 0
+        self._left_at = time.monotonic()
         # How far into the transcript a person has read, and the requests that wait for one.
         self._seen = read
         self._waits: set[str] = set()
@@ -428,6 +440,24 @@ class LiveSession:
             if self.journal is not None:
                 self.journal.mark(seq)
 
+    @contextlib.contextmanager
+    def watched(self) -> Iterator[None]:
+        """Somebody looks at the session for as long as this lasts."""
+        self.readers += 1
+        try:
+            yield
+        finally:
+            self.readers -= 1
+            self._left_at = time.monotonic()
+            self.tell()
+
+    def abandoned(self, after: float) -> bool:
+        """Whether nobody has looked at it, nor it worked, for `after` seconds. Work that waits
+        for an answer nobody is there to give counts as none."""
+        at_work = (self.working or self._tasks) and not self._waits
+        quiet = time.monotonic() - max(self._left_at, self._active_at)
+        return not self.readers and not at_work and quiet >= after
+
     def tell(self) -> None:
         """Lets whoever listens know, when what the session says of itself is not what it
         last said. When it was last active does not count: that moves with every frame."""
@@ -551,7 +581,7 @@ class LiveSession:
 
     async def _read(self, letter: Letter) -> None:
         """Starts the turn a message from another session asks for."""
-        name = letter.sender.title or letter.sender.project
+        name = letter.sender.title or letter.sender.project or "Temporary chat"
         if letter.answers is None:
             note = (
                 f"Message from the session “{name}” of this control room. What you say in "
@@ -618,6 +648,8 @@ class LiveSession:
             if self.jobs is None:
                 raise ApiError(409, "no_jobs", "This session cannot schedule jobs.")
             if order.action == "create":
+                if self.project is None:
+                    raise ApiError(409, "no_project", NO_PROJECT)
                 job = self.jobs.create(
                     self.project,
                     order.name or "",

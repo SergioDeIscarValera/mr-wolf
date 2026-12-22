@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { type Side, Beside } from '@/components/Beside'
 import { Chat } from '@/components/Chat'
+import { type Asking, Confirm } from '@/components/Confirm'
 import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
 import { late } from '@/components/Late'
@@ -14,6 +15,7 @@ import { useChoice } from '@/hooks/useChoice'
 import { useAddress } from '@/hooks/useAddress'
 import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
+import { useTemporary } from '@/hooks/useTemporary'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import type { Address } from '@/lib/address'
 import { api } from '@/lib/api'
@@ -89,6 +91,8 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
   const archived = Boolean(
     session && (session.archived || projects.some(({ name, archived }) => archived && name === session.project)),
   )
+  const temporary = session?.project === null && !board ? session : undefined
+  const [asking, setAsking] = useState<Asking>()
   // Only a session that drives the browser of the server has it to show.
   const watchable = Boolean(session && options?.watchable && session.browser === options.browser)
   // Its agent cannot drive it while its Claude extension is signed out, unless it is already open
@@ -118,21 +122,21 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
         return false
       },
     )
-  const open = (project: string, show: (id: string) => void) =>
+  const open = (project: string | null, show: (id: string) => void) =>
     run(async () => {
       const opened = await api.open({ project, model: model?.id, effort, browser })
       await refresh()
       show(opened.id)
     })
   const moved = useAddress(
-    session && !board ? { project: session.project, session: session.id } : {},
+    temporary ? { project: null } : session && !board ? { project: session.project, session: session.id } : {},
     loaded,
     (asked: Address) => {
       const found = sessions.find(({ id, project }) => id === asked.session && project === asked.project)
       if (found) return pick(found.id)
       // A project alone asks for a new session of it, as its New session does.
-      const project = !asked.session && projects.find(({ name, archived }) => name === asked.project && !archived)
-      if (project) return open(project.name, pick)
+      const known = asked.project === null || projects.some(({ name, archived }) => name === asked.project && !archived)
+      if (known && !asked.session) return open(asked.project ?? null, pick)
       // Nothing there: the start, with whatever else the person has open left as it is.
       setSelected(undefined)
     },
@@ -148,6 +152,30 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       conversations.forget(id)
       await refresh()
     })
+  useTemporary(temporary?.id, (id) => {
+    if (sessions.some((held) => held.id === id)) void close(id)
+  })
+  /** Goes on with `next`, which leaves the chat shown: asked first when that would cut its work. */
+  const leaving = (next: () => void) =>
+    temporary?.state === 'busy'
+      ? setAsking({
+          title: t('temporary.leave.title'),
+          body: t('temporary.leave.body'),
+          action: t('temporary.leave'),
+          onConfirm: next,
+        })
+      : next()
+  const toggleTemporary = () =>
+    leaving(() => {
+      if (!temporary) return void open(null, select)
+      moved()
+      pick()
+    })
+  /** A temporary chat is closed while the person may still ask for it. */
+  const logout = async (out: () => void) => {
+    if (temporary) await close(temporary.id)
+    out()
+  }
   const change = useCallback(
     (id: string, next: SessionChange) => {
       choose({
@@ -204,7 +232,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           <Icon name={folded ? 'left_panel_open' : 'left_panel_close'} className="text-[1.25rem]!" />
         </button>
         <Logo className="size-7" />
-        <h1 className="text-[1.0625rem]">
+        <h1 className="text-[1.0625rem] max-sm:sr-only">
           <Wordmark />
         </h1>
         {problem && (
@@ -217,16 +245,18 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
         )}
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-4">
           <UsageBar status={usage} />
-          {onLogout && (
-            <button
-              aria-label={t('app.logout')}
-              title={t('app.logout')}
-              className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:size-7"
-              onClick={onLogout}
-            >
-              <Icon name="logout" className="text-[1.125rem]!" />
-            </button>
-          )}
+          <button
+            aria-label={t('temporary.title')}
+            title={t(temporary ? 'temporary.leave' : 'temporary.hint')}
+            aria-pressed={Boolean(temporary)}
+            className={cn(
+              'grid size-9 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:size-7',
+              temporary ? 'bg-accent text-primary' : 'text-muted-foreground',
+            )}
+            onClick={toggleTemporary}
+          >
+            <Icon name="chat_dashed" className="text-[1.125rem]!" />
+          </button>
         </div>
       </header>
       <div className="relative flex min-h-0 flex-1">
@@ -245,17 +275,21 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           selected={board ? undefined : selected}
           jobs={jobs.length}
           board={board}
-          onBoard={(shown) => {
-            moved()
-            setBoard(shown)
-            setSide(undefined)
-            setMenu(false)
-          }}
-          onSelect={select}
-          onOpen={(project) => {
-            setMenu(false)
-            void open(project, select)
-          }}
+          onBoard={(shown) =>
+            leaving(() => {
+              moved()
+              setBoard(shown)
+              setSide(undefined)
+              setMenu(false)
+            })
+          }
+          onSelect={(id) => leaving(() => select(id))}
+          onOpen={(project) =>
+            leaving(() => {
+              setMenu(false)
+              void open(project, select)
+            })
+          }
           onClose={(id) => void close(id)}
           onCreate={(name) => void shelve(() => api.createProject(name))}
           onRename={(name, next) => shelve(() => api.changeProject(name, { name: next }))}
@@ -263,6 +297,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           onArchive={(name, archived) => void shelve(() => api.changeProject(name, { archived }))}
           onRenameSession={(id, title) => void shelve(() => api.change(id, { title }))}
           onArchiveSession={(id, archived) => void shelve(() => api.change(id, { archived }))}
+          onLogout={onLogout && (() => leaving(() => void logout(onLogout)))}
         />
         {board === 'health' ? (
           <HealthView sessions={sessions} onSelect={select} />
@@ -335,6 +370,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           </div>
         )}
       </div>
+      <Confirm asking={asking} onDone={() => setAsking(undefined)} />
     </div>
   )
 }

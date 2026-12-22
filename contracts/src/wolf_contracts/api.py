@@ -51,7 +51,8 @@ class ProjectChange(Message):
 class SessionRequest(Message):
     """Unset, the model and the effort are the ones the deployment set."""
 
-    project: str
+    # None: a temporary chat, in an empty directory of its own, erased with it when it closes.
+    project: str | None
     resume: str | None = None
     model: str | None = None
     effort: Effort | None = None
@@ -79,7 +80,8 @@ class SessionChange(Message):
 
 class SessionInfo(Message):
     id: str
-    project: str
+    # None: a temporary chat.
+    project: str | None
     state: Literal["idle", "busy", "closed"]
     model: str | None = None
     effort: Effort | None = None

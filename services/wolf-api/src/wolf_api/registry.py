@@ -117,7 +117,8 @@ class DiskRegistry(MemoryRegistry):
             super().add(session)
 
     def add(self, session: LiveSession) -> None:
-        session.keep(Journal(self._root / session.id))
+        if session.project is not None:
+            session.keep(Journal(self._root / session.id))
         super().add(session)
 
     def remove(self, session_id: str) -> LiveSession:

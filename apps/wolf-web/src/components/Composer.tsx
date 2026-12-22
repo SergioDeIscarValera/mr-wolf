@@ -13,7 +13,7 @@ const TOUCH = '(pointer: coarse)'
 const touching = () => window.matchMedia(TOUCH).matches
 
 interface Props {
-  /** The session the message goes to: what is written for it is kept until it is sent. */
+  /** The session what is written is kept for until it is sent. Left out, it goes with the page. */
   session?: string
   busy: boolean
   /** What was said is still arriving: the message is written, and sent once it is here. */

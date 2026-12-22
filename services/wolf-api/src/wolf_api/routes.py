@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, Request, Response
 from fastapi.responses import FileResponse
 
-from wolf_api import auth, leftovers
+from wolf_api import auth, closing, leftovers
 from wolf_api import projects as shelf
 from wolf_api.context import Wolf, logged_in, require_login
 from wolf_api.errors import ApiError
@@ -115,8 +115,15 @@ async def discard_project(name: str, wolf: Wolf) -> None:
 
 @router.post("/sessions", status_code=201)
 async def open_session(request: SessionRequest, wolf: Wolf) -> SessionInfo:
-    session = LiveSession(request.project, spec_for(wolf.settings, request), wolf.engine.open)
-    await session.connect()
+    workspace = wolf.workspaces.make() if request.project is None else None
+    try:
+        spec = spec_for(wolf.settings, request, workspace)
+        session = LiveSession(request.project, spec, wolf.engine.open)
+        await session.connect()
+    except Exception:
+        if workspace is not None:
+            await wolf.workspaces.erase(workspace)
+        raise
     wolf.registry.add(session)
     return session.info
 
@@ -148,15 +155,13 @@ async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> 
             effort=change.effort or session.spec.effort,
             browser=session.info.browser if change.browser is None else change.browser,
         )
-        await session.change(spec_for(wolf.settings, wanted))
+        await session.change(spec_for(wolf.settings, wanted, session.spec.cwd))
     return session.info
 
 
 @router.delete("/sessions/{session_id}", status_code=204)
 async def close_session(session_id: str, wolf: Wolf) -> None:
-    await wolf.registry.remove(session_id).end()
-    if wolf.terminals is not None:
-        await wolf.terminals.close(session_id)
+    await closing.close(wolf, session_id)
 
 
 @router.post("/sessions/{session_id}/media", status_code=201)
@@ -224,7 +229,7 @@ def _reopen(session: LiveSession, wolf: Wolf) -> None:
     """A person who writes to what was archived takes it, and its project, back to work."""
     if session.archived:
         session.archive(False)
-    if session.project in wolf.archive:
+    if session.project is not None and session.project in wolf.archive:
         wolf.archive.mark(session.project, False)
         wolf.changes.tell("projects")
 

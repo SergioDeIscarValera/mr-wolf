@@ -19,6 +19,7 @@ async def test_the_other_sessions_are_listed_one_a_line() -> None:
     peers = [
         wire.Peer(id="a2", project="car", title="Clean the seats", state="busy"),
         wire.Peer(id="a3", project="house"),
+        wire.Peer(id="a4", project=None, title="Name a boat"),
     ]
     asked, ask = answering(lambda request_id: wire.PeersAnswer(request_id=request_id, peers=peers))
     listing, _ = peer_tools(ask)  # type: ignore[arg-type]
@@ -27,6 +28,7 @@ async def test_the_other_sessions_are_listed_one_a_line() -> None:
     assert listed["content"][0]["text"].splitlines() == [
         "a2  busy  project car  Clean the seats",
         "a3  idle  project house  (no prompt yet)",
+        "a4  idle  temporary chat  Name a boat",
     ]
 
     _, alone = answering(lambda request_id: wire.PeersAnswer(request_id=request_id, peers=[]))

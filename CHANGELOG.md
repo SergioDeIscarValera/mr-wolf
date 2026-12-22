@@ -4,6 +4,23 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.18.0 (2026-12-22)
+
+Temporary chats, for a job of no project.
+
+- **Temporary chats.** A button in the header opens a chat with every tool of a
+  session, in an empty directory of its own. It is listed nowhere and ends when
+  the person leaves it: the conversation, its files and all the engine kept of
+  them are erased. Leaving one at work is asked first. It keeps no journal, is
+  in no analytics and schedules no jobs, and a restart or an update ends it.
+- **It ends with its page too.** Closing the tab or the whole browser erases it
+  within a second or so. A page whose connection only dropped, such as one on a
+  locked phone, has an hour to come back.
+- **Closing a session at work takes a second.** It took almost six: the CLI is
+  asked to stop first, where it was waited for and then killed.
+- **Log out is at the foot of the sidebar**, with its name. On a phone the
+  header shows the logo alone, so both usage meters and the buttons fit.
+
 ## v0.17.1 (2026-12-22)
 
 Two fixes for whoever reads on a phone.

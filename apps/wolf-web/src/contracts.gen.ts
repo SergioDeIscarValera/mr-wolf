@@ -874,7 +874,7 @@ export interface SessionChange {
  */
 export interface SessionInfo {
   id: string;
-  project: string;
+  project: string | null;
   state: "idle" | "busy" | "closed";
   model?: string | null;
   effort?: Effort | null;
@@ -893,7 +893,7 @@ export interface SessionInfo {
  * via the `definition` "SessionRequest".
  */
 export interface SessionRequest {
-  project: string;
+  project: string | null;
   resume?: string | null;
   model?: string | null;
   effort?: Effort | null;
@@ -975,7 +975,7 @@ export interface JobsAnswer {
  */
 export interface Peer {
   id: string;
-  project: string;
+  project: string | null;
   title?: string;
   state?: string;
 }

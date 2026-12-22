@@ -336,3 +336,15 @@ test('the search finds a session of an archived project, and unfolds the project
   expect(screen.getByRole('button', { name: 'house', expanded: true })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Fix the tap' })).toBeTruthy()
 })
+
+test('the way out is at the foot, only where there is a login to leave', async () => {
+  const user = userEvent.setup()
+  sidebar()
+  expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull()
+  cleanup()
+
+  const onLogout = vi.fn()
+  render(<Sidebar open projects={PROJECTS} sessions={SESSIONS} jobs={0} {...handlers()} onLogout={onLogout} />)
+  await user.click(screen.getByRole('button', { name: 'Log out' }))
+  expect(onLogout).toHaveBeenCalledOnce()
+})

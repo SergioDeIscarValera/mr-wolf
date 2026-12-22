@@ -18,6 +18,7 @@ from wolf_api.machine.watch import Watch
 from wolf_api.registry import SessionRegistry
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
+from wolf_api.workspaces import Workspaces
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,7 @@ class Context:
     changes: Changes
     analyst: Analyst
     machine: Watch
+    workspaces: Workspaces
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, when the deployment gives them one.
