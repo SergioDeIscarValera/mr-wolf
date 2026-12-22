@@ -224,7 +224,7 @@ def _reopen(session: LiveSession, wolf: Wolf) -> None:
     """A person who writes to what was archived takes it, and its project, back to work."""
     if session.archived:
         session.archive(False)
-    if session.project in wolf.archive:
+    if session.project is not None and session.project in wolf.archive:
         wolf.archive.mark(session.project, False)
         wolf.changes.tell("projects")
 
