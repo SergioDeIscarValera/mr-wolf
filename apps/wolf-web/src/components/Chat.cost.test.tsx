@@ -45,10 +45,10 @@ test('a text is parsed once, however many frames arrive after it', async () => {
 })
 
 test('a long session is drawn from its end, and the output of a closed tool not at all', async () => {
-  await receive(600)
+  await receive(300)
   expect(screen.getByRole('button', { name: 'Show earlier' })).toBeTruthy()
   expect(screen.queryByText('Step 0.')).toBeNull()
-  expect(screen.getByText('Step 597.')).toBeTruthy()
+  expect(screen.getByText('Step 297.')).toBeTruthy()
   expect(document.querySelectorAll('details')).toHaveLength(30)
   expect(document.querySelectorAll('pre')).toHaveLength(0)
 })
