@@ -7,7 +7,7 @@ import contextlib
 import logging
 import time
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable, Iterator
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -195,6 +195,7 @@ class LiveSession:
         self._told: SessionInfo | None = None
         # How many streams carry the session to somebody right now.
         self.readers = 0
+        self._left_at = time.monotonic()
         # How far into the transcript a person has read, and the requests that wait for one.
         self._seen = read
         self._waits: set[str] = set()
@@ -438,6 +439,24 @@ class LiveSession:
             self._seen = seq
             if self.journal is not None:
                 self.journal.mark(seq)
+
+    @contextlib.contextmanager
+    def watched(self) -> Iterator[None]:
+        """Somebody looks at the session for as long as this lasts."""
+        self.readers += 1
+        try:
+            yield
+        finally:
+            self.readers -= 1
+            self._left_at = time.monotonic()
+            self.tell()
+
+    def abandoned(self, after: float) -> bool:
+        """Whether nobody has looked at it, nor it worked, for `after` seconds. Work that waits
+        for an answer nobody is there to give counts as none."""
+        at_work = (self.working or self._tasks) and not self._waits
+        quiet = time.monotonic() - max(self._left_at, self._active_at)
+        return not self.readers and not at_work and quiet >= after
 
     def tell(self) -> None:
         """Lets whoever listens know, when what the session says of itself is not what it

@@ -7,6 +7,7 @@ import asyncio
 
 from fastapi import APIRouter, Depends, WebSocket
 
+from wolf_api import closing
 from wolf_api.brief import brief
 from wolf_api.context import Wolf, require_login
 from wolf_api.errors import ApiError
@@ -15,6 +16,8 @@ from wolf_contracts.api import Change, Changed
 
 router = APIRouter(dependencies=[Depends(require_login)])
 UNKNOWN_SESSION = 4404
+# What a browser says as its page goes away. A dropped connection never does.
+PAGE_GONE = 1001
 
 
 @router.websocket("/sessions/{session_id}/stream")
@@ -39,6 +42,8 @@ async def stream(
         task.cancel()
     if sending in done:
         await socket.close()
+    elif leaving.result().get("code") == PAGE_GONE:
+        await closing.close_left(wolf, session)
 
 
 def _shortened(lines: list[str]) -> list[str]:
@@ -49,8 +54,7 @@ async def _send(
     socket: WebSocket, session: LiveSession, after: int, batch: bool, short: bool
 ) -> None:
     # Whoever has the stream open is looking at the session.
-    session.readers += 1
-    try:
+    with session.watched():
         if batch and after >= session.said:
             await socket.send_text("[]")
         async for ready in session.batches(after):
@@ -62,9 +66,6 @@ async def _send(
                 await socket.send_text(text)
             session.read(after)
             session.tell()
-    finally:
-        session.readers -= 1
-        session.tell()
 
 
 @router.websocket("/changes")

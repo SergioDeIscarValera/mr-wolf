@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
-from wolf_api import console, errors, memory, routes, runs, stream, view
+from wolf_api import closing, console, errors, memory, routes, runs, stream, view
 from wolf_api.analytics.analyst import Analyst
 from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
@@ -49,10 +49,11 @@ async def let_go(registry: SessionRegistry, after: float, taken: float) -> None:
             )
 
 
-async def _rest(registry: SessionRegistry, after: float) -> None:
+async def _rest(wolf: Context, after: float) -> None:
     while True:
         await asyncio.sleep(TICK)
-        await let_go(registry, after, memory.taken())
+        await let_go(wolf.registry, after, memory.taken())
+        await closing.close_abandoned(wolf)
 
 
 def _machine(settings: Settings) -> Machine:
@@ -134,7 +135,7 @@ def create_app(
         await workspaces.clear()
         await context.registry.restore()
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
-        resting = asyncio.create_task(_rest(context.registry, settings.idle_seconds))
+        resting = asyncio.create_task(_rest(context, settings.idle_seconds))
         tasks = [watch, resting, asyncio.create_task(runs.watch(context))]
         if browser is not None:
             at_work = lambda: any(s.state == "busy" and mine(s) for s in sessions.all())  # noqa: E731

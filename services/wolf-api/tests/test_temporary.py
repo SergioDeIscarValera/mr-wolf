@@ -11,7 +11,7 @@ from wolf_agent.fake import FakeEngine, FakeSession
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.persona import TEMPORARY
 from wolf_agent.usage import UsageGuard
-from wolf_api import workspaces
+from wolf_api import closing, workspaces
 from wolf_api.app import create_app
 from wolf_api.settings import Settings
 from wolf_api.workspaces import Workspaces
@@ -20,6 +20,7 @@ from wolf_contracts.engine import (
     JobReply,
     PeersAnswer,
     PeersRequest,
+    PermissionRequest,
     Prompt,
     SessionStarted,
     TurnFinished,
@@ -110,6 +111,73 @@ def test_what_a_process_that_died_left_is_erased_by_the_next(
     with client:
         assert (engine.forgotten, list(temporary.iterdir())) == ([left], [])
         assert json.loads((tmp_path / "data" / "temporary.json").read_text()) == []
+
+
+def test_a_chat_nobody_came_back_to_is_erased_unless_it_still_works(
+    tmp_path: Path, temporary: Path
+) -> None:
+    client, engine = process(tmp_path)
+    with client:
+        assert client.portal is not None
+        context = client.app.state.context  # type: ignore[attr-defined]
+        kept = client.post("/sessions", json={"project": "car"}).json()["id"]
+        chat = opened(client)["id"]
+        client.post(f"/sessions/{chat}/commands", json=PROMPT)
+
+        def left() -> list[str]:
+            assert client.portal is not None
+            client.portal.call(closing.close_abandoned, context, 0)
+            return [session["id"] for session in client.get("/sessions").json()]
+
+        assert set(left()) == {kept, chat}
+        engine.session.queue.put_nowait(TurnFinished(outcome="completed"))
+        while client.get(f"/sessions/{chat}").json()["state"] == "busy":
+            pass
+        client.portal.call(closing.close_abandoned, context)
+        with client.websocket_connect(f"/sessions/{chat}/stream") as stream:
+            stream.receive_json()
+            assert set(left()) == {kept, chat}
+        while context.registry.get(chat).readers:
+            client.get("/health")
+        assert (left(), list(temporary.iterdir())) == ([kept], [])
+
+
+@pytest.mark.parametrize(("code", "ends"), [(1001, True), (1006, False)])
+def test_a_temporary_chat_ends_with_its_page_and_not_with_its_connection(
+    tmp_path: Path, temporary: Path, code: int, ends: bool
+) -> None:
+    client, _ = process(tmp_path)
+    with client:
+        kept = client.post("/sessions", json={"project": "car"}).json()["id"]
+        chat = opened(client)["id"]
+        with client.websocket_connect(f"/sessions/{kept}/stream?batch=true") as stream:
+            stream.receive_json()
+            stream.close(code)
+        with client.websocket_connect(f"/sessions/{chat}/stream?batch=true") as stream:
+            stream.receive_json()
+            stream.close(code)
+            # The client of the test cancels what is still under way once this block ends.
+            for _ in range(100):
+                if not list(temporary.iterdir()):
+                    break
+                client.get("/health")
+        left = {session["id"] for session in client.get("/sessions").json()}
+        assert left == ({kept} if ends else {kept, chat})
+        assert bool(list(temporary.iterdir())) is not ends
+
+
+def test_a_chat_that_waits_for_an_answer_is_not_at_work(tmp_path: Path) -> None:
+    client, engine = process(tmp_path)
+    with client:
+        assert client.portal is not None
+        chat = opened(client)["id"]
+        client.post(f"/sessions/{chat}/commands", json=PROMPT)
+        engine.session.queue.put_nowait(PermissionRequest(request_id="r1", tool="Bash", input={}))
+        while not client.get(f"/sessions/{chat}").json()["waiting"]:
+            pass
+        context = client.app.state.context  # type: ignore[attr-defined]
+        client.portal.call(closing.close_abandoned, context, 0)
+        assert client.get("/sessions").json() == []
 
 
 class Broken(FakeEngine):
