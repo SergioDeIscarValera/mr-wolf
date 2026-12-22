@@ -295,7 +295,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
             />
           </div>
         ) : (
-          <main className="grid min-w-0 flex-1 place-items-center overflow-y-auto p-6">
+          <main className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] place-items-center overflow-y-auto p-6">
             <div className="w-full max-w-sm text-center">
               <p className="text-[clamp(2rem,9vw,3.25rem)]">
                 <Wordmark />
