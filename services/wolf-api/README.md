@@ -121,7 +121,7 @@ take it skips the ones it missed.
 | `brief` | A frame with the long texts of its tool cut, for a chat that shows a line of it |
 | `recall` | `Recalled`: what a session brought back needs of its transcript, folded in one pass |
 | `registry` | `SessionRegistry`: the one in memory and the one that also keeps journals |
-| `closing` | How a session ends for good |
+| `closing` | How a session ends for good, and the temporary chats nobody came back to |
 | `workspaces` | `Workspaces`: the directories temporary chats work in, made and erased |
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
 | `runs` | What makes a job happen: a new session for each run that is due |
@@ -164,8 +164,11 @@ directory of its own under `/var/tmp`, which is on disk where `/tmp` is often
 memory. It keeps no journal: its transcript is in memory, and it is in no
 analytics.
 
-Closing it ends what it left running and erases its directory and all the
-engine kept of it. A restart erases every one of them. The
+It ends when the person leaves it, for another place or with the page: that
+ends what it left running and erases its directory and all the engine kept of
+it. A page whose connection dropped without a word, such as one on a locked
+phone, gets an hour to come back; work under way is not cut, and an answer
+nobody gives does not count as work. A restart erases every one of them. The
 directories in use are listed in `temporary.json`, under `WOLF_DATA_DIR`, so
 the next start erases what a process that died left behind. It schedules no
 jobs, which would have no project to run in. What it changed outside its
