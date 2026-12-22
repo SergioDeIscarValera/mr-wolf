@@ -49,7 +49,10 @@ pytestmark = [
 # With no window: it runs the same on a server, and opens nothing on a desk.
 # In English, whatever the machine speaks: the scenarios find things by what they say.
 HEADLESS = ("--headless=new", "--window-size=1400,900", "--lang=en-US", "--accept-lang=en-US")
-USAGE = wire.UsageReported(windows={"five_hour": wire.Window(used=0.3)})
+LIMITS = {"five_hour": 0.8, "seven_day": 0.8}
+USAGE = wire.UsageReported(
+    windows={"five_hour": wire.Window(used=0.3), "seven_day": wire.Window(used=0.46)}
+)
 # The shell of the terminal: no profile, and a prompt of its own, the same on every machine.
 SHELL = ("bash", "--norc", "--noprofile", "-i")
 SHELL_ENV = {
@@ -272,7 +275,7 @@ async def staged(
     (root / "projects" / "car").mkdir(parents=True)
     engine = engine or FakeEngine(*[USAGE] * 50)
     settings = Settings(projects_root=root / "projects", browsers={browser: "x"}, web_dist=DIST)
-    guarded = GuardedEngine(engine, UsageGuard(limits={"five_hour": 0.8}))
+    guarded = GuardedEngine(engine, UsageGuard(limits=LIMITS))
     # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,
     # and the profiles of every run would pile up in it. The home is the same for both.
     profiles = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home()))
@@ -772,6 +775,58 @@ async def test_screen_an_archived_project_is_read_from_the_archive_and_stays_the
         assert (await stage.http.get("/api/projects")).json() == [
             {"name": "car", "archived": False}
         ]
+
+
+@pytest.mark.parametrize("phone", [False, True])
+async def test_screen_a_temporary_chat_ends_when_the_person_leaves_it(
+    tmp_path: Path, phone: bool
+) -> None:
+    async with staged(tmp_path) as stage:
+        kept = await stage.session()
+        screen = stage.screen
+        if phone:
+            await screen.phone(320)
+        press = screen.tap if phone else screen.press
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        toggle = "by('header button', 'Temporary chat')"
+
+        async def started() -> str:
+            await screen.until("!!by('section', 'Session in Temporary chat')")
+            listed = (await stage.http.get("/api/sessions")).json()
+            (chat,) = [one["id"] for one in listed if one["project"] is None]
+            return str(chat)
+
+        async def ended(chat: str) -> None:
+            for _ in range(200):
+                listed = (await stage.http.get("/api/sessions")).json()
+                if chat not in [one["id"] for one in listed]:
+                    return
+                await asyncio.sleep(0.05)
+            raise AssertionError("the chat outlived the person who left it")
+
+        await press(toggle)
+        chat = await started()
+        assert await screen.js("document.querySelectorAll('header [role=meter]').length") == 2
+        assert await screen.js(f"{toggle}.getBoundingClientRect().right <= innerWidth")
+        await stage.say(chat, wire.Text(text="Call it Nautilus."))
+        await screen.until("!!by('p', 'Call it Nautilus.')")
+        assert (
+            await screen.js("document.querySelector('nav').innerText.split('basket').length") == 2
+        )
+        await press(toggle)
+        await ended(chat)
+        await screen.until("location.pathname === '/' && !!by('main', 'Where you left off')")
+
+        await press(toggle)
+        chat = await started()
+        await screen.js("(history.back(), true)")
+        await ended(chat)
+
+        await press(toggle)
+        chat = await started()
+        await screen.page.call("Page.navigate", url="about:blank")
+        await ended(chat)
+        assert [one["id"] for one in (await stage.http.get("/api/sessions")).json()] == [kept]
 
 
 async def test_screen_a_session_renamed_in_its_row_is_listed_under_its_new_name(
