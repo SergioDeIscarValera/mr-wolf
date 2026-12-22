@@ -15,7 +15,7 @@ from typing import Literal, Protocol
 from uuid import uuid4
 
 from wolf_agent.engine import Browser, EngineError, Rewind, Session, SessionSpec
-from wolf_agent.persona import TERMINAL, WOLFE, browser_note
+from wolf_agent.persona import TEMPORARY, TERMINAL, WOLFE, browser_note
 from wolf_api import leftovers
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
@@ -100,6 +100,7 @@ def spec_for(
     notes = (
         TERMINAL if settings.terminal else "",
         browser_note(browser) if browser else "",
+        TEMPORARY if request.project is None else "",
     )
     return SessionSpec(
         cwd=directory,

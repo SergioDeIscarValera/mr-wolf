@@ -19,6 +19,8 @@ import uvicorn
 from websockets.asyncio.client import connect
 
 from wolf_agent.claude import ClaudeEngine
+from wolf_agent.claude_spending import transcripts_root
+from wolf_agent.claude_traces import scratch_root
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
@@ -45,7 +47,7 @@ class Wolf:
         self.stream = f"ws://127.0.0.1:{port}"
         self.read: dict[str, int] = {}
 
-    async def session(self, project: str) -> str:
+    async def session(self, project: str | None) -> str:
         made = await self.http.post("/sessions", json={"project": project})
         assert made.status_code == 201, made.text
         return str(made.json()["id"])
@@ -150,6 +152,38 @@ async def test_live_a_session_remembers_what_it_was_told_before_a_restart(root: 
         asked = await wolf.turn(session, "What is the code word? Reply with the word only.")
         assert outcome(asked) == "completed", asked[-1]
         assert "marmalade" in said(asked)
+
+
+async def test_live_a_temporary_chat_works_as_any_other_and_leaves_nothing(root: Path) -> None:
+    async with running(root) as wolf:
+        chat = await wolf.session(None)
+        wrote = await wolf.turn(
+            chat,
+            "The code word is marmalade. Write it with the Write tool to code.txt in your "
+            "directory, then run pwd with Bash.",
+        )
+        assert outcome(wrote) == "completed", wrote[-1]
+        asked = await wolf.turn(chat, "What is the code word? Reply with the word only.")
+        assert "marmalade" in said(asked)
+
+        (started, *_) = (event for event in wrote if event["type"] == "session.started")
+        (workspace,) = json.loads((root / "data" / "temporary.json").read_text())
+        traces = (transcripts_root().parent, scratch_root(), Path(workspace).parent)
+
+        def left() -> list[Path]:
+            names = (f"*{started['session_id']}*", f"*{Path(workspace).name}*")
+            return [
+                path
+                for place in traces
+                for name in names
+                for pattern in (name, f"*/{name}")
+                for path in place.glob(pattern)
+            ]
+
+        assert (Path(workspace) / "code.txt").read_text().strip() == "marmalade"
+        assert left()
+        assert (await wolf.http.delete(f"/sessions/{chat}")).status_code == 204
+        assert left() == []
 
 
 async def test_live_a_turn_the_agent_begins_alone_leaves_the_next_one_whole(root: Path) -> None:

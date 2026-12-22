@@ -20,7 +20,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `PATCH /projects/{name}` | Renames one that no session is open in: its jobs and its archived mark follow it. Archives it, which lets go of the engines of its idle sessions and ends what they left running, or brings it back. A prompt a person sends to one of its sessions brings it back too |
 | `DELETE /projects/{name}` | Moves it to `.trash` under the root, with the time in its name: no file is erased. Its sessions are closed and its jobs deleted |
 | `GET /options` | Lists the models and efforts a session can run on, the defaults, and the levels: Low, Medium and High, each a model and an effort the login offers |
-| `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for |
+| `POST /sessions` | Opens a session in a project, speaking as Wolfe, on the model and effort asked for. With `project` null, opens a [temporary chat](#temporary-chats) |
 | `GET /sessions`, `GET /sessions/{id}` | Lists the sessions, the last one touched first, each with a title: the name a person gave it, or else the start of its first prompt; reads one |
 | `PATCH /sessions/{id}` | Sets the model, the effort or the browser of a session that is not in a turn, from its next prompt. Sets its `title` at any time: the name it is listed by, and the one the other sessions know it by. Archives it, which lets go of its engine and ends what it left running, or brings it back: so does the next prompt a person sends it |
 | `DELETE /sessions/{id}` | Closes a session and forgets it. Every process its engine started carries `WOLF_SESSION=<id>`, and whatever of them is still running is ended with it |
@@ -121,6 +121,8 @@ take it skips the ones it missed.
 | `brief` | A frame with the long texts of its tool cut, for a chat that shows a line of it |
 | `recall` | `Recalled`: what a session brought back needs of its transcript, folded in one pass |
 | `registry` | `SessionRegistry`: the one in memory and the one that also keeps journals |
+| `closing` | How a session ends for good |
+| `workspaces` | `Workspaces`: the directories temporary chats work in, made and erased |
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
 | `runs` | What makes a job happen: a new session for each run that is due |
 | `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
@@ -154,6 +156,20 @@ After a restart every session is back, idle, with its transcript. Its engine
 session is not started until the next prompt, and then it resumes the one the
 last `session.started` named, so the agent remembers. A turn the restart cut
 ends in the transcript as `failed`. Closing a session deletes its directory.
+
+## Temporary chats
+
+A session with no project. It has the tools of any other and an empty
+directory of its own under `/var/tmp`, which is on disk where `/tmp` is often
+memory. It keeps no journal: its transcript is in memory, and it is in no
+analytics.
+
+Closing it ends what it left running and erases its directory and all the
+engine kept of it. A restart erases every one of them. The
+directories in use are listed in `temporary.json`, under `WOLF_DATA_DIR`, so
+the next start erases what a process that died left behind. It schedules no
+jobs, which would have no project to run in. What it changed outside its
+directory stays changed.
 
 ## Sessions that talk
 
@@ -257,6 +273,10 @@ minute, with `too_many_attempts` (429).
 - Over plain HTTP the cookie travels readable. Keep it on a private network
   that encrypts, or behind TLS.
 - Without `WOLF_DATA_DIR` a restart forgets the sessions.
+- A temporary chat does not survive a restart, an update included. After a
+  process killed outright, files attached to one stay in the temporary
+  directory of the machine, as those of any session do. Without
+  `WOLF_DATA_DIR`, its own directory stays there too.
 - A turn running when the process stops is lost: what the agent was doing is
   not picked up, only ended in the transcript.
 - A session whose project directory is gone is not brought back. Its files

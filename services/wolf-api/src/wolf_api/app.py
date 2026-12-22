@@ -25,6 +25,7 @@ from wolf_api.registry import DiskRegistry, MemoryRegistry, SessionRegistry
 from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
+from wolf_api.workspaces import Workspaces
 from wolf_contracts.api import DiskRole
 
 log = logging.getLogger(__name__)
@@ -98,6 +99,7 @@ def create_app(
     archive = Archive(data / "archive.json" if data else None)
     analyst = Analyst(engine, settings)
     machine = Watch(lambda: _machine(settings), terminals.shells if terminals else dict)
+    workspaces = Workspaces(engine, data / "temporary.json" if data else None)
     context = Context(
         engine,
         settings,
@@ -106,6 +108,7 @@ def create_app(
         changes,
         analyst,
         machine,
+        workspaces,
         browser,
         terminals,
         archive,
@@ -128,6 +131,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        await workspaces.clear()
         await context.registry.restore()
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
         resting = asyncio.create_task(_rest(context.registry, settings.idle_seconds))
@@ -144,6 +148,7 @@ def create_app(
             await browser.close()
         if terminals is not None:
             await terminals.close_all()
+        await workspaces.clear()
 
     app = FastAPI(title="Mr. Wolf", lifespan=lifespan)
     app.state.context = context
