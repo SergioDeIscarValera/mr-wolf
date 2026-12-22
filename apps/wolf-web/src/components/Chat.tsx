@@ -42,6 +42,8 @@ interface Props {
 const NEAR_PX = 80
 // How long after the reader moved the chat a move of it is still theirs: a flick keeps going.
 const HAND_MS = 1000
+// How long the button to the end stays after the last move: then it is over what is being read.
+const REST_MS = 1500
 // A long session is drawn from its end: the rest comes a page at a time, as the reader goes up.
 const PAGE = 60
 // How far above what is in sight the next page is fetched, so nobody waits for it.
@@ -76,6 +78,16 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   // The newest there was when the reader left the end: unset while they are at it.
   const [left, setLeft] = useState<number>()
   const away = left !== undefined
+  // The button to the end is there for a reader on the move, and stays under a pointer.
+  const [moving, setMoving] = useState(false)
+  const resting = useRef<number>(undefined)
+  const toEnd = useRef<HTMLButtonElement>(null)
+  const move = () => {
+    clearTimeout(resting.current)
+    setMoving(true)
+    resting.current = window.setTimeout(() => (toEnd.current?.matches(':hover') ? move() : setMoving(false)), REST_MS)
+  }
+  useEffect(() => () => clearTimeout(resting.current), [])
   const newer = away ? read.findIndex(({ seq }) => seq > left) : -1
   // What is said meanwhile adds to what is drawn, or it would push out what is being read.
   const drawn = shown + (newer < 0 ? 0 : read.length - newer)
@@ -246,9 +258,12 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
           if (box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_PX) {
             following.current = true
             setLeft(undefined)
-          } else if (byHand && box.scrollTop < was.current) {
-            following.current = false
-            setLeft((newest) => newest ?? read.at(-1)?.seq ?? 0)
+          } else {
+            if (byHand && box.scrollTop < was.current) {
+              following.current = false
+              setLeft((newest) => newest ?? read.at(-1)?.seq ?? 0)
+            }
+            move()
           }
           was.current = box.scrollTop
         }}
@@ -346,9 +361,14 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
       <div className="relative mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-4">
         {away && (
           <button
+            ref={toEnd}
             aria-label={t(newer < 0 ? 'chat.end' : 'chat.end.new')}
             title={t(newer < 0 ? 'chat.end' : 'chat.end.new')}
-            className="absolute bottom-full left-1/2 z-10 mb-3 grid size-9 -translate-x-1/2 place-items-center rounded-full border bg-card text-muted-foreground shadow-lg outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
+            // Out of sight it is still there for the keyboard and for a screen reader.
+            className={cn(
+              'absolute bottom-full left-1/2 z-10 mb-3 grid size-9 -translate-x-1/2 place-items-center rounded-full border bg-card text-muted-foreground shadow-lg transition-opacity duration-200 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11',
+              !moving && 'pointer-events-none opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100',
+            )}
             onClick={end}
           >
             <Icon name="arrow_downward" />

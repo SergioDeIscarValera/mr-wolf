@@ -3,7 +3,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { Chat } from '@/components/Chat'
 import { api } from '@/lib/api'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const SESSION = { id: 'a1', project: 'car', state: 'idle' } as const
 
@@ -126,6 +129,37 @@ test('away from the end a button leads back to it, and says when there is someth
   fireEvent.click(screen.getByRole('button', { name: 'Go to the end: there is more' }))
   expect(box.scrollTop).toBe(2000)
   expect(screen.queryByRole('button', { name: /^Go to the end/ })).toBeNull()
+})
+
+test('the button to the end leaves a reader who stands still, and is back when they move', async () => {
+  vi.useFakeTimers()
+  const { box } = await wentUp(70)
+  const button = screen.getByRole('button', { name: 'Go to the end' })
+  const hidden = () => button.className.split(' ').includes('opacity-0')
+  const move = (top: number) => {
+    box.scrollTop = top
+    fireEvent.scroll(box)
+  }
+  move(800)
+  act(() => vi.advanceTimersByTime(1000))
+  // Still going: the wait starts again with every move.
+  move(700)
+  act(() => vi.advanceTimersByTime(1000))
+  expect(hidden()).toBe(false)
+  act(() => vi.advanceTimersByTime(1000))
+  expect(hidden()).toBe(true)
+
+  // Down as well as up.
+  move(750)
+  expect(hidden()).toBe(false)
+
+  // It does not go from under the pointer.
+  const over = vi.spyOn(button, 'matches').mockReturnValue(true)
+  act(() => vi.advanceTimersByTime(5000))
+  expect(hidden()).toBe(false)
+  over.mockReturnValue(false)
+  act(() => vi.advanceTimersByTime(2000))
+  expect(hidden()).toBe(true)
 })
 
 test('what came before is drawn as its reader gets near, and not while they are at the end', async () => {

@@ -1199,6 +1199,16 @@ async def test_screen_what_came_before_loads_as_the_reader_goes_up_and_a_button_
         await screen.until("!!by('button', 'Go to the end: there is more')")
         over = f"{back}.getBoundingClientRect().bottom"
         assert await screen.js(f"{over} < {box}.getBoundingClientRect().bottom")
+
+        # It is out of the way of a reader who stands still: what is under it can be pressed.
+        shown = f"getComputedStyle({back}).opacity"
+        under = f"{back}.contains(document.elementFromPoint(...middle({back})))"
+        await screen.until(f"{shown} === '0'", seconds=4)
+        assert not await screen.js(under)
+        await screen.page.call(
+            "Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y, deltaX=0, deltaY=100
+        )
+        await screen.until(f"{shown} === '1' && {under}", seconds=1)
         await screen.press(back)
         await screen.until(f"gap({box}) <= 2 && !{back}", seconds=3)
         assert await screen.js("!!by('p', 'And the tyres.')")
