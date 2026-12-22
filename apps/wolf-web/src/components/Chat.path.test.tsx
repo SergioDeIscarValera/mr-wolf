@@ -22,3 +22,10 @@ test('a session with no name yet is called new in the head of its chat', () => {
   const path = chat({ id: 'a1', project: 'car', state: 'idle' })
   expect(path.getByRole('heading').textContent).toBe('New session')
 })
+
+test('a temporary chat has no path: it says what it is, and never the name its first prompt gave it', () => {
+  vi.spyOn(api, 'stream').mockImplementation(() => ({ close: vi.fn() }) as unknown as WebSocket)
+  render(<Chat session={{ id: 'a1', project: null, state: 'idle', title: 'Name a boat' }} onChange={() => undefined} onTurn={() => undefined} />)
+  expect(screen.getByRole('heading').textContent).toBe('Temporary chat')
+  expect(screen.queryByRole('navigation')).toBeNull()
+})

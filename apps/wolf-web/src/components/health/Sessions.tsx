@@ -3,6 +3,7 @@ import { Meter, Section } from '@/components/health/Gauges'
 import type { SessionInfo, SessionLoad } from '@/contracts.gen'
 import { bytes, share } from '@/lib/health/format'
 import { t } from '@/lib/i18n'
+import { placeOf } from '@/lib/place'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -44,7 +45,7 @@ export function Sessions({ loads, sessions, cores, onSelect, onEnd }: Props) {
                       className={cn('size-2 shrink-0 rounded-full', busy ? 'animate-pulse bg-primary' : session ? 'bg-muted-foreground/50' : 'bg-destructive')}
                     />
                     <span className="truncate text-sm font-medium">{session ? (session.title ?? t('side.session.new')) : t('health.sessions.closed')}</span>
-                    <span className="shrink-0 truncate text-xs text-muted-foreground">{session?.project ?? load.session.slice(0, 8)}</span>
+                    <span className="shrink-0 truncate text-xs text-muted-foreground">{session ? placeOf(session) : load.session.slice(0, 8)}</span>
                   </span>
                   <span className="mt-1 block truncate font-mono text-[0.7rem] text-muted-foreground">
                     {t('health.sessions.detail', { processes: load.processes, busiest: load.busiest })}
