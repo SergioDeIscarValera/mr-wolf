@@ -1,8 +1,8 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from '@/App'
-import type { Frame } from '@/contracts.gen'
+import type { Frame, SessionInfo } from '@/contracts.gen'
 import { api } from '@/lib/api'
 
 const SESSION = { id: 'a1', project: 'car', state: 'idle', active_at: 1 } as const
@@ -14,6 +14,8 @@ const opened = async () => {
   await waitFor(() => expect(socket.onmessage).toBeTypeOf('function'))
   act(() => socket.onmessage?.({ data: '[]' }))
 }
+
+afterEach(cleanup)
 
 beforeEach(() => {
   let sessions: (typeof SESSION)[] = []
@@ -162,4 +164,71 @@ test('the projects and sessions are put away on a wide screen, and stay away the
   expect(side().className).toContain('md:hidden')
   await user.click(screen.getByRole('button', { name: 'Show projects and sessions' }))
   expect(side().className).not.toContain('md:hidden')
+})
+
+const CHAT = { id: 't1', project: null, state: 'idle', title: 'Name a boat', active_at: 2 } as const
+/** A page with a session of a project and a temporary chat, just started, that is in that state. */
+const chatting = async (state: 'idle' | 'busy', onLogout?: () => void) => {
+  let sessions: SessionInfo[] = [{ ...SESSION, title: 'Clean the car.' }]
+  vi.spyOn(api, 'sessions').mockImplementation(async () => sessions)
+  vi.spyOn(api, 'open').mockImplementation(async () => {
+    sessions = [{ ...CHAT, state }, ...sessions]
+    return CHAT
+  })
+  vi.spyOn(api, 'close').mockImplementation(async (id) => {
+    sessions = sessions.filter((held) => held.id !== id)
+  })
+  vi.spyOn(api, 'leave').mockReturnValue(undefined)
+  const user = userEvent.setup()
+  render(<App onLogout={onLogout} />)
+  await waitFor(() => expect(vi.mocked(api.options).mock.results[0]?.type).toBe('return'))
+  await user.click(await screen.findByRole('button', { name: 'Temporary chat' }))
+  await screen.findByRole('heading', { name: 'Temporary chat' })
+  return user
+}
+
+test('a temporary chat is listed nowhere, and ends when the person goes to another session', async () => {
+  const user = await chatting('idle')
+  expect(api.open).toHaveBeenCalledWith({ project: null, model: 'haiku', effort: 'medium', browser: undefined })
+  expect(location.pathname).toBe('/.temporary')
+  expect(screen.queryByText('Name a boat')).toBeNull()
+
+  await user.type(await screen.findByLabelText('Message'), 'Nautilus')
+  expect(JSON.stringify(localStorage)).not.toContain('Nautilus')
+  await user.click(screen.getByRole('button', { name: 'Clean the car.' }))
+  await waitFor(() => expect(api.close).toHaveBeenCalledExactlyOnceWith('t1'))
+  expect(location.pathname).toBe('/car/a1')
+})
+
+test('its button ends it too, and so does the page when it goes', async () => {
+  const user = await chatting('idle')
+  window.dispatchEvent(new Event('pagehide'))
+  expect(api.leave).toHaveBeenCalledExactlyOnceWith('t1')
+
+  await user.click(screen.getByRole('button', { name: 'Temporary chat', pressed: true }))
+  await waitFor(() => expect(api.close).toHaveBeenCalledExactlyOnceWith('t1'))
+  expect(location.pathname).toBe('/')
+  window.dispatchEvent(new Event('pagehide'))
+  expect(api.leave).toHaveBeenCalledTimes(1)
+})
+
+test('leaving a temporary chat at work is asked first, and it goes on when the person stays', async () => {
+  const user = await chatting('busy')
+  await user.click(screen.getByRole('button', { name: 'Clean the car.' }))
+  await user.click(await screen.findByRole('button', { name: 'Keep it' }))
+  expect(api.close).not.toHaveBeenCalled()
+  expect(screen.getByRole('heading', { name: 'Temporary chat' })).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: 'Clean the car.' }))
+  await user.click(await screen.findByRole('button', { name: 'Leave and erase' }))
+  await waitFor(() => expect(api.close).toHaveBeenCalledExactlyOnceWith('t1'))
+})
+
+test('logging out ends a temporary chat first, while the server still takes its word', async () => {
+  const out = vi.fn()
+  const user = await chatting('idle', out)
+  await user.click(screen.getByRole('button', { name: 'Log out' }))
+  await waitFor(() => expect(out).toHaveBeenCalledOnce())
+  expect(api.close).toHaveBeenCalledExactlyOnceWith('t1')
+  expect(vi.mocked(api.close).mock.invocationCallOrder[0]).toBeLessThan(out.mock.invocationCallOrder[0])
 })

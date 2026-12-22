@@ -67,9 +67,11 @@ tap brings them out on the side of the name.
 The address names what is shown: `/<project>/<session>` is that session, so a
 reload or a link opens it again, and `/<project>` opens a new session of the
 project, whose address then takes its place. Back and forward go through the
-sessions opened. An address that names nothing there leads to the start. The
-server answers any address a browser opens with the web, and a file the page
-asks for and the build lacks with 404.
+sessions opened. `/.temporary` opens a new temporary chat: no project has a
+hidden name. It is listed nowhere, and it ends when the person goes anywhere
+else, reloads or closes the page. An address that names nothing there leads to
+the start. The server answers any address a browser opens with the web, and a
+file the page asks for and the build lacks with 404.
 
 The projects at work go by name, by their last activity or by hand, as chosen
 beside New project; the pinned ones always first. By hand, a project is dragged

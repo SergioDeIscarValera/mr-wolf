@@ -78,6 +78,8 @@ export const api = {
   change: (id: string, change: SessionChange) =>
     call<SessionInfo>('PATCH', `/sessions/${id}`, change),
   close: (id: string) => call<void>('DELETE', `/sessions/${id}`),
+  /** Closes a session as the page goes away: the browser sends it with nobody left to hear the answer. */
+  leave: (id: string) => void fetch(`/api/sessions/${id}`, { method: 'DELETE', keepalive: true }),
   send: (id: string, command: Command) => call<void>('POST', `/sessions/${id}/commands`, command),
   /** Says a person is writing to the session, so its engine is up for the prompt. */
   wake: (id: string) => call<void>('POST', `/sessions/${id}/wake`),
