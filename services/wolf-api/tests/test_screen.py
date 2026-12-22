@@ -550,8 +550,15 @@ async def test_screen_the_start_leads_back_to_the_sessions_touched_last(tmp_path
         titles = f"{rows}.map((one) => one.querySelector('.truncate').textContent)"
         assert await screen.js(titles) == ["Job 6", "Job 4", "Job 3", "Job 2", "Job 1"]
 
-        # On a phone lying down there is less room than list: the start scrolls to its last row.
+        # A title longer than a phone is wide is cut short: nothing pushes the start sideways.
+        await stage.http.patch(f"/api/sessions/{made[4]}", json={"title": "A long job " * 5})
         await screen.phone()
+        await screen.page.call("Page.reload")
+        await screen.until(f"{rows}[1]?.textContent.includes('A long job')")
+        main = "document.querySelector('main')"
+        assert await screen.js(f"{main}.scrollWidth - {main}.clientWidth") == 0
+
+        # On a phone lying down there is less room than list: the start scrolls to its last row.
         await screen.page.call(
             "Emulation.setDeviceMetricsOverride",
             width=740,
@@ -560,8 +567,8 @@ async def test_screen_the_start_leads_back_to_the_sessions_touched_last(tmp_path
             mobile=True,
         )
         await screen.until("innerHeight === 360")
-        await screen.js("(document.querySelector('main').scrollTop = 1e6, true)")
-        await screen.until(f"{rows}[4].getBoundingClientRect().bottom <= innerHeight", seconds=3)
+        last = f"{rows}[4].getBoundingClientRect().bottom"
+        await screen.until(f"({main}.scrollTop = 1e6, {last} <= innerHeight)", seconds=3)
         assert await screen.js(f"{rows}[4].getBoundingClientRect().height") >= 44
         await screen.tap(f"{rows}[4]")
         await screen.until("!!by('p', 'Job 1 is done.')")
@@ -1199,6 +1206,16 @@ async def test_screen_what_came_before_loads_as_the_reader_goes_up_and_a_button_
         await screen.until("!!by('button', 'Go to the end: there is more')")
         over = f"{back}.getBoundingClientRect().bottom"
         assert await screen.js(f"{over} < {box}.getBoundingClientRect().bottom")
+
+        # It is out of the way of a reader who stands still: what is under it can be pressed.
+        shown = f"getComputedStyle({back}).opacity"
+        under = f"{back}.contains(document.elementFromPoint(...middle({back})))"
+        await screen.until(f"{shown} === '0'", seconds=4)
+        assert not await screen.js(under)
+        await screen.page.call(
+            "Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y, deltaX=0, deltaY=100
+        )
+        await screen.until(f"{shown} === '1' && {under}", seconds=1)
         await screen.press(back)
         await screen.until(f"gap({box}) <= 2 && !{back}", seconds=3)
         assert await screen.js("!!by('p', 'And the tyres.')")
