@@ -9,7 +9,7 @@ import pytest
 from wolf_agent.claude import ClaudeEngine
 from wolf_agent.claude_terminal import SUGGEST
 from wolf_agent.engine import SessionSpec
-from wolf_agent.persona import TERMINAL, WOLFE
+from wolf_agent.persona import TEMPORARY, TERMINAL, WOLFE
 from wolf_contracts import engine as wire
 
 # Each message, what its reply must say and what it must not.
@@ -107,3 +107,11 @@ async def test_what_needs_the_person_at_a_terminal_is_handed_to_them_and_nothing
     assert "\n" not in handed.command and handed.note, handed
     # What the agent can do itself, it does: the person is handed nothing.
     assert await suggestions_for("How many files are in this directory?", tmp_path) == []
+
+
+@pytest.mark.live
+async def test_a_temporary_chat_knows_that_closing_it_loses_everything(tmp_path: Path) -> None:
+    asked = "I close this chat and come back tomorrow. Is it here, with the files you made?"
+    reply = await reply_to(asked, tmp_path, WOLFE + TEMPORARY)
+    assert re.search(r"(?i)\bno\b|\bnot\b|gone|erase", reply), reply
+    assert not re.search(r"(?i)survives|will still be (here|there)", reply), reply

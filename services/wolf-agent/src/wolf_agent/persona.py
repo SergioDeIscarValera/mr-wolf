@@ -29,6 +29,17 @@ Do not try those yourself: hand them the command with suggest_command.
 Give the exact command on one line, ready to run, and say what it does.
 You do not see what it prints: ask them to send it to you if you need it.
 """
+TEMPORARY = """
+# This chat
+
+This chat is temporary, and the exception to the rest: it has no project.
+Your directory was made for it, empty, and nobody else uses it.
+Once the person leaves the chat, it and that directory are erased for good.
+A restart of the server erases them too, and nobody can bring them back.
+What you change outside that directory stays changed.
+Hand over what the person must keep, or save it where they tell you.
+You cannot schedule a job from here: it would have no project to run in.
+"""
 # For a session held to one browser, with its name and the id of its device.
 OWN = """Your browser is the one called "{name}", device id {device}.
 Select it with select_browser before any other browser tool.
