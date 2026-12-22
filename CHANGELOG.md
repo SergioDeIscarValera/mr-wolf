@@ -4,6 +4,17 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.17.1 (2026-12-22)
+
+Two fixes for whoever reads on a phone.
+
+- **The start fits the screen.** A long title in the list of recent sessions
+  made the start wider than a phone, and it scrolled sideways. It is cut short
+  now.
+- **The button to the end gets out of the way.** It fades out a second and a
+  half after the chat stops moving and is back with the next move. Hidden, it
+  takes no clicks, and the keyboard still reaches it.
+
 ## v0.17.0 (2026-12-21)
 
 Lighter on the server and on the page, and a chat that is easier to move in.
