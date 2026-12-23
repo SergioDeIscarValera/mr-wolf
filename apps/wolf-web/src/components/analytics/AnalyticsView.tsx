@@ -4,6 +4,7 @@ import { Briefcase } from '@/components/analytics/Briefcase'
 import { City } from '@/components/analytics/City'
 import { Clock } from '@/components/analytics/Clock'
 import { Currents } from '@/components/analytics/Currents'
+import { Reveal } from '@/components/analytics/Panel'
 import { Podium } from '@/components/analytics/Podium'
 import { River } from '@/components/analytics/River'
 import { Seismograph } from '@/components/analytics/Seismograph'
@@ -110,19 +111,37 @@ export function AnalyticsView() {
         ) : (
           <div className="space-y-4">
             <Tiles data={data} days={days} />
-            <City data={data} days={days} models={palette.models} />
-            <River data={data} days={days} models={palette.models} />
-            <Podium data={data} models={palette.models} />
+            <Reveal chapter={1} title={t('analytics.city')}>
+              <City data={data} days={days} models={palette.models} />
+            </Reveal>
+            <Reveal chapter={2} title={t('analytics.river')}>
+              <River data={data} days={days} models={palette.models} />
+            </Reveal>
+            <Reveal chapter={3} title={t('analytics.podium')}>
+              <Podium data={data} models={palette.models} />
+            </Reveal>
             <div className="grid gap-4 lg:grid-cols-2">
-              <Clock data={data} now={readAt ?? data.generated_at} />
-              <Arsenal data={data} />
+              <Reveal chapter={4} title={t('analytics.clock')}>
+                <Clock data={data} now={readAt ?? data.generated_at} />
+              </Reveal>
+              <Reveal chapter={5} title={t('analytics.arsenal')}>
+                <Arsenal data={data} />
+              </Reveal>
             </div>
-            <Seismograph data={data} />
+            <Reveal chapter={6} title={t('analytics.seismograph')}>
+              <Seismograph data={data} />
+            </Reveal>
             <div className="grid gap-4 lg:grid-cols-2">
-              <Currents data={data} projects={palette.projects} />
-              <Briefcase data={data} extensions={palette.extensions} />
+              <Reveal chapter={7} title={t('analytics.currents')}>
+                <Currents data={data} projects={palette.projects} />
+              </Reveal>
+              <Reveal chapter={8} title={t('analytics.briefcase')}>
+                <Briefcase data={data} extensions={palette.extensions} />
+              </Reveal>
             </div>
-            <Swarm data={data} models={palette.models} />
+            <Reveal chapter={9} title={t('analytics.swarm')}>
+              <Swarm data={data} models={palette.models} />
+            </Reveal>
           </div>
         )}
       </div>
