@@ -7,6 +7,7 @@ and nothing but the API talks to it.
 
 import asyncio
 import contextlib
+import html
 import json
 import logging
 import os
@@ -309,7 +310,12 @@ class ManagedBrowser:
     async def tabs(self) -> list[dict[str, Any]]:
         """Its pages, the one last brought forward first."""
         targets: list[dict[str, Any]] = await self._get("/json")
-        return [target for target in targets if target.get("type") == "page"]
+        # It writes the titles as for a page of its own: `Slim&#39;s`.
+        return [
+            target | {"title": html.unescape(target["title"])}
+            for target in targets
+            if target.get("type") == "page"
+        ]
 
     async def attach(self, tab: str) -> Cdp:
         for target in await self.tabs():

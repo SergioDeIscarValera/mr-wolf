@@ -3,8 +3,10 @@
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from typing import Any
+from urllib.parse import quote_plus
 
 from fastapi import APIRouter, Depends, WebSocket
 from pydantic import ValidationError
@@ -20,6 +22,7 @@ from wolf_contracts.api import (
     BROWSER_INPUT,
     Answer,
     BrowserClipboard,
+    BrowserCursor,
     BrowserDialog,
     BrowserInput,
     BrowserList,
@@ -30,6 +33,7 @@ from wolf_contracts.api import (
     Go,
     Key,
     Look,
+    OpenTab,
     Pick,
     Pointer,
     Room,
@@ -60,6 +64,14 @@ SEEN_WITHIN = 1.0
 LOOKS_AGAIN_WITHIN = 600.0
 # The smallest page a small room gets: below it no site is made to be read.
 LEAST = 320
+# How often the shape of the pointer is asked for while it moves.
+POINTS = 0.1
+# What is typed in the address bar: an address that says how to get there; the name of a host,
+# with its port and what comes after; and anything else, words to search for.
+WHOLE = re.compile(r"[a-z][a-z0-9+.-]*://|about:|data:|view-source:", re.IGNORECASE)
+HOST = re.compile(r"(\[[0-9a-f:]+\]|[\w-]+(?:\.[\w-]+)*)(:\d+)?([/?#].*)?", re.IGNORECASE)
+SITE = re.compile(r".+\.(?!local$|localhost$)[^\W\d][\w-]+", re.IGNORECASE)
+SEARCH = "https://duckduckgo.com/?q="
 POINTER = {"move": "mouseMoved", "down": "mousePressed", "up": "mouseReleased"}
 HISTORY = {"back": "history.back()", "forward": "history.forward()"}
 # What is selected on the page, in a field or out of one. Never what a password field holds.
@@ -74,9 +86,18 @@ SELECTED = """(() => {
 
 
 def address(typed: str) -> str:
-    """Where what was typed in the address bar goes: the web, unless it names its scheme."""
+    """Where what was typed in the address bar goes. A machine nearby, which has no name in the
+    web, is asked for without encryption: it seldom has it."""
     url = typed.strip()
-    return url if "://" in url else f"https://{url}"
+    if WHOLE.match(url):
+        return url
+    if host := HOST.fullmatch(url):
+        name, port, rest = host.groups()
+        if SITE.fullmatch(name):
+            return f"https://{url}"
+        if port or rest or name == "localhost" or name[0] == "[" or "." in name:
+            return f"http://{url}"
+    return SEARCH + quote_plus(url)
 
 
 def free(wolf: Context) -> bool:
@@ -101,6 +122,8 @@ class Viewing:
         self._attaching = asyncio.Lock()
         # Whether the viewer chose the tab themselves: then it is not changed under them.
         self._picked = False
+        # The tabs there were when last asked.
+        self._known: set[str] = set()
         self.room: Room | None = None
         # The size the page was given to fit the room, if any, and the biggest its pictures are,
         # once they were started so.
@@ -117,6 +140,9 @@ class Viewing:
         self.says = False
         self.looking = asyncio.Event()
         self.looking.set()
+        # Set when the pointer moved over the page, and where to.
+        self.moved = asyncio.Event()
+        self._at = (0.0, 0.0)
         # The tabs they closed: one that asks before it goes is shown to them.
         self._closing: set[str] = set()
         # The list of the page the viewer was last shown.
@@ -157,8 +183,12 @@ class Viewing:
 
     async def state(self, control: bool) -> BrowserState:
         tabs = await self._browser.tabs()
+        there = {tab["id"] for tab in tabs}
         follows = not control and not self._picked
-        if follows or self.tab not in {tab["id"] for tab in tabs}:
+        # What they pressed opened it and brought it forward, as a window to sign in does.
+        opened = self.driven() and bool(tabs) and tabs[0]["id"] in there - self._known
+        self._known = there
+        if follows or opened or self.tab not in there:
             # The one last brought forward: where the agent is, while it works; and what is
             # left when the one shown was closed.
             await self.show(tabs[0]["id"] if tabs else "")
@@ -167,7 +197,19 @@ class Viewing:
             self._picked = True
             await self.show(asks)
         self.stale = False
-        listed = [BrowserTab(id=tab["id"], title=tab["title"], url=tab["url"]) for tab in tabs]
+        pages = self._browser.pages
+        # Listed as they were opened: going from one to another moves none.
+        places = {tab: place for place, tab in enumerate(pages.tabs)}
+        tabs.sort(key=lambda tab: places.get(tab["id"], len(places)))
+        listed = [
+            BrowserTab(
+                id=tab["id"],
+                title=tab["title"],
+                url=tab["url"],
+                loading=tab["id"] in pages.loading,
+            )
+            for tab in tabs
+        ]
         return BrowserState(tabs=listed, tab=self.tab, control=control, dialog=self.dialog)
 
     @property
@@ -214,6 +256,12 @@ class Viewing:
         if self._pictures is not None:
             await self._pictures.start()
 
+    async def cursor(self) -> BrowserCursor | None:
+        """The shape the page gives the pointer where the viewer left it."""
+        if not self.tab or self.dialog:
+            return None
+        return BrowserCursor(shape=await under.cursor((await self.page())[0], *self._at))
+
     def driven(self) -> bool:
         """Whether the hand of the viewer is on the page."""
         return time.monotonic() - self._touched < HAND_STAYS
@@ -225,7 +273,7 @@ class Viewing:
             return await self._do(asked)
         finally:
             # Done, or not: either way the browser may have other tabs now.
-            if isinstance(asked, ShowTab | CloseTab | Go | SignIn):
+            if isinstance(asked, ShowTab | OpenTab | CloseTab | Go | SignIn):
                 self.told()
 
     async def _do(self, asked: BrowserInput) -> BrowserClipboard | BrowserList | None:
@@ -237,6 +285,10 @@ class Viewing:
             self._picked = True
             await self.show(asked.id)
             await self._browser.bring(asked.id)
+            return None
+        if isinstance(asked, OpenTab):
+            self._picked = True
+            await self.show(await self._browser.visit("about:blank"))
             return None
         if isinstance(asked, CloseTab):
             self._closing.add(asked.id)
@@ -282,6 +334,9 @@ class Viewing:
                     clickCount=asked.clicks,
                     modifiers=asked.modifiers,
                 )
+                if asked.kind == "move" and asked.button == "none":
+                    self._at = asked.x, asked.y
+                    self.moved.set()
             case Wheel():
                 await page.post(
                     "Input.dispatchMouseEvent",
@@ -322,6 +377,8 @@ class Viewing:
                 await page.post("Page.navigate", url=address(asked.url))
             case Go(to="reload"):
                 await page.post("Page.reload")
+            case Go(to="stop"):
+                await page.post("Page.stopLoading")
             case Go():
                 await page.post("Runtime.evaluate", expression=HISTORY[asked.to])
         return None
@@ -401,6 +458,20 @@ async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
             await _within(viewing.stirred, BEHIND)
 
 
+async def _point(socket: WebSocket, viewing: Viewing) -> None:
+    """Tells the viewer the shape of the pointer as it goes over the page, when it changes."""
+    told = None
+    while True:
+        await viewing.moved.wait()
+        viewing.moved.clear()
+        with contextlib.suppress(ApiError, TimeoutError, OSError, WebSocketDisconnect):
+            shape = await viewing.cursor()
+            if shape and shape != told:
+                await socket.send_text(shape.model_dump_json())
+                told = shape
+        await asyncio.sleep(POINTS)
+
+
 async def _follow(wolf: Context, viewing: Viewing) -> None:
     """Has whose turn it is looked at again as soon as a session starts or ends one."""
     with wolf.changes.listen() as changes:
@@ -468,6 +539,7 @@ async def view(socket: WebSocket, wolf: Wolf) -> None:
         showing = asyncio.create_task(_show(socket, wolf, viewing))
         taking = asyncio.create_task(_take(socket, wolf, viewing))
         following = asyncio.create_task(_follow(wolf, viewing))
+        pointing = asyncio.create_task(_point(socket, viewing))
         try:
             await asyncio.wait({showing, taking}, return_when=asyncio.FIRST_COMPLETED)
             broken = showing.exception() if showing.done() and not showing.cancelled() else None
@@ -477,6 +549,6 @@ async def view(socket: WebSocket, wolf: Wolf) -> None:
                 log.error("the view of the browser broke", exc_info=broken)
                 await socket.close(1011, "view_failed")
         finally:
-            for task in (showing, taking, following):
+            for task in (showing, taking, following, pointing):
                 task.cancel()
             await viewing.leave()

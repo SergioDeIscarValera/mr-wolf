@@ -128,8 +128,8 @@ take it skips the ones it missed.
 | `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
 | `cdp` | `Cdp`: one connection of the DevTools protocol, to the browser or to one of its pages |
 | `view` | The browser in a chat: its picture going out when it changes, a hand on it coming in |
-| `pages` | `Pages`: what the pages ask with windows of their own, heard as they do |
-| `under` | What is under a press on a page: a list, shown to the viewer instead of opened |
+| `pages` | `Pages`: what the pages say by themselves, that they load and what they ask |
+| `under` | What is under the pointer on a page: its shape there, and a list, shown to the viewer instead of opened |
 | `picture` | `Pictures`: the picture of a page as its browser draws it, no faster than it is looked at |
 | `terminal` | `Terminals`: the shell of each session, on a terminal of its own |
 | `console` | The terminal in a chat: what its shell says going out, what is typed coming in |
@@ -244,6 +244,13 @@ but only while no session is at work on the browser: it is the agent's until
 its turn ends or it stops to ask. Looking at another tab is always allowed.
 It is done in order and without waiting for the page to answer: a busy one
 holds nobody.
+
+Tabs are listed in the order they were opened, each saying whether it loads.
+One that opens because of what the viewer pressed, a window to sign in for
+one, is shown to them.
+What is typed as an address goes where any browser takes it: words to a search,
+a machine nearby over `http`, anything else over `https`. The shape of the
+pointer is asked of the page ten times a second at most, while it moves.
 
 A page also opens windows of its own, which are in no picture. A dialog,
 `alert`, `confirm`, `prompt` or the question before leaving, holds the page

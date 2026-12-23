@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import html
 import json
 import os
 import socket
@@ -60,6 +61,8 @@ class FakeBrowser:
         # hand does on them, as a page busy with something else.
         self.behind: set[str] = set()
         self.busy = False
+        # The shape a page gives the pointer, wherever it is.
+        self.cursor = "default"
         # The list under any press on a page, as the page tells of it.
         self.list: dict[str, Any] | None = None
         # The pages that do not close when they are told to: they `ask` first.
@@ -94,7 +97,9 @@ class FakeBrowser:
         socket = f"ws://127.0.0.1:{self._port}/devtools"
         worker = {"id": "w1", "type": "service_worker", "title": "", "url": "chrome-extension://x"}
         listed = [
-            page | {"type": "page", "webSocketDebuggerUrl": f"{socket}/page/{page['id']}"}
+            page
+            | {"type": "page", "title": html.escape(page["title"])}
+            | {"webSocketDebuggerUrl": f"{socket}/page/{page['id']}"}
             for page in self.pages
         ]
         answers: Any = {
@@ -121,6 +126,8 @@ class FakeBrowser:
             and params["expression"].find("closest('select')") > 0
         ):
             return {"result": {"type": "object", "objectId": "list"}}
+        if method == "Runtime.evaluate" and "cursor" in params["expression"]:
+            return {"result": {"type": "string", "value": self.cursor}}
         if method == "Runtime.callFunctionOn":
             return {"result": {"type": "object", "value": self.list}}
         if method == "Runtime.evaluate":
@@ -187,6 +194,12 @@ class FakeBrowser:
         for connection, heard in self._hearing.items():
             if heard == page:
                 await connection.send(json.dumps({"method": method, "params": params}))
+
+    async def load(self, page: str, method: str) -> None:
+        """A page starts to load or stops: `method` is how a browser says which."""
+        while page not in self._hearing.values():  # noqa: ASYNC110
+            await asyncio.sleep(0.005)
+        await self._say(page, method, {"frameId": page})
 
     async def ask(self, page: str, kind: str, message: str) -> None:
         """A page opens a dialog and does nothing else until it is answered."""
