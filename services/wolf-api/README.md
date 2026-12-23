@@ -84,6 +84,8 @@ take it skips the ones it missed.
   environment of their own. What runs in the terminal of a session is the session's too.
   The rest of what the deployment started, its browser and itself, is the deployment's.
 - **CPU** is counted in cores, as `top` does: 1.0 is one core busy for the whole second.
+- **Sleeping processes** that are neither a session's nor the deployment's are asked again
+  every five seconds, not at every reading: one that wakes up is listed that late at most.
 - **The control group** is where the kernel ends a process once the deployment holds more
   memory than its limit: the reading gives what it holds, the limit, and the share at which
   idle engines are let go.

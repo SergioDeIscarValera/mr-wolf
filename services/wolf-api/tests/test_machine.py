@@ -10,7 +10,15 @@ from fastapi.testclient import TestClient
 from wolf_agent.engine import MARK
 from wolf_api import memory
 from wolf_api.machine import devices, system
-from wolf_api.machine.processes import NOBODY, TICKS_A_SECOND, Owner, mark, owners, tasks
+from wolf_api.machine.processes import (
+    NOBODY,
+    RESTS,
+    TICKS_A_SECOND,
+    Listing,
+    Owner,
+    mark,
+    owners,
+)
 from wolf_api.machine.reader import Machine
 from wolf_api.machine.watch import Watch
 from wolf_api.terminal import Terminals
@@ -94,7 +102,35 @@ def test_parents_that_loop_into_each_other_are_nobodys_and_end() -> None:
 
 def test_a_name_with_spaces_and_brackets_is_read_whole(tmp_path: Path) -> None:
     process(tmp_path, 7, "Web Content (2)", 1, 0, 1)
-    assert [task.name for task in tasks(tmp_path)] == ["Web Content (2)"]
+    [task], _ = Listing(tmp_path).read(0, ())
+    assert task.name == "Web Content (2)"
+
+
+def test_a_sleeping_process_is_read_again_later_and_a_followed_one_every_time(
+    tmp_path: Path,
+) -> None:
+    listing, followed, stranger = Listing(tmp_path), 7, 8
+
+    def read(at: float, ticks: int) -> dict[int, float]:
+        for pid in (followed, stranger):
+            process(tmp_path, pid, "worker", 1, ticks, 1)
+        return listing.read(at, {followed})[1]
+
+    assert read(0, 0) == read(1, 0) == {followed: 0, stranger: 0}
+    assert read(2, TICKS_A_SECOND) == {followed: 1, stranger: 0}
+    # Its share is worked out over all the time it was not asked, not over the last second.
+    woken = read(1 + RESTS, TICKS_A_SECOND)
+    assert woken == {followed: 0, stranger: pytest.approx(1 / RESTS)}
+    # Awake, it is read every time.
+    assert read(2 + RESTS, 3 * TICKS_A_SECOND) == {followed: 2, stranger: 2}
+
+
+def test_a_pid_taken_again_is_another_process(tmp_path: Path) -> None:
+    listing = Listing(tmp_path)
+    process(tmp_path, 7, "old", 1, 9 * TICKS_A_SECOND, 1, started=1)
+    listing.read(0, {7})
+    process(tmp_path, 7, "new", 1, TICKS_A_SECOND, 1, started=2)
+    assert listing.read(1, {7})[1] == {7: 1}
 
 
 @pytest.mark.parametrize(

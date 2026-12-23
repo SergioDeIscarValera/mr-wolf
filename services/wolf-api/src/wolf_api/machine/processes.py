@@ -3,9 +3,10 @@ nobody's here."""
 
 import os
 import pwd
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 from wolf_agent.engine import MARK
 from wolf_api.machine.system import ROOT
@@ -14,10 +15,11 @@ PAGE = os.sysconf("SC_PAGE_SIZE")
 TICKS_A_SECOND = os.sysconf("SC_CLK_TCK")
 # The ancestors of every process: nothing is anybody's for having been started by them.
 ORIGINS = frozenset({0, 1})
+# How long a process that sleeps, and is nobody's here, goes without being read again.
+RESTS = 5.0
 
 
-@dataclass(frozen=True)
-class Task:
+class Task(NamedTuple):
     pid: int
     parent: int
     name: str
@@ -45,7 +47,7 @@ NOBODY = Owner()
 STAT = 4096
 
 
-def _task(proc: str, pid: str) -> Task | None:
+def _task(proc: str, pid: int) -> Task | None:
     # Read raw: a reading lists every process each second, and the decoding `Path` does for
     # each file costs more than the kernel takes to write it.
     try:
@@ -62,7 +64,7 @@ def _task(proc: str, pid: str) -> Task | None:
     head, _, rest = line.rpartition(b")")
     fields = rest.split()
     return Task(
-        pid=int(pid),
+        pid=pid,
         parent=int(fields[1]),
         name=head.partition(b"(")[2].decode(errors="replace"),
         started=int(fields[19]),
@@ -71,15 +73,62 @@ def _task(proc: str, pid: str) -> Task | None:
     )
 
 
-def tasks(root: Path = ROOT) -> list[Task]:
-    """Every process the machine lists, but the ones that ended while it was read."""
-    proc = str(root / "proc")
-    try:
-        with os.scandir(proc) as entries:
-            pids = [entry.name for entry in entries if entry.name.isdigit()]
-    except OSError:
-        return []
-    return [task for pid in pids if (task := _task(proc, pid))]
+class _Known(NamedTuple):
+    task: Task
+    at: float
+    # In cores, since the reading before it. None: this was its first, and nothing tells.
+    cpu: float | None
+
+
+class Listing:
+    """Every process of the machine, one reading after another, and the CPU each one takes.
+
+    Asking the kernel for each process is most of what a reading costs, and most of them
+    sleep: one that does, and that nobody follows, is asked again only every `RESTS` seconds,
+    and its CPU is then worked out over the time since it was last asked."""
+
+    def __init__(self, root: Path = ROOT) -> None:
+        self._proc = str(root / "proc")
+        self._known: dict[int, _Known] = {}
+        self._at: float | None = None
+
+    def read(self, at: float, followed: Container[int]) -> tuple[list[Task], dict[int, float]]:
+        """The processes at the moment `at` and the CPU of each by pid, in cores. Those in
+        `followed` are read whether they sleep or not."""
+        try:
+            with os.scandir(self._proc) as entries:
+                pids = [int(entry.name) for entry in entries if entry.name.isdigit()]
+        except OSError:
+            pids = []
+        known = {
+            pid: found
+            for pid in pids
+            if (found := self._resting(pid, at, followed) or self._ask(pid, at))
+        }
+        self._known, self._at = known, at
+        return [one.task for one in known.values()], {
+            pid: one.cpu or 0.0 for pid, one in known.items()
+        }
+
+    def _resting(self, pid: int, at: float, followed: Container[int]) -> _Known | None:
+        last = self._known.get(pid)
+        if last and last.cpu == 0 and at - last.at < RESTS and pid not in followed:
+            return last
+        return None
+
+    def _ask(self, pid: int, at: float) -> _Known | None:
+        """None: it ended while the others were read."""
+        if not (task := _task(self._proc, pid)):
+            return None
+        last = self._known.get(pid)
+        if last and last.task.started == task.started:
+            since, spent = last.at, task.ticks - last.task.ticks
+        elif self._at is not None:
+            # Started since the last reading: so was every tick it spent.
+            since, spent = self._at, task.ticks
+        else:
+            return _Known(task, at, None)
+        return _Known(task, at, max(spent, 0) / TICKS_A_SECOND / max(at - since, 1e-3))
 
 
 def mark(pid: int, root: Path = ROOT) -> str | None:

@@ -28,7 +28,7 @@ def held(pid: int, root: Path = ROOT) -> list[int]:
         with os.scandir(root / "proc" / str(pid) / "fd") as entries:
             for entry in entries:
                 try:
-                    target = str(Path(entry.path).readlink())
+                    target = os.readlink(entry.path)  # noqa: PTH115 - half the cost
                 except OSError:
                     continue
                 if target.startswith(DEVICES):

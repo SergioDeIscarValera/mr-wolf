@@ -44,12 +44,13 @@ class DrmCard:
 
     name: str
     device: Path
+    sensors: Path | None
 
     def readings(self) -> list[GpuReading]:
         return [self.read()]
 
     def read(self) -> GpuReading:
-        sensors = next(self.device.glob("hwmon/hwmon*"), None)
+        sensors = self.sensors
         busy = _integer(self.device / "gpu_busy_percent")
         microwatts = sensors and (
             _integer(sensors / "power1_average") or _integer(sensors / "power1_input")
@@ -74,7 +75,8 @@ def drm_cards(root: Path = ROOT, lists: Iterable[Path] = PCI_IDS) -> list[DrmCar
         vendor, model = text(device / "vendor").strip(), text(device / "device").strip()
         made_by = VENDORS.get(vendor, "GPU")
         name = pci_name(vendor, model, lists)
-        cards.append(DrmCard(f"{made_by} {name}" if name else f"{made_by} {model}", device))
+        sensors = next(device.glob("hwmon/hwmon*"), None)
+        cards.append(DrmCard(f"{made_by} {name or model}", device, sensors))
     return cards
 
 
