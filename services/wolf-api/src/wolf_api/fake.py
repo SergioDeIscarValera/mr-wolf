@@ -26,6 +26,11 @@ def _hold(profile: Path) -> None:
     (profile / LOCK).symlink_to(f"{socket.gethostname()}-{os.getpid()}")
 
 
+def _created(target: str, kind: str, url: str) -> dict[str, Any]:
+    info = {"targetId": target, "type": kind, "url": url}
+    return {"method": "Target.targetCreated", "params": {"targetInfo": info}}
+
+
 class FakeBrowser:
     """What a browser answers on its debugging port: its pages, and calls on each of them.
 
@@ -55,6 +60,14 @@ class FakeBrowser:
         # hand does on them, as a page busy with something else.
         self.behind: set[str] = set()
         self.busy = False
+        # The list under any press on a page, as the page tells of it.
+        self.list: dict[str, Any] | None = None
+        # The pages that do not close when they are told to: they `ask` first.
+        self.unsaved: set[str] = set()
+        # The pages that ask something and stand still, and who hears of each page and of all.
+        self._asking: set[str] = set()
+        self._hearing: dict[ServerConnection, str] = {}
+        self._finding: set[ServerConnection] = set()
         self._workers: set[ServerConnection] = set()
         # Who is sent the pictures of a page, and how many of them the browser waits to hear of.
         self._drawing: dict[ServerConnection, asyncio.Task[None]] = {}
@@ -98,8 +111,18 @@ class FakeBrowser:
             tab = f"n{self._opened}"
             self.pages.insert(0, {"id": tab, "title": "", "url": params["url"]})
             return {"targetId": tab}
+        if method == "Target.activateTarget":
+            self.behind.discard(params["targetId"])
         if method == "Page.captureScreenshot":
             return {"data": base64.b64encode(self.pictures.get(page, b"")).decode()}
+        if (
+            method == "Runtime.evaluate"
+            and self.list
+            and params["expression"].find("closest('select')") > 0
+        ):
+            return {"result": {"type": "object", "objectId": "list"}}
+        if method == "Runtime.callFunctionOn":
+            return {"result": {"type": "object", "value": self.list}}
         if method == "Runtime.evaluate":
             return {"result": {"type": "string", "value": self.selected}}
         return {}
@@ -107,11 +130,12 @@ class FakeBrowser:
     async def _draw(self, connection: ServerConnection, page: str) -> None:
         """Sends the picture of a page as it is and each time it changes. As a real one does, it
         skips the ones that come while it waits to hear of those before."""
-        drawn = None
-        if page in self.behind:
-            unseen = {"method": "Page.screencastVisibilityChanged", "params": {"visible": False}}
-            await connection.send(json.dumps(unseen))
+        drawn, seen = None, True
         while True:
+            if seen != (page not in self.behind):
+                seen = not seen
+                shown = {"method": "Page.screencastVisibilityChanged", "params": {"visible": seen}}
+                await connection.send(json.dumps(shown))
             picture = self.pictures.get(page, b"")
             if picture != drawn and (drawn is None or page not in self.behind):
                 drawn = picture
@@ -138,14 +162,39 @@ class FakeBrowser:
             self._drawing.pop(connection).cancel()
             del self._owed[connection]
 
-    def _then(self, page: str, method: str) -> dict[str, Any] | None:
+    async def _then(self, connection: ServerConnection, page: str, method: str) -> None:
         """What it says unasked once a call is answered."""
-        if method == "Target.setDiscoverTargets" and self.signed_in is not None:
-            target = {"targetId": "w1", "type": "service_worker", "url": WORKER}
-            return {"method": "Target.targetCreated", "params": {"targetInfo": target}}
-        if method == "Runtime.evaluate" and page == "w1":
-            return self._says()
-        return None
+        if method == "Target.setDiscoverTargets":
+            self._finding.add(connection)
+            targets = [_created(one["id"], "page", one["url"]) for one in self.pages]
+            if self.signed_in is not None:
+                targets.append(_created("w1", "service_worker", WORKER))
+            for target in targets:
+                await connection.send(json.dumps(target))
+        elif method == "Target.createTarget":
+            for finding in self._finding:
+                opened = self.pages[0]
+                await finding.send(json.dumps(_created(opened["id"], "page", opened["url"])))
+        elif method == "Runtime.evaluate" and page == "w1":
+            await connection.send(json.dumps(self._says()))
+        elif method == "Page.enable":
+            self._hearing[connection] = page
+        elif method == "Page.handleJavaScriptDialog":
+            self._asking.discard(page)
+            await self._say(page, "Page.javascriptDialogClosed", {"result": True})
+
+    async def _say(self, page: str, method: str, params: dict[str, Any]) -> None:
+        for connection, heard in self._hearing.items():
+            if heard == page:
+                await connection.send(json.dumps({"method": method, "params": params}))
+
+    async def ask(self, page: str, kind: str, message: str) -> None:
+        """A page opens a dialog and does nothing else until it is answered."""
+        while page not in self._hearing.values():  # noqa: ASYNC110
+            await asyncio.sleep(0.005)
+        self._asking.add(page)
+        params = {"type": kind, "message": message, "defaultPrompt": "Wolf"}
+        await self._say(page, "Page.javascriptDialogOpening", params)
 
     def _says(self) -> dict[str, Any]:
         payload = str(self.signed_in).lower()
@@ -165,22 +214,26 @@ class FakeBrowser:
             async for raw in connection:
                 call = json.loads(raw)
                 result = self._answer(page, call["method"], call.get("params", {}))
-                if call["method"] == "Page.close":
+                if call["method"] == "Page.close" and page not in self.unsaved:
                     self.pages = [one for one in self.pages if one["id"] != page]
                 # Told last: whoever waits for a call finds what it did already done. What is
                 # asked of the extension is not done on any page.
                 if page != "w1":
                     self.calls.append((call["method"], call.get("params", {})))
                 self._stream(connection, page, call["method"])
-                if self.busy and call["method"].startswith("Input."):
+                if self.busy and call["method"].startswith(("Input.", "Runtime.")):
+                    continue
+                answered = call["method"] in ("Page.handleJavaScriptDialog", "Page.close")
+                if page in self._asking and not answered:
                     continue
                 await connection.send(json.dumps({"id": call["id"], "result": result}))
-                if said := self._then(page, call["method"]):
-                    await connection.send(json.dumps(said))
+                await self._then(connection, page, call["method"])
                 if call["method"] == "Browser.close":
                     self._leave()
         finally:
             self._workers.discard(connection)
+            self._finding.discard(connection)
+            self._hearing.pop(connection, None)
             self._stream(connection, page, "gone")
 
     def _leave(self) -> None:

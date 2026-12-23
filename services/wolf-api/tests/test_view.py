@@ -107,6 +107,7 @@ def test_what_the_viewer_does_on_the_picture_is_done_on_the_page(
         assert done(client, fake, "Input.insertText") == {"text": "pasted"}
         viewing.send_json({"type": "go", "url": "example.org/wolf"})
         assert done(client, fake, "Page.navigate") == {"url": "https://example.org/wolf"}
+        fake.calls.clear()
         viewing.send_json({"type": "go", "to": "back"})
         assert done(client, fake, "Runtime.evaluate") == {"expression": "history.back()"}
         # Something that is not an input is not acted on and does not end the view.
@@ -136,6 +137,57 @@ def test_what_the_viewer_copies_or_cuts_is_sent_back_for_their_own_clipboard(
         assert viewing.receive_bytes() == b"cut"
 
 
+def test_what_a_page_asks_is_the_viewers_to_answer_even_while_the_agent_has_the_browser(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    session = client.post("/sessions", json={"project": "car", "browser": "server"}).json()["id"]
+    client.post(f"/sessions/{session}/commands", json={"type": "prompt", "text": "Go."})
+    with client.websocket_connect("/browser") as viewing:
+        assert viewing.receive_json()["dialog"] is None
+        viewing.receive_bytes()
+        assert client.portal is not None
+        client.portal.call(fake.ask, "t1", "prompt", "Who solves problems?")
+        asks = {"kind": "prompt", "message": "Who solves problems?", "text": "Wolf"}
+        assert viewing.receive_json()["dialog"] == asks
+
+        # Whoever comes later is asked too, and by a page that no longer answers anything.
+        with client.websocket_connect("/browser") as late:
+            assert late.receive_json()["dialog"] == asks
+
+        viewing.send_json({"type": "answer", "accept": True, "text": "Mr. Wolf"})
+        answer = {"accept": True, "promptText": "Mr. Wolf"}
+        assert done(client, fake, "Page.handleJavaScriptDialog") == answer
+        assert viewing.receive_json()["dialog"] is None
+        fake.pictures["t1"] = b"after"
+        assert viewing.receive_bytes() == b"after"
+
+
+def test_a_list_pressed_on_the_page_is_the_viewers_to_pick_from(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    offered = {
+        "options": [{"label": "Cream"}, {"label": "Sugar", "group": "Lots of"}],
+        "chosen": 0,
+        **{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.05},
+    }
+    press = {"type": "pointer", "kind": "down", "x": 0.2, "y": 0.2, "button": "left", "clicks": 1}
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        fake.list = offered
+        viewing.send_json(press)
+        said = viewing.receive_json()
+        assert (said["type"], said["options"][1]["group"]) == ("list", "Lots of")
+        viewing.send_json({"type": "pick", "option": 1})
+        while True:
+            picked = done(client, fake, "Runtime.callFunctionOn")
+            if picked.get("arguments") == [{"value": 1}]:
+                break
+            fake.calls.pop(0)
+        # The browser never opened its own, which nobody would have seen.
+        assert "Input.dispatchMouseEvent" not in [called for called, _ in fake.calls]
+
+
 def test_the_browser_is_the_agents_while_a_session_works_on_it_and_the_viewers_when_it_asks(
     client: TestClient, fake: FakeBrowser, engine: FakeEngine
 ) -> None:
@@ -150,7 +202,7 @@ def test_the_browser_is_the_agents_while_a_session_works_on_it_and_the_viewers_w
         assert viewing.receive_json()["control"] is False
         viewing.send_json({"type": "text", "text": "mine"})
         viewing.send_json({"type": "tab", "id": "t1"})
-        done(client, fake, "Page.bringToFront")
+        assert done(client, fake, "Target.activateTarget") == {"targetId": "t1"}
         assert "Input.insertText" not in [called for called, _ in fake.calls]
 
         # It stops to ask: now it is the person's turn.
@@ -191,6 +243,22 @@ def test_a_viewer_closes_a_tab_when_the_browser_is_theirs(
         viewing.send_json({"type": "close", "id": "t2"})
         done(client, fake, "Page.close")
         assert [page["id"] for page in fake.pages] == ["t1"]
+
+
+def test_a_tab_that_asks_before_it_closes_is_shown_to_the_viewer_who_closed_it(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    fake.pages.append({"id": "t2", "title": "Unsaved", "url": "https://oil.example/"})
+    fake.unsaved = {"t2"}
+    with client.websocket_connect("/browser") as viewing:
+        assert viewing.receive_json()["tab"] == "t1"
+        viewing.receive_bytes()
+        viewing.send_json({"type": "close", "id": "t2"})
+        done(client, fake, "Page.close")
+        assert client.portal is not None
+        client.portal.call(fake.ask, "t2", "beforeunload", "")
+        said = viewing.receive_json()
+        assert (said["tab"], said["dialog"]["kind"]) == ("t2", "beforeunload")
 
 
 def test_a_viewer_of_a_browser_with_no_page_opens_one_by_going_somewhere(
@@ -314,6 +382,15 @@ def test_a_page_behind_another_tab_is_looked_at_as_it_is_not_drawn(
         assert viewing.receive_bytes() == b"first"
         fake.pictures["t1"] = b"second"
         assert viewing.receive_bytes() == b"second"
+
+        # A hand on it brings it forward, where it is drawn and a press lands where it is seen.
+        fake.calls.clear()
+        press = {"type": "pointer", "kind": "down", "x": 0.5, "y": 0.5, "button": "left"}
+        viewing.send_json(press)
+        assert done(client, fake, "Target.activateTarget") == {"targetId": "t1"}
+        fake.pictures["t1"] = b"third"
+        assert viewing.receive_bytes() == b"third"
+        assert done(client, fake, "Page.screencastFrameAck")
 
 
 def test_nothing_is_sent_to_a_viewer_who_does_not_look_until_they_do(

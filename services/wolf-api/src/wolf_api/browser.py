@@ -20,6 +20,7 @@ from typing import Any, Protocol
 
 from wolf_api.cdp import Cdp
 from wolf_api.errors import ApiError
+from wolf_api.pages import Pages
 
 log = logging.getLogger(__name__)
 # On no screen: on the one of the machine it draws nothing while that is locked or off.
@@ -215,8 +216,10 @@ class ManagedBrowser:
         self.changed: Callable[[], None] = lambda: None
         self._listening: asyncio.Task[None] | None = None
         self._opening = asyncio.Lock()
-        # Who is looking at it or driving it by hand, and when somebody last needed it.
-        self._holders = 0
+        # What to call to tell each who looks at it or drives it by hand that its pages said
+        # something, and when somebody last needed it.
+        self._holders: list[Callable[[], None]] = []
+        self.pages = Pages(self._tell)
         self._used = time.monotonic()
 
     @property
@@ -314,6 +317,11 @@ class ManagedBrowser:
                 return await Cdp.open(target["webSocketDebuggerUrl"])
         raise ApiError(404, "tab_not_found", "That tab is not open any more.")
 
+    async def bring(self, tab: str) -> None:
+        """Brings one of its pages to the front, also one that answers nothing."""
+        async with self._door() as door:
+            await door.call("Target.activateTarget", targetId=tab)
+
     async def shut(self, tab: str) -> None:
         """Closes one of its pages, the last one too: it stays open with none."""
         page = await self.attach(tab)
@@ -335,14 +343,19 @@ class ManagedBrowser:
                 await self.shut(page["id"])
 
     @contextlib.contextmanager
-    def held(self) -> Iterator[None]:
-        """While somebody watches it, it stays open."""
-        self._holders += 1
+    def held(self, told: Callable[[], None] = lambda: None) -> Iterator[None]:
+        """While somebody watches it, it stays open, and they are `told` when its pages say
+        something."""
+        self._holders.append(told)
         try:
             yield
         finally:
-            self._holders -= 1
+            self._holders.remove(told)
             self._used = time.monotonic()
+
+    def _tell(self) -> None:
+        for told in self._holders:
+            told()
 
     async def close(self) -> None:
         signing_in, process, self._process = self.signing_in, self._process, None
@@ -376,44 +389,49 @@ class ManagedBrowser:
                 await self.close()
 
     async def _listen(self) -> None:
-        """Hears each start of the worker of its Claude extension, which says whether it is
-        signed in then and whenever that changes. Ends with the browser."""
-        workers: asyncio.Queue[str] = asyncio.Queue()
+        """Hears each of its pages from when it opens, and each start of the worker of its
+        Claude extension, which says whether it is signed in then and whenever that changes.
+        Ends with the browser."""
+        found: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
 
         def started(method: str, params: dict[str, Any]) -> None:
             target = params.get("targetInfo", {})
-            ours = target.get("type") == "service_worker" and target["url"].startswith(EXTENSION)
+            ours = target.get("type") == "page" or target.get("url", "").startswith(EXTENSION)
             if method == "Target.targetCreated" and ours:
-                workers.put_nowait(target["targetId"])
+                found.put_nowait(target)
 
         with contextlib.suppress(ApiError, OSError):
-            async with self._door() as door:
+            async with self._door() as door, asyncio.TaskGroup() as hearing:
                 door.heard = started
                 # A browser that leaves by itself ends the listening, as a closed one does.
                 ending = asyncio.create_task(door.gone.wait())
-                ending.add_done_callback(lambda _: workers.put_nowait(""))
-                only = [{"type": "service_worker"}]
+                ending.add_done_callback(lambda _: found.put_nowait({}))
+                only = [{"type": "service_worker"}, {"type": "page"}]
                 await door.call("Target.setDiscoverTargets", discover=True, filter=only)
-                while target := await workers.get():
-                    # A worker gone before it was listened to: the next one says it.
-                    with contextlib.suppress(ApiError):
-                        await self._hear(target)
+                while target := await found.get():
+                    link = f"ws://127.0.0.1:{self._port}/devtools/page/{target['targetId']}"
+                    page = target["type"] == "page"
+                    hearing.create_task(
+                        self.pages.listen(target["targetId"], link) if page else self._hear(link)
+                    )
 
-    async def _hear(self, target: str) -> None:
+    async def _hear(self, link: str) -> None:
         """Listens to one worker of the extension until it is gone."""
-        worker = await Cdp.open(f"ws://127.0.0.1:{self._port}/devtools/page/{target}")
 
         def said(method: str, params: dict[str, Any]) -> None:
             if method == "Runtime.bindingCalled" and params.get("name") == BINDING:
                 self._heard(params.get("payload") == "true")
 
-        worker.heard = said
-        try:
-            await worker.call("Runtime.addBinding", name=BINDING)
-            await worker.call("Runtime.evaluate", expression=SAYS_SIGNED_IN)
-            await worker.gone.wait()
-        finally:
-            await worker.close()
+        # A worker gone before it was listened to: the next one says it.
+        with contextlib.suppress(ApiError, OSError):
+            worker = await Cdp.open(link)
+            worker.heard = said
+            try:
+                await worker.call("Runtime.addBinding", name=BINDING)
+                await worker.call("Runtime.evaluate", expression=SAYS_SIGNED_IN)
+                await worker.gone.wait()
+            finally:
+                await worker.close()
 
     def _heard(self, signed_in: bool) -> None:
         self._drop_pending_sign_out()

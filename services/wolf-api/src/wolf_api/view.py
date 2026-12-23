@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, WebSocket
 from pydantic import ValidationError
 from starlette.websockets import WebSocketDisconnect
 
+from wolf_api import under
 from wolf_api.browser import ManagedBrowser
 from wolf_api.cdp import Cdp
 from wolf_api.context import Context, Wolf, require_login
@@ -17,8 +18,11 @@ from wolf_api.errors import ApiError
 from wolf_api.picture import Pictures
 from wolf_contracts.api import (
     BROWSER_INPUT,
+    Answer,
     BrowserClipboard,
+    BrowserDialog,
     BrowserInput,
+    BrowserList,
     BrowserState,
     BrowserStatus,
     BrowserTab,
@@ -26,6 +30,7 @@ from wolf_contracts.api import (
     Go,
     Key,
     Look,
+    Pick,
     Pointer,
     Room,
     Seen,
@@ -112,8 +117,10 @@ class Viewing:
         self.says = False
         self.looking = asyncio.Event()
         self.looking.set()
-        # What the viewer copied or cut last, until they are sent it.
-        self.copied = ""
+        # The tabs they closed: one that asks before it goes is shown to them.
+        self._closing: set[str] = set()
+        # The list of the page the viewer was last shown.
+        self._list = ""
 
     async def page(self) -> tuple[Cdp, Pictures]:
         """The connection to the tab shown, and its pictures."""
@@ -155,9 +162,23 @@ class Viewing:
             # The one last brought forward: where the agent is, while it works; and what is
             # left when the one shown was closed.
             await self.show(tabs[0]["id"] if tabs else "")
+        for asks in self._closing & self._browser.pages.asking.keys():
+            self._closing.remove(asks)
+            self._picked = True
+            await self.show(asks)
         self.stale = False
         listed = [BrowserTab(id=tab["id"], title=tab["title"], url=tab["url"]) for tab in tabs]
-        return BrowserState(tabs=listed, tab=self.tab, control=control)
+        return BrowserState(tabs=listed, tab=self.tab, control=control, dialog=self.dialog)
+
+    @property
+    def dialog(self) -> BrowserDialog | None:
+        """What the page shown asks. Until it is answered it does nothing else."""
+        return self._browser.pages.asking.get(self.tab)
+
+    def told(self) -> None:
+        """The pages of the browser said something."""
+        self.stale = True
+        self.stirred.set()
 
     async def fit(self, control: bool) -> None:
         """Gives the page the size of the room of a viewer who may drive it and wants it so,
@@ -197,44 +218,61 @@ class Viewing:
         """Whether the hand of the viewer is on the page."""
         return time.monotonic() - self._touched < HAND_STAYS
 
-    async def act(self, asked: BrowserInput) -> None:
-        """Does on the tab shown what the viewer did on its picture."""
+    async def act(self, asked: BrowserInput) -> BrowserClipboard | BrowserList | None:
+        """Does on the tab shown what the viewer did on its picture, and returns what they are
+        to be told of it."""
         try:
-            await self._do(asked)
+            return await self._do(asked)
         finally:
             # Done, or not: either way the browser may have other tabs now.
             if isinstance(asked, ShowTab | CloseTab | Go | SignIn):
-                self.stale = True
-                self.stirred.set()
+                self.told()
 
-    async def _do(self, asked: BrowserInput) -> None:
+    async def _do(self, asked: BrowserInput) -> BrowserClipboard | BrowserList | None:
         if isinstance(asked, Room):
             self.room = asked
             self.stirred.set()
-            return
+            return None
         if isinstance(asked, ShowTab):
             self._picked = True
             await self.show(asked.id)
-            await (await self.page())[1].ask("Page.bringToFront")
-            return
+            await self._browser.bring(asked.id)
+            return None
         if isinstance(asked, CloseTab):
+            self._closing.add(asked.id)
             await self._browser.shut(asked.id)
-            return
+            return None
         if isinstance(asked, SignIn):
             self._picked = True
             await self.show(await self._browser.sign_in())
-            return
+            return None
+        if isinstance(asked, Answer):
+            await self._browser.pages.answer(self.tab, asked.accept, asked.text)
+            return None
+        if self.dialog:
+            return None
         self._touched = time.monotonic()
         self.hand.set()
         if not self.tab:
             # With no page open, going somewhere opens one.
             if isinstance(asked, Go) and asked.to == "address":
                 await self.show(await self._browser.visit(address(asked.url)))
-            return
+            return None
         page, pictures = await self.page()
+        if pictures.behind:
+            # A hand on a page brings it forward: behind another it is not drawn as it changes.
+            await self._browser.bring(self.tab)
         width, height = pictures.size
+        if not width and isinstance(asked, Pointer | Wheel):
+            # Where on the page it is, only a picture of it says.
+            return None
         match asked:
             case Pointer():
+                if asked.kind == "down" and asked.button == "left":
+                    with contextlib.suppress(TimeoutError):
+                        if found := await under.find(page, asked.x, asked.y):
+                            self._list, offered = found
+                            return offered
                 await page.post(
                     "Input.dispatchMouseEvent",
                     type=POINTER[asked.kind],
@@ -262,11 +300,11 @@ class Viewing:
                 }
                 if asked.kind == "up":
                     await page.post("Input.dispatchKeyEvent", type="keyUp", **fields)
-                    return
+                    return None
+                copied = ""
                 if {"copy", "cut"} & set(asked.commands):
-                    found = await pictures.ask("Runtime.evaluate", expression=SELECTED)
-                    self.copied = found["result"].get("value") or self.copied
-                    self.stirred.set()
+                    said = await pictures.ask("Runtime.evaluate", expression=SELECTED)
+                    copied = said["result"].get("value", "")
                 if asked.commands:
                     fields["commands"] = asked.commands
                 if asked.text:
@@ -275,6 +313,9 @@ class Viewing:
                     )
                 else:
                     await page.post("Input.dispatchKeyEvent", type="rawKeyDown", **fields)
+                return BrowserClipboard(text=copied) if copied else None
+            case Pick():
+                await under.pick(page, self._list, asked.option)
             case TypeText():
                 await page.post("Input.insertText", text=asked.text)
             case Go(to="address"):
@@ -283,6 +324,7 @@ class Viewing:
                 await page.post("Page.reload")
             case Go():
                 await page.post("Runtime.evaluate", expression=HISTORY[asked.to])
+        return None
 
 
 async def _within(event: asyncio.Event, seconds: float) -> bool:
@@ -329,9 +371,6 @@ async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
                     await socket.close(UNWATCHED, "unwatched")
                     return
                 await viewing.again()
-            if viewing.copied:
-                copied, viewing.copied = viewing.copied, ""
-                await socket.send_text(BrowserClipboard(text=copied).model_dump_json())
             # Whose turn it is costs nothing to know, and is said the moment it changes.
             turn = free(wolf)
             if viewing.stale or turn != control or time.monotonic() - looked >= STATE_EVERY:
@@ -340,6 +379,10 @@ async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
                 if state != said:
                     await socket.send_text(state)
                     said = state
+            if viewing.dialog:
+                # Said to the viewer already. There is no picture until it is answered.
+                await _within(viewing.stirred, rest)
+                continue
             await viewing.fit(turn)
             pictures = await viewing.pictures()
             if viewing.stale:
@@ -367,10 +410,10 @@ async def _follow(wolf: Context, viewing: Viewing) -> None:
 
 
 def _always(asked: BrowserInput) -> bool:
-    """What is the viewer's to do whoever has the browser: how they look at it, and letting go
-    of what they pressed while it was theirs."""
+    """What is the viewer's to do whoever has the browser: how they look at it, letting go of
+    what they pressed while it was theirs, and answering a page, which holds an agent too."""
     lets_go = isinstance(asked, Pointer | Key) and asked.kind == "up"
-    return lets_go or isinstance(asked, ShowTab | Room)
+    return lets_go or isinstance(asked, ShowTab | Room | Answer)
 
 
 async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
@@ -394,8 +437,9 @@ async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
                 viewing.looking.clear()
             viewing.stirred.set()
         elif _always(asked) or free(wolf):
-            with contextlib.suppress(ApiError, TimeoutError, OSError):
-                await viewing.act(asked)
+            with contextlib.suppress(ApiError, TimeoutError, OSError, WebSocketDisconnect):
+                if said := await viewing.act(asked):
+                    await socket.send_text(said.model_dump_json())
 
 
 @router.get("/browser/status")
@@ -414,7 +458,7 @@ async def view(socket: WebSocket, wolf: Wolf) -> None:
         return
     viewing = Viewing(browser)
     # While somebody watches, it stays open. Watching also opens it.
-    with browser.held():
+    with browser.held(viewing.told):
         try:
             # A person who signs in and comes back finds it as they left it.
             await browser.open(keep=True)
