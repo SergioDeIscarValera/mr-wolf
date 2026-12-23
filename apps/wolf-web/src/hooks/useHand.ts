@@ -55,6 +55,8 @@ export function useHand(on: boolean, send: (input: BrowserInput) => void, board:
   const waiting = useRef<{ move?: Pointer; wheel?: Wheel; frame: number }>({ frame: 0 })
   const last = useRef({ at: 0, x: 0, y: 0, button: '', clicks: 0 })
   const finger = useRef<{ id: number; x: number; y: number; does: 'nothing' | 'scrolls' | 'holds'; holds?: ReturnType<typeof setTimeout> }>(undefined)
+  // Whether a press of the pointer was sent and not let go of yet.
+  const pressed = useRef(false)
   const written = useRef(FILLER)
   useEffect(() => {
     const asked = waiting.current
@@ -92,10 +94,15 @@ export function useHand(on: boolean, send: (input: BrowserInput) => void, board:
     const near = Math.hypot(at.clientX - x, at.clientY - y) < NEAR
     const again = button === before && near && performance.now() - when < AGAIN_MS
     last.current = { at: performance.now(), x: at.clientX, y: at.clientY, button, clicks: again ? clicks + 1 : 1 }
+    pressed.current = true
     now({ type: 'pointer', kind: 'down', ...place(at), button, clicks: last.current.clicks, modifiers: held })
   }
-  const release = (at: Place, button: Button, held = 0) =>
+  /** Also once the hand was taken away: the page would go on holding it. */
+  const release = (at: Place, button: Button, held = 0) => {
+    if (!pressed.current) return
+    pressed.current = false
     now({ type: 'pointer', kind: 'up', ...place(at), button, clicks: last.current.clicks, modifiers: held })
+  }
   const scroll = (at: Place, dx: number, dy: number) => {
     const { dx: x = 0, dy: y = 0 } = waiting.current.wheel ?? {}
     soon({ wheel: { type: 'wheel', ...place(at), dx: x + dx, dy: y + dy } })
@@ -191,11 +198,11 @@ export function useHand(on: boolean, send: (input: BrowserInput) => void, board:
       },
       onPointerUp: (event: PointerEvent<HTMLCanvasElement>) => {
         if (event.pointerType === 'touch') lifted(event, true)
-        else if (on) release(event, BUTTONS[event.button] ?? 'left', modifiers(event))
+        else release(event, BUTTONS[event.button] ?? 'left', modifiers(event))
       },
       onPointerCancel: (event: PointerEvent<HTMLCanvasElement>) => {
         if (event.pointerType === 'touch') lifted(event, false)
-        else if (on) release(event, 'left')
+        else release(event, 'left')
       },
       onPointerMove: (event: PointerEvent<HTMLCanvasElement>) => {
         if (!on) return
