@@ -92,9 +92,9 @@ export const Tiles = memo(function Tiles({ data, days }: { data: Analytics; days
 
 function TileCard({ label, value, shown, detail, days }: Tile) {
   return (
-    <li className="relative overflow-hidden rounded-xl border bg-card px-4 pt-3 pb-12">
+    <li className="@container relative overflow-hidden rounded-xl border bg-card px-4 pt-3 pb-12">
       <p className="font-mono text-[0.625rem] tracking-[0.2em] text-muted-foreground uppercase">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-[1.75rem]" aria-label={shown(value)}>
+      <p className="mt-1 text-[min(1.75rem,20cqw)] leading-9 font-semibold tracking-tight whitespace-nowrap text-foreground" aria-label={shown(value)}>
         <Counted value={value} shown={shown} />
       </p>
       <p className="mt-0.5 truncate text-xs text-muted-foreground" title={detail}>
