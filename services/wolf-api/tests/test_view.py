@@ -64,6 +64,7 @@ def test_a_viewer_is_told_what_the_browser_shows_and_sent_its_picture_when_it_ch
             "tabs": [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}],
             "tab": "t1",
             "control": True,
+            "dialog": None,
         }
         assert viewing.receive_bytes() == b"first"
         # Watching is what opened it.

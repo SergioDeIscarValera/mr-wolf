@@ -74,7 +74,8 @@ export type Command =
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "BrowserInput".
  */
-export type BrowserInput = ShowTab | CloseTab | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn;
+export type BrowserInput =
+  ShowTab | CloseTab | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | Answer | Pick | SignIn;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TerminalInput".
@@ -224,6 +225,43 @@ export interface BrowserClipboard {
   text: string;
 }
 /**
+ * What a page asks with a window of its own, and stands still until it is answered: to
+ * read something, to say yes or no, to write something, or whether to leave it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserDialog".
+ */
+export interface BrowserDialog {
+  kind: "alert" | "confirm" | "prompt" | "beforeunload";
+  message?: string;
+  text?: string;
+}
+/**
+ * The list the viewer pressed on the page, for them to pick from: its browser would open
+ * it in a window that is in no picture. Where it is goes from 0 to 1 across the picture.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserList".
+ */
+export interface BrowserList {
+  type?: "list";
+  options: ListOption[];
+  chosen: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ListOption".
+ */
+export interface ListOption {
+  label: string;
+  group?: string;
+  disabled?: boolean;
+}
+/**
  * What a viewer of the browser is told beside its picture, which comes as bytes.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -234,6 +272,7 @@ export interface BrowserState {
   tabs: BrowserTab[];
   tab: string;
   control: boolean;
+  dialog?: BrowserDialog | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -1010,6 +1049,17 @@ export interface PermissionAnswer {
   reason?: string | null;
 }
 /**
+ * The answer to what the page asks in its `BrowserDialog`. `text` is for a `prompt`.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Answer".
+ */
+export interface Answer {
+  type?: "answer";
+  accept: boolean;
+  text?: string;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "CloseTab".
  */
@@ -1054,6 +1104,16 @@ export interface Key {
 export interface Look {
   type?: "look";
   on: boolean;
+}
+/**
+ * The option picked from the `BrowserList` the viewer was sent last, by its place.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Pick".
+ */
+export interface Pick {
+  type?: "pick";
+  option: number;
 }
 /**
  * The pointer over the picture. `x` and `y` go from 0 to 1 across it. `button` is the one
