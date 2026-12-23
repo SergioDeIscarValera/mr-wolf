@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, WebSocket
 from pydantic import ValidationError
+from starlette.websockets import WebSocketDisconnect
 
 from wolf_api.browser import Cdp, ManagedBrowser
 from wolf_api.context import Context, Wolf, require_login
@@ -218,17 +219,17 @@ class Viewing:
         page, (width, height) = await self.page(), self.size
         match asked:
             case Pointer():
-                held = asked.kind != "move"
-                await page.call(
+                await page.post(
                     "Input.dispatchMouseEvent",
                     type=POINTER[asked.kind],
                     x=asked.x * width,
                     y=asked.y * height,
-                    button=asked.button if held else "none",
-                    clickCount=asked.clicks if held else 0,
+                    button=asked.button,
+                    clickCount=asked.clicks,
+                    modifiers=asked.modifiers,
                 )
             case Wheel():
-                await page.call(
+                await page.post(
                     "Input.dispatchMouseEvent",
                     type="mouseWheel",
                     x=asked.x * width,
@@ -244,7 +245,7 @@ class Viewing:
                     "modifiers": asked.modifiers,
                 }
                 if asked.kind == "up":
-                    await page.call("Input.dispatchKeyEvent", type="keyUp", **fields)
+                    await page.post("Input.dispatchKeyEvent", type="keyUp", **fields)
                     return
                 if {"copy", "cut"} & set(asked.commands):
                     found = await page.call("Runtime.evaluate", expression=SELECTED)
@@ -252,19 +253,19 @@ class Viewing:
                 if asked.commands:
                     fields["commands"] = asked.commands
                 if asked.text:
-                    await page.call(
+                    await page.post(
                         "Input.dispatchKeyEvent", type="keyDown", text=asked.text, **fields
                     )
                 else:
-                    await page.call("Input.dispatchKeyEvent", type="rawKeyDown", **fields)
+                    await page.post("Input.dispatchKeyEvent", type="rawKeyDown", **fields)
             case TypeText():
-                await page.call("Input.insertText", text=asked.text)
+                await page.post("Input.insertText", text=asked.text)
             case Go(to="address"):
-                await page.call("Page.navigate", url=address(asked.url))
+                await page.post("Page.navigate", url=address(asked.url))
             case Go(to="reload"):
-                await page.call("Page.reload")
+                await page.post("Page.reload")
             case Go():
-                await page.call("Runtime.evaluate", expression=HISTORY[asked.to])
+                await page.post("Runtime.evaluate", expression=HISTORY[asked.to])
 
 
 async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
@@ -307,9 +308,16 @@ async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
             await asyncio.wait_for(viewing.stirred.wait(), max(left, 0))
 
 
+def _always(asked: BrowserInput) -> bool:
+    """What is the viewer's to do whoever has the browser: how they look at it, and letting go
+    of what they pressed while it was theirs."""
+    lets_go = isinstance(asked, Pointer | Key) and asked.kind == "up"
+    return lets_go or isinstance(asked, ShowTab | Scale)
+
+
 async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
-    """Takes what the viewer does. Which tab they look at and how big its picture comes is
-    always theirs to say; a hand on the page only while no session is at work on the browser."""
+    """Takes what the viewer does. A hand on the page only while no session is at work on the
+    browser."""
     while True:
         message = await socket.receive()
         if message["type"] == "websocket.disconnect":
@@ -321,7 +329,7 @@ async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
         if isinstance(asked, Seen):
             viewing.says = True
             viewing.drawn.set()
-        elif isinstance(asked, ShowTab | Scale) or free(wolf):
+        elif _always(asked) or free(wolf):
             with contextlib.suppress(ApiError, TimeoutError, OSError):
                 await viewing.act(asked)
 
@@ -353,7 +361,9 @@ async def view(socket: WebSocket, wolf: Wolf) -> None:
         taking = asyncio.create_task(_take(socket, wolf, viewing))
         try:
             await asyncio.wait({showing, taking}, return_when=asyncio.FIRST_COMPLETED)
-            if showing.done() and not showing.cancelled() and (broken := showing.exception()):
+            broken = showing.exception() if showing.done() and not showing.cancelled() else None
+            # A viewer who left in the middle of a picture broke nothing.
+            if broken and not isinstance(broken, WebSocketDisconnect):
                 # Never a view that stands still: it is ended, and the viewer asks for another.
                 log.error("the view of the browser broke", exc_info=broken)
                 await socket.close(1011, "view_failed")

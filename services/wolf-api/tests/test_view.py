@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import WebSocket
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -92,14 +93,19 @@ def test_what_the_viewer_does_on_the_picture_is_done_on_the_page(
 ) -> None:
     with client.websocket_connect("/browser") as viewing:
         viewing.receive_json()
-        press = {"type": "pointer", "x": 0.5, "y": 0.5, "button": "left", "clicks": 1}
-        viewing.send_json(press | {"kind": "down"})
-        assert done(client, fake, "Input.dispatchMouseEvent") == {
+        press = {"type": "pointer", "x": 0.5, "y": 0.5, "button": "left"}
+        viewing.send_json(press | {"kind": "down", "clicks": 1, "modifiers": 8})
+        pressed = {"x": 500, "y": 250, "button": "left", "modifiers": 8}
+        assert done(client, fake, "Input.dispatchMouseEvent") == pressed | {
             "type": "mousePressed",
-            "x": 500,
-            "y": 250,
-            "button": "left",
             "clickCount": 1,
+        }
+        # Dragged: a page takes a move as part of it only when told which button is held.
+        fake.calls.clear()
+        viewing.send_json(press | {"kind": "move", "modifiers": 8})
+        assert done(client, fake, "Input.dispatchMouseEvent") == pressed | {
+            "type": "mouseMoved",
+            "clickCount": 0,
         }
         viewing.send_json({"type": "key", "kind": "down", "key": "a", "code": "KeyA", "text": "a"})
         assert done(client, fake, "Input.dispatchKeyEvent")["type"] == "keyDown"
@@ -297,6 +303,53 @@ def test_a_press_lands_where_the_picture_shows_it_whatever_the_picture_covers(
         viewing.send_json({"type": "pointer", "kind": "down", "x": 1, "y": 1})
         pressed = done(client, fake, "Input.dispatchMouseEvent")
         assert (pressed["x"], pressed["y"]) == (1000, 500)
+
+
+def test_a_page_that_answers_nothing_does_not_hold_the_hand_of_the_viewer(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    fake.busy = True
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        for _ in range(30):
+            viewing.send_json({"type": "wheel", "x": 0.5, "y": 0.5, "dy": 60})
+        viewing.send_json({"type": "text", "text": "after"})
+        assert done(client, fake, "Input.insertText") == {"text": "after"}
+        assert [called for called, _ in fake.calls].count("Input.dispatchMouseEvent") == 30
+
+
+def test_what_the_viewer_holds_is_let_go_even_once_the_browser_is_the_agents(
+    client: TestClient, fake: FakeBrowser, engine: FakeEngine
+) -> None:
+    session = client.post("/sessions", json={"project": "car", "browser": "server"}).json()["id"]
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        client.post(f"/sessions/{session}/commands", json={"type": "prompt", "text": "Go."})
+        assert viewing.receive_json()["control"] is False
+        press = {"type": "pointer", "x": 0.5, "y": 0.5, "button": "left", "clicks": 1}
+        viewing.send_json(press | {"kind": "down"})
+        viewing.send_json(press | {"kind": "up"})
+        assert done(client, fake, "Input.dispatchMouseEvent")["type"] == "mouseReleased"
+
+
+def test_a_viewer_who_leaves_in_the_middle_of_a_picture_broke_nothing(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    tried = []
+
+    async def gone(_socket: WebSocket, picture: bytes) -> None:
+        tried.append(picture)
+        raise WebSocketDisconnect(1006)
+
+    monkeypatch.setattr(WebSocket, "send_bytes", gone)
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        deadline = time.monotonic() + 3
+        while not tried and time.monotonic() < deadline:
+            client.get("/health")
+    assert tried and "broke" not in caplog.text
 
 
 def test_a_viewer_that_says_what_it_drew_is_sent_one_picture_at_a_time(

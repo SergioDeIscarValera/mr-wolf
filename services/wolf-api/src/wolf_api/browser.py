@@ -115,11 +115,21 @@ class Cdp:
         answer: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         self._waiting[number] = answer
         try:
+            await self._send(number, method, params)
+        except ApiError:
+            del self._waiting[number]
+            raise
+        return await answer
+
+    async def post(self, method: str, **params: Any) -> None:
+        """Asks and does not wait for the answer. What is asked is done in the order it was."""
+        await self._send(next(self._ids), method, params)
+
+    async def _send(self, number: int, method: str, params: dict[str, Any]) -> None:
+        try:
             await self._link.send(json.dumps({"id": number, "method": method, "params": params}))
         except ConnectionClosed as error:
-            del self._waiting[number]
             raise ApiError(502, "browser_failed", "The browser left.") from error
-        return await answer
 
     async def close(self) -> None:
         self._reading.cancel()
