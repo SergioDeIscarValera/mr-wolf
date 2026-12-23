@@ -3,19 +3,28 @@ import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { t } from '@/lib/i18n'
 
-/** A part of the screen that comes the first time it is shown, apart from what every visit needs. */
+/**
+ * A part of the screen that comes the first time it is shown, apart from what every visit needs.
+ * `warm` asks for it before, as when the pointer reaches for the button that shows it.
+ */
 export function late<P extends object>(fetch: () => Promise<ComponentType<P>>) {
   let here: ComponentType<P> | undefined
-  return function Late(props: P) {
+  let coming: Promise<ComponentType<P>> | undefined
+  const bring = () =>
+    (coming ??= fetch().then(
+      (view) => (here = view),
+      (error: unknown) => {
+        coming = undefined
+        throw error
+      },
+    ))
+  const Late = (props: P) => {
     const [View, setView] = useState(() => here)
     const [failed, setFailed] = useState(false)
     useEffect(() => {
       if (here) return
-      fetch().then(
-        (view) => {
-          here = view
-          setView(() => view)
-        },
+      bring().then(
+        (view) => setView(() => view),
         () => setFailed(true),
       )
     }, [])
@@ -36,4 +45,5 @@ export function late<P extends object>(fetch: () => Promise<ComponentType<P>>) {
       </div>
     )
   }
+  return Object.assign(Late, { warm: () => void bring().catch(() => {}) })
 }

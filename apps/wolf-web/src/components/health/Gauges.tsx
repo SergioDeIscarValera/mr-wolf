@@ -17,7 +17,7 @@ export function Meter({ value, tone = 'calm', mark, label, className }: { value:
       aria-valuenow={Math.round(filled * 100)}
       className={cn('relative h-2 overflow-hidden rounded-full bg-muted', className)}
     >
-      <div className={cn('size-full rounded-full transition-transform duration-700 ease-out', TONES[tone].fill)} style={{ transform: `translateX(${(filled - 1) * 100}%)` }} />
+      <div className={cn('size-full rounded-full transition-transform duration-500 ease-notched', TONES[tone].fill)} style={{ transform: `translateX(${(filled - 1) * 100}%)` }} />
       {mark !== undefined && <div className="absolute inset-y-0 w-0.5 bg-foreground/70" style={{ left: `${mark * 100}%` }} />}
     </div>
   )
@@ -48,7 +48,7 @@ export function Spark({ values, slots, top, colour }: { values: number[]; slots:
 /** A titled card of the board. */
 export function Section({ title, aside, className, children }: { title: string; aside?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className={cn('min-w-0 rounded-xl border bg-card p-4 sm:p-5', className)}>
+    <section aria-label={title} className={cn('min-w-0 rounded-xl border bg-card p-4 contain-content sm:p-5', className)}>
       <header className="mb-3 flex items-baseline justify-between gap-3">
         <h3 className="title-card text-lg">{title}</h3>
         {aside && <div className="text-xs text-muted-foreground">{aside}</div>}

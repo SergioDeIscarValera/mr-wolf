@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Sidebar } from '@/components/Sidebar'
@@ -32,6 +32,7 @@ const handlers = () => ({
   onRename: vi.fn(async () => true),
   onDelete: vi.fn(),
   onBoard: vi.fn(),
+  onReach: vi.fn(),
   onRenameSession: vi.fn(),
   onArchive: vi.fn(),
   onArchiveSession: vi.fn(),
@@ -274,6 +275,14 @@ test('the analytics and the jobs are asked for from the top of the sidebar, the 
   await userEvent.click(screen.getByRole('button', { name: 'Analytics' }))
   await userEvent.click(screen.getByRole('button', { name: 'Scheduled jobs, 2' }))
   expect(onBoard.mock.calls).toEqual([['analytics'], ['jobs']])
+})
+
+test('a board that comes late is reached for before it is pressed, with the pointer or the keyboard', async () => {
+  const user = userEvent.setup()
+  const { onReach } = sidebar()
+  await user.hover(screen.getByRole('button', { name: 'Analytics' }))
+  act(() => screen.getByRole('button', { name: 'Health' }).focus())
+  expect(onReach.mock.calls).toEqual([['analytics'], ['health']])
 })
 
 test('a project and a session are archived from their rows', async () => {
