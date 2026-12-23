@@ -1047,7 +1047,8 @@ export interface Key {
   commands?: ("selectAll" | "undo" | "redo" | "cut" | "copy")[];
 }
 /**
- * The pointer over the picture. `x` and `y` go from 0 to 1 across it.
+ * The pointer over the picture. `x` and `y` go from 0 to 1 across it. `button` is the one
+ * pressed or let go, or the one held while it moves: a page drags with nothing less.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Pointer".
@@ -1057,8 +1058,9 @@ export interface Pointer {
   kind: "move" | "down" | "up";
   x: number;
   y: number;
-  button?: "left" | "middle" | "right";
+  button?: "none" | "left" | "middle" | "right";
   clicks?: number;
+  modifiers?: number;
 }
 /**
  * How big the picture comes, against the page: smaller arrives sooner.
