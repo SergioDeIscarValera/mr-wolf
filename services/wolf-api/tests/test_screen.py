@@ -33,7 +33,8 @@ from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
-from wolf_api.browser import Cdp, ManagedBrowser
+from wolf_api.browser import ManagedBrowser
+from wolf_api.cdp import Cdp
 from wolf_api.settings import Settings
 from wolf_api.site import Site
 from wolf_api.terminal import Terminals

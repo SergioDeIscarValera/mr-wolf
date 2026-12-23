@@ -10,7 +10,8 @@ from fastapi import APIRouter, Depends, WebSocket
 from pydantic import ValidationError
 from starlette.websockets import WebSocketDisconnect
 
-from wolf_api.browser import Cdp, ManagedBrowser
+from wolf_api.browser import ManagedBrowser
+from wolf_api.cdp import Cdp
 from wolf_api.context import Context, Wolf, require_login
 from wolf_api.errors import ApiError
 from wolf_api.picture import Pictures

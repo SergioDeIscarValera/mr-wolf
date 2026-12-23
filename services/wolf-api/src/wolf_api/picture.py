@@ -7,7 +7,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
-from wolf_api.browser import Cdp
+from wolf_api.cdp import Cdp
 
 # Text is sharp at the first. The second is for a page that moves, which nobody reads: it takes
 # two thirds of the room on the way.
