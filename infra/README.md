@@ -103,7 +103,8 @@ and closed after:
    It is a browser on a profile of its own, empty, with no tab: write an
    address to open one.
 3. In it, install the Claude extension and sign in to the same account as
-   Claude Code. This is done once.
+   Claude Code. This is done once. Do not load it with `--load-extension` from
+   the profile of another browser: its folder goes with its next update.
 4. Ask the session to list the connected browsers. The new one is there with
    its device id: put it in `WOLF_BROWSERS` and run `./wolf up` again.
 
