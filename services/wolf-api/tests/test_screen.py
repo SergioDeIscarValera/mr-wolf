@@ -17,6 +17,7 @@ import statistics
 import struct
 import subprocess
 import tempfile
+import time
 import zlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -936,6 +937,91 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
             await asyncio.sleep(0.05)
         assert len(await stage.remote.tabs()) == 1
         await remote.close()
+
+
+# A page to put a hand on: a line of text, a slider, a field, and more below than fits.
+HANDS = """document.documentElement.innerHTML = `<body style="margin:0;font:24px sans-serif">
+  <p id=line style="margin:0;position:absolute;left:40px;top:40px">The Bonnie situation is real</p>
+  <input id=slide type=range value=0 min=0 max=100
+    style="margin:0;position:absolute;left:40px;top:120px;width:300px">
+  <textarea id=field style="position:absolute;left:40px;top:200px;width:300px;height:80px">
+  </textarea><div style="height:9000px;width:10px"></div></body>`; field.value = ''; 'ready'"""
+
+
+async def test_screen_a_hand_on_the_browser_drags_selects_writes_and_stops_when_it_stops(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await stage.go("health")
+        remote = Screen(await stage.remote.attach((await stage.remote.tabs())[0]["id"]))
+        await remote.until("location.pathname === '/health' && document.readyState === 'complete'")
+        await remote.js(f"(() => {{ {HANDS.rsplit(';', 1)[0]} }})()")
+        # The page has the size of its room: a point of one is the same point of the other.
+        await screen.until(f"{PICTURE}.getBoundingClientRect().width > 0")
+        await remote.until("innerWidth < 1000")
+        await asyncio.sleep(0.5)
+        left, top = await screen.js(f"(({{ x, y }}) => [x, y])({PICTURE}.getBoundingClientRect())")
+
+        async def mouse(kind: str, x: float, y: float, clicks: int = 0, held: str = "none") -> None:
+            at = {"x": left + x, "y": top + y, "button": held, "clickCount": clicks}
+            await screen.page.call("Input.dispatchMouseEvent", type=kind, **at)
+
+        async def drag(*points: tuple[float, float]) -> None:
+            await mouse("mouseMoved", *points[0])
+            await mouse("mousePressed", *points[0], 1, "left")
+            for point in points[1:]:
+                await mouse("mouseMoved", *point, 0, "left")
+                await asyncio.sleep(0.03)
+            await mouse("mouseReleased", *points[-1], 1, "left")
+
+        await drag((90, 55), (150, 56), (200, 56), (250, 56))
+        assert "onnie" in await remote.until("String(getSelection())")
+        await drag((48, 128), (150, 128), (250, 128), (330, 128))
+        await remote.until("+slide.value > 80")
+        # Let go outside the picture, it is let go.
+        await drag((330, 128), (200, 128), (200, -60))
+        await mouse("mouseMoved", 60, 128)
+        await asyncio.sleep(0.2)
+        assert await remote.js("+slide.value") > 30
+
+        for clicks in (1, 2):
+            await mouse("mousePressed", 110, 55, clicks, "left")
+            await mouse("mouseReleased", 110, 55, clicks, "left")
+        await remote.until("String(getSelection()).trim() === 'Bonnie'")
+
+        # What a keyboard writes by another way than one key each: AltGr, and an accent.
+        await mouse("mousePressed", 100, 230, 1, "left")
+        await mouse("mouseReleased", 100, 230, 1, "left")
+        await remote.until("document.activeElement === field")
+        key = {"key": "@", "code": "Digit2", "windowsVirtualKeyCode": 50, "modifiers": 0}
+        await screen.page.call("Input.dispatchKeyEvent", type="keyDown", text="@", **key)
+        await screen.page.call("Input.dispatchKeyEvent", type="keyUp", **key)
+        await screen.page.call(
+            "Input.imeSetComposition", text="\u00b4", selectionStart=1, selectionEnd=1
+        )
+        await screen.page.call("Input.insertText", text="á")
+        await remote.until("field.value === '@á'")
+
+        # The page stops when the hand does: nothing it asked for waits in a queue.
+        for _ in range(120):
+            await screen.page.call(
+                "Input.dispatchMouseEvent", type="mouseWheel", x=left + 300, y=top + 350, deltaX=0,
+                deltaY=60,
+            )  # fmt: skip
+        stopped = time.monotonic()
+        await remote.until("scrollY > 5000")
+        await remote.js(
+            """new Promise((still) => { let was = -1; const look = setInterval(() => {
+              if (was === scrollY) { clearInterval(look); still(true) } was = scrollY }, 250) })"""
+        )
+        assert time.monotonic() - stopped < 1.5
+        await remote.page.close()
 
 
 # A field that fills the page of the server browser, with something written in it.
