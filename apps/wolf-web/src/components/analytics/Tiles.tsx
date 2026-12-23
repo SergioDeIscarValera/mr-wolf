@@ -115,10 +115,12 @@ function Spark({ days }: { days: number[] }) {
   const line: Point[] = days.map((value, index) => [x(index), y(value)])
   const floor: Point[] = days.map((_, index) => [x(index), SPARK.height])
   return (
-    <svg aria-hidden viewBox={`0 0 ${SPARK.width} ${SPARK.height}`} preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-10 w-full">
-      <path d={band(line, floor)} fill="var(--primary)" opacity="0.12" />
-      <path d={smooth(line)} fill="none" stroke="var(--primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" className="draw" pathLength={1} />
-    </svg>
+    <div className="draw absolute inset-x-0 bottom-0 h-10">
+      <svg aria-hidden viewBox={`0 0 ${SPARK.width} ${SPARK.height}`} preserveAspectRatio="none" className="size-full">
+        <path d={band(line, floor)} fill="var(--primary)" opacity="0.12" />
+        <path d={smooth(line)} fill="none" stroke="var(--primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
   )
 }
 

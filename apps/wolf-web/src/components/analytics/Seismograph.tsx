@@ -74,43 +74,45 @@ export const Seismograph = memo(function Seismograph({ data }: { data: Analytics
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.seismograph')} width={width} height={height + AXIS} className="block" onPointerLeave={hide}>
-              {days.map((at, index) =>
-                index % every ? null : (
-                  <g key={at} transform={`translate(${x(Math.max(at, first))},0)`}>
-                    <line y2={height} stroke="var(--border)" strokeOpacity={0.6} />
-                    <text y={height + 15} textAnchor={index === 0 ? 'start' : 'middle'} className="fill-muted-foreground text-[0.625rem]">
-                      {day(at)}
+            <div className="draw relative">
+              <svg role="img" aria-label={t('analytics.seismograph')} width={width} height={height + AXIS} className="block" onPointerLeave={hide}>
+                {days.map((at, index) =>
+                  index % every ? null : (
+                    <g key={at} transform={`translate(${x(Math.max(at, first))},0)`}>
+                      <line y2={height} stroke="var(--border)" strokeOpacity={0.6} />
+                      <text y={height + 15} textAnchor={index === 0 ? 'start' : 'middle'} className="fill-muted-foreground text-[0.625rem]">
+                        {day(at)}
+                      </text>
+                    </g>
+                  ),
+                )}
+                {lanes.map((project) => (
+                  <g key={project}>
+                    <line x1={label} x2={width} y1={lane(project)} y2={lane(project)} stroke="var(--muted-foreground)" strokeOpacity={0.35} />
+                    <text x={0} y={narrow ? lane(project) - LANE / 2 - 2 : lane(project) + 4} className="fill-foreground text-[0.6875rem]">
+                      {project.length > 16 && !narrow ? `${project.slice(0, 15)}…` : project}
                     </text>
                   </g>
-                ),
-              )}
-              {lanes.map((project) => (
-                <g key={project}>
-                  <line x1={label} x2={width} y1={lane(project)} y2={lane(project)} stroke="var(--muted-foreground)" strokeOpacity={0.35} />
-                  <text x={0} y={narrow ? lane(project) - LANE / 2 - 2 : lane(project) + 4} className="fill-foreground text-[0.6875rem]">
-                    {project.length > 16 && !narrow ? `${project.slice(0, 15)}…` : project}
-                  </text>
-                </g>
-              ))}
-              {data.commits.map((tally) => {
-                const [at, mid] = [x(tally.hour + HOUR / 2), lane(tally.project)]
-                const lit = held?.item === tally
-                return (
-                  <g key={`${tally.project}-${tally.hour}-${tally.wolf}`} onPointerMove={(event) => show(tally, event)}>
-                    <rect x={at - 6} y={mid - LANE / 2} width={12} height={LANE} fill="transparent" />
-                    <polyline points={tremor(tally)} fill="none" stroke={tally.wolf ? WOLF : PERSON} strokeWidth={lit ? 2 : 1.25} strokeLinejoin="round" strokeOpacity={held && !lit ? 0.45 : 1} className="draw" pathLength={1} />
+                ))}
+                {data.commits.map((tally) => {
+                  const [at, mid] = [x(tally.hour + HOUR / 2), lane(tally.project)]
+                  const lit = held?.item === tally
+                  return (
+                    <g key={`${tally.project}-${tally.hour}-${tally.wolf}`} onPointerMove={(event) => show(tally, event)}>
+                      <rect x={at - 6} y={mid - LANE / 2} width={12} height={LANE} fill="transparent" />
+                      <polyline points={tremor(tally)} fill="none" stroke={tally.wolf ? WOLF : PERSON} strokeWidth={lit ? 2 : 1.25} strokeLinejoin="round" strokeOpacity={held && !lit ? 0.45 : 1} />
+                    </g>
+                  )
+                })}
+                {data.pulls.map(({ url, at, project }) => (
+                  <g key={url} transform={`translate(${x(at)},${lane(project) - LANE / 2 + 2})`}>
+                    <title>{url}</title>
+                    <line y1={-2} y2={10} stroke="var(--destructive)" />
+                    <path d="M0,-2L7,1L0,4Z" fill="var(--destructive)" />
                   </g>
-                )
-              })}
-              {data.pulls.map(({ url, at, project }) => (
-                <g key={url} transform={`translate(${x(at)},${lane(project) - LANE / 2 + 2})`}>
-                  <title>{url}</title>
-                  <line y1={-2} y2={10} stroke="var(--destructive)" />
-                  <path d="M0,-2L7,1L0,4Z" fill="var(--destructive)" />
-                </g>
-              ))}
-            </svg>
+                ))}
+              </svg>
+            </div>
             {held && (
               <Readout
                 at={held}
