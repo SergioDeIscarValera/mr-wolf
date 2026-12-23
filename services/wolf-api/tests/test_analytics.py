@@ -79,24 +79,51 @@ def test_a_commit_mr_wolf_signed_is_told_from_a_persons(tmp_path: Path) -> None:
     ]
 
 
-def test_a_history_is_read_again_only_once_a_ref_moved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    repo, commits, run = repository(tmp_path / "car"), Commits(COAUTHOR), history._git
-    logs: list[str] = []
+@pytest.fixture
+def asked(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, int]]:
+    """Each thing git is asked, with how many commits it is given to look into."""
+    asked: list[tuple[str, int]] = []
+    run = history._git
 
-    async def counted(directory: Path, *arguments: str) -> str:
-        logs.extend(arguments[:1])
-        return await run(directory, *arguments)
+    async def counted(directory: Path, *arguments: str, given: str = "") -> str:
+        asked.append((arguments[0], len(given.split())))
+        return await run(directory, *arguments, given=given)
 
     monkeypatch.setattr(history, "_git", counted)
+    return asked
+
+
+def test_a_history_is_listed_again_only_once_a_ref_moved_and_each_commit_weighed_once(
+    tmp_path: Path, asked: list[tuple[str, int]]
+) -> None:
+    repo, commits = repository(tmp_path / "car"), Commits(COAUTHOR)
     commit(repo, "a.py", 1, "feat: clean it")
     asyncio.run(commits.tally({"car": repo}))
     asyncio.run(commits.tally({"car": repo}))
-    assert logs.count("log") == 1
+    assert [name for name, _ in asked].count("rev-list") == 1
     commit(repo, "b.py", 1, "feat: dry it")
     assert asyncio.run(commits.tally({"car": repo}))[0].commits == 2
-    assert logs.count("log") == 2
+    assert [given for name, given in asked if name == "log"] == [1, 1]
+
+
+def test_the_commits_weighed_outlive_the_process_but_not_a_history_written_again(
+    tmp_path: Path, asked: list[tuple[str, int]]
+) -> None:
+    repo, path = repository(tmp_path / "car"), tmp_path / "data" / "commits.json"
+    commit(repo, "a.py", 1, "feat: clean it")
+    commit(repo, "b.py", 2, "feat: dry it")
+    first = asyncio.run(Commits(COAUTHOR, path).tally({"car": repo}))
+    asked.clear()
+    assert asyncio.run(Commits(COAUTHOR, path).tally({"car": repo})) == first
+    assert "log" not in [name for name, _ in asked]
+
+    (repo / "b.py").write_text("line\n" * 9)
+    git(repo, "commit", "-qa", "--amend", "-m", "feat: wax it")
+    [amended] = asyncio.run(Commits(COAUTHOR, path).tally({"car": repo}))
+    assert (amended.commits, amended.added) == (2, 10)
+    # Signed by another name, each commit is told apart again.
+    [other] = asyncio.run(Commits("Vincent <v@example.com>", path).tally({"car": repo}))
+    assert (other.commits, asked[-1]) == (2, ("log", 2))
 
 
 def test_one_gathering_serves_every_reader_until_it_ages(tmp_path: Path) -> None:

@@ -66,7 +66,12 @@ how long the agent has worked is counted from it.
   of the sessions the SDK started inside the projects root. A person's own use of the same
   account, from the CLI or elsewhere, is not counted.
 - **Commits** of the last year of every project that is a git repository, Mr. Wolf's told
-  apart by its `Co-authored-by` trailer. A history is read again only once a ref moves.
+  apart by its `Co-authored-by` trailer. A history is listed again only once a ref moves,
+  and each commit is weighed once.
+
+What was counted of the transcripts and the commits is kept in `spending.json` and
+`commits.json` in the data directory, so a restart reads none of it again. All three files
+are made again from what there is when one is deleted or cannot be read.
 
 ## The machine
 
