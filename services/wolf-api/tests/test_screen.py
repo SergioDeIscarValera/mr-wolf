@@ -929,8 +929,12 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
         # Tabs left behind are closed from here.
         for _ in range(3):
             await remote.call("Target.createTarget", url="about:blank")
-        await screen.until("!!by('button', 'Close the other tabs')")
+        await screen.until("document.querySelectorAll('[aria-label=Tabs] [role=tab]').length === 4")
         assert len(await stage.remote.tabs()) == 4
+        for place in (2, 0):
+            tab = f"document.querySelectorAll('[aria-label=Tabs] [role=tab]')[{place}]"
+            await screen.press(tab)
+            await screen.until(f"{tab}?.ariaSelected === 'true'")
         await screen.press("by('button', 'Close the other tabs')")
         for _ in range(100):
             if len(await stage.remote.tabs()) == 1:
