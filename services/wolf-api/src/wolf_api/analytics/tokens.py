@@ -9,9 +9,9 @@ from wolf_contracts.engine import Spend, Tokens
 def by_project(spends: list[Spend], root: Path) -> list[TokenSpend]:
     """Each directory counts for the project it is in: a worktree inside one is part of it."""
     merged: dict[tuple[int, str, str], list[int]] = {}
+    inside = {cwd: Path(cwd).relative_to(root).parts for cwd in {spend.cwd for spend in spends}}
     for spend in spends:
-        parts = Path(spend.cwd).relative_to(root).parts
-        if not parts:
+        if not (parts := inside[spend.cwd]):
             continue
         tokens = spend.tokens
         held = merged.setdefault((spend.hour, parts[0], spend.model), [0] * 5)
