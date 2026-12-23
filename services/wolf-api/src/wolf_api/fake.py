@@ -42,6 +42,7 @@ class FakeBrowser:
     def __init__(self) -> None:
         self.returncode: int | None = None
         self.undeclared = False
+        self.said = b""
         self._gone = asyncio.Event()
         self.started: list[tuple[Sequence[str], Path]] = []
         # Every call made on itself and its pages, with what it was given.

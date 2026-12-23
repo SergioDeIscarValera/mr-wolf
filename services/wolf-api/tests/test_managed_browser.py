@@ -318,6 +318,21 @@ async def test_a_browser_that_never_answers_is_stopped_and_said_to_have_failed(
     assert fake.stopped and not browser.running
 
 
+@pytest.mark.parametrize("then", ["exec sleep 9", "exit 1"], ids=["stays", "leaves"])
+async def test_why_a_browser_did_not_start_is_in_the_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, then: str
+) -> None:
+    monkeypatch.setattr(module, "STARTS_WITHIN", 0.6)
+    # More than a pipe holds, before the reason: one nobody reads stops the browser there.
+    says = f"head -c 200000 /dev/zero | tr '\\0' . >&2; echo no port for you >&2; {then}"
+    browser = ManagedBrowser(["sh", "-c", says], tmp_path / "browser")
+    with pytest.raises(ApiError, match="did not start"):
+        await browser.open()
+    (record,) = [one for one in caplog.records if one.levelname == "ERROR"]
+    assert record.getMessage().endswith("no port for you")
+    assert len(record.getMessage()) < module.SAID + 100
+
+
 class Cut:
     """A connection that ends without a goodbye, as when the browser is killed."""
 

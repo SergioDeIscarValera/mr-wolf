@@ -35,11 +35,16 @@ FLAGS = (
     "--window-size=1440,900",
     # There is no graphics card off the screen: what a page draws in 3D is drawn without one.
     "--enable-unsafe-swiftshader",
+    # A message box of its own, as for an extension that is gone, waits for an answer before
+    # anything else, the port too, and nobody sees it to give one.
+    "--noerrdialogs",
 )
 # What a service started before anybody logged in does not know: where the keyring is, which
 # holds the key to the cookies of the profile.
 KEYRING = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
 STARTS_WITHIN = 30
+# How much of what it says on its error output is kept, in bytes: the end of it.
+SAID = 2000
 # Pages with nothing on them, as an earlier start or a restored session leaves them.
 EMPTY = ("about:blank", "chrome://newtab/")
 # What a browser leaves in its profile: the port it was given, and who holds the profile.
@@ -74,9 +79,11 @@ SAYS_SIGNED_IN = f"""(() => {{
 
 class Running(Protocol):
     """A browser that was started: whether it is still there, and how to make it go. Whether
-    it was started not saying it is driven, as for a person to sign in, is `undeclared`."""
+    it was started not saying it is driven, as for a person to sign in, is `undeclared`. The
+    last it `said` on its error output is why it did not start, when it does not."""
 
     undeclared: bool
+    said: bytes
 
     @property
     def returncode(self) -> int | None: ...
@@ -140,7 +147,14 @@ class _Group:
     """The processes of a browser, which are many: they share a group and go together."""
 
     def __init__(self, process: asyncio.subprocess.Process, undeclared: bool) -> None:
-        self._process, self.undeclared = process, undeclared
+        self._process, self.undeclared, self.said = process, undeclared, b""
+        self._hearing = asyncio.create_task(self._hear())
+
+    async def _hear(self) -> None:
+        """Reads all it says for as long as it runs, or the pipe fills and it stops there."""
+        assert self._process.stderr is not None
+        while said := await self._process.stderr.read(4096):
+            self.said = (self.said + said)[-SAID:]
 
     @property
     def returncode(self) -> int | None:
@@ -160,7 +174,7 @@ class _Left:
     profile."""
 
     def __init__(self, profile: Path, pid: int) -> None:
-        self._profile, self._pid = profile, pid
+        self._profile, self._pid, self.said = profile, pid, b""
         self.undeclared = _undeclared(pid)
 
     @property
@@ -190,7 +204,7 @@ async def start(command: Sequence[str], profile: Path) -> Running:
         *FLAGS,
         env=env,
         stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
         start_new_session=True,
     )
     return _Group(process, UNDECLARED in command)
@@ -298,6 +312,7 @@ class ManagedBrowser:
                     return
             await asyncio.sleep(0.3)
         await self.close()
+        log.error("the browser did not start: %s", process.said.decode(errors="replace").strip())
         raise ApiError(502, "browser_failed", "The browser of this machine did not start.")
 
     def _opened(self, process: Running) -> None:
