@@ -92,7 +92,8 @@ def test_what_the_viewer_does_on_the_picture_is_done_on_the_page(
 ) -> None:
     with client.websocket_connect("/browser") as viewing:
         viewing.receive_json()
-        viewing.send_json({"type": "pointer", "kind": "down", "x": 0.5, "y": 0.5})
+        press = {"type": "pointer", "x": 0.5, "y": 0.5, "button": "left", "clicks": 1}
+        viewing.send_json(press | {"kind": "down"})
         assert done(client, fake, "Input.dispatchMouseEvent") == {
             "type": "mousePressed",
             "x": 500,
