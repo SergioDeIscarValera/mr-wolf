@@ -268,6 +268,12 @@ class Stage:
         await self.screen.page.call("Input.insertText", text=str(self.http.base_url.join(path)))
         await self.screen.enter()
         await self.screen.until(f"{PICTURE} && {PICTURE}.width > 0")
+        # Its place is there from before the tab is.
+        for _ in range(200):
+            if await self.remote.tabs():
+                return
+            await asyncio.sleep(0.05)
+        raise AssertionError("no tab was opened")
 
 
 @asynccontextmanager
@@ -1078,8 +1084,8 @@ async def test_screen_what_a_page_asks_and_its_lists_are_answered_over_its_pictu
         assert abs(x - left - 40) < 12 and 0 <= y - top - 160 < 24
         await screen.press(option)
         await remote.until("asks.textContent === 'Sugar'")
-        # The keys go on to the page, to the list pressed.
-        await screen.until("!document.querySelector('[role=listbox]')")
+        # The keys go on to the page, to the list pressed, a moment after the list is gone.
+        await screen.until("document.activeElement.ariaLabel === 'Write into the page'")
         up = {"key": "ArrowUp", "code": "ArrowUp", "windowsVirtualKeyCode": 38}
         await screen.page.call("Input.dispatchKeyEvent", type="rawKeyDown", **up)
         await screen.page.call("Input.dispatchKeyEvent", type="keyUp", **up)
