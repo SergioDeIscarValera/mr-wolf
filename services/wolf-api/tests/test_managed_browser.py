@@ -9,6 +9,7 @@ from websockets.exceptions import ConnectionClosedError
 
 from wolf_api import browser as module
 from wolf_api.browser import ManagedBrowser
+from wolf_api.cdp import Cdp
 from wolf_api.errors import ApiError
 from wolf_api.fake import FakeBrowser
 
@@ -334,7 +335,7 @@ class Cut:
 
 
 async def test_a_connection_cut_short_is_the_browser_leaving_and_nothing_more() -> None:
-    page = module.Cdp(Cut())  # type: ignore[arg-type]
+    page = Cdp(Cut())  # type: ignore[arg-type]
 
     with pytest.raises(ApiError, match="left"):
         await page.call("Page.enable")
@@ -347,7 +348,7 @@ async def test_asking_a_tab_that_closed_says_the_browser_left() -> None:
         async def send(self, _: str) -> None:
             raise ConnectionClosedError(None, None)
 
-    page = module.Cdp(Closed())  # type: ignore[arg-type]
+    page = Cdp(Closed())  # type: ignore[arg-type]
 
     with pytest.raises(ApiError, match="left"):
         await page.call("Page.enable")

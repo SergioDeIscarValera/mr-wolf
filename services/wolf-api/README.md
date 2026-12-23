@@ -126,6 +126,7 @@ take it skips the ones it missed.
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
 | `runs` | What makes a job happen: a new session for each run that is due |
 | `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
+| `cdp` | `Cdp`: one connection of the DevTools protocol, to the browser or to one of its pages |
 | `view` | The browser in a chat: its picture going out when it changes, a hand on it coming in |
 | `picture` | `Pictures`: the picture of a page as its browser draws it, no faster than it is looked at |
 | `terminal` | `Terminals`: the shell of each session, on a terminal of its own |
