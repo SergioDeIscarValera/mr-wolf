@@ -277,7 +277,8 @@ async def test_it_is_asked_to_close_and_then_made_to(fake: FakeBrowser, tmp_path
     await browser.open()
     await browser.close()
     # What it was asked by whoever listens to it is no part of closing it.
-    asked = [method for method, _ in fake.calls if method != "Target.setDiscoverTargets"]
+    listening = ("Target.setDiscoverTargets", "Page.enable")
+    asked = [method for method, _ in fake.calls if method not in listening]
     assert asked == ["Browser.close"] and fake.stopped
     assert not browser.running
     # Wanted again, it starts again.

@@ -35,7 +35,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
 | `WS /sessions/{id}/terminal` | The terminal of a session: what its shell says as bytes, and back what is typed as bytes, its size and a command to leave at its prompt as text |
 | `GET /browser/status` | Whether the Claude extension of the browser of this machine is signed in, as last seen, and whether the browser is open for a person to sign in |
-| `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys and where to go |
+| `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys, where to go, and the answer to a dialog or a list |
 | `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does, and `browser` when the browser of this machine signs in or out or opens for a person to sign in |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /analytics` | What the agents of this deployment did and spent, as tables by hour: see [Analytics](#analytics) |
@@ -128,6 +128,8 @@ take it skips the ones it missed.
 | `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
 | `cdp` | `Cdp`: one connection of the DevTools protocol, to the browser or to one of its pages |
 | `view` | The browser in a chat: its picture going out when it changes, a hand on it coming in |
+| `pages` | `Pages`: what the pages ask with windows of their own, heard as they do |
+| `under` | What is under a press on a page: a list, shown to the viewer instead of opened |
 | `picture` | `Pictures`: the picture of a page as its browser draws it, no faster than it is looked at |
 | `terminal` | `Terminals`: the shell of each session, on a terminal of its own |
 | `console` | The terminal in a chat: what its shell says going out, what is typed coming in |
@@ -242,6 +244,15 @@ but only while no session is at work on the browser: it is the agent's until
 its turn ends or it stops to ask. Looking at another tab is always allowed.
 It is done in order and without waiting for the page to answer: a busy one
 holds nobody.
+
+A page also opens windows of its own, which are in no picture. A dialog,
+`alert`, `confirm`, `prompt` or the question before leaving, holds the page
+until it is answered, the agent on it too, and takes an answer only from a
+connection that was there before it. So each page is listened to from when it
+opens, its viewers are told what it asks, and any of them may answer, whoever
+has the browser. The options of a list are read when it is pressed, and picked
+for the viewer: it never opens. One in a frame of another site is pressed as
+anything else, and what it opens is not seen.
 
 Started on the DevTools port, it tells every page it is driven, and some sites
 turn it away for that: claude.ai asks it to prove it is a person and never

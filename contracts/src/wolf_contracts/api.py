@@ -125,6 +125,16 @@ class BrowserTab(Message):
     url: str = ""
 
 
+class BrowserDialog(Message):
+    """What a page asks with a window of its own, and stands still until it is answered: to
+    read something, to say yes or no, to write something, or whether to leave it."""
+
+    kind: Literal["alert", "confirm", "prompt", "beforeunload"]
+    message: str = ""
+    # What a `prompt` comes with written already.
+    text: str = ""
+
+
 class BrowserState(Message):
     """What a viewer of the browser is told beside its picture, which comes as bytes."""
 
@@ -134,6 +144,8 @@ class BrowserState(Message):
     tab: str
     # Whether the viewer may drive it now: not while a session is at work on it.
     control: bool
+    # What the page of that tab asks, while it does. There is no picture of it meanwhile.
+    dialog: BrowserDialog | None = None
 
 
 class BrowserClipboard(Message):
@@ -141,6 +153,26 @@ class BrowserClipboard(Message):
 
     type: Literal["clipboard"] = "clipboard"
     text: str
+
+
+class ListOption(Message):
+    label: str
+    group: str = ""
+    disabled: bool = False
+
+
+class BrowserList(Message):
+    """The list the viewer pressed on the page, for them to pick from: its browser would open
+    it in a window that is in no picture. Where it is goes from 0 to 1 across the picture."""
+
+    type: Literal["list"] = "list"
+    options: list[ListOption]
+    # The place of the one it has now, -1 for none.
+    chosen: int
+    x: float
+    y: float
+    width: float
+    height: float
 
 
 class BrowserStatus(Message):
@@ -244,6 +276,21 @@ class Go(Message):
     to: Literal["address", "back", "forward", "reload"] = "address"
 
 
+class Answer(Message):
+    """The answer to what the page asks in its `BrowserDialog`. `text` is for a `prompt`."""
+
+    type: Literal["answer"] = "answer"
+    accept: bool
+    text: str = ""
+
+
+class Pick(Message):
+    """The option picked from the `BrowserList` the viewer was sent last, by its place."""
+
+    type: Literal["pick"] = "pick"
+    option: int = Field(ge=0)
+
+
 class SignIn(Message):
     """Opens the browser again as for a person, and on where the Claude extension signs in. A
     site that turns away a browser that says it is driven lets the person through."""
@@ -252,7 +299,19 @@ class SignIn(Message):
 
 
 type BrowserInput = Annotated[
-    ShowTab | CloseTab | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn,
+    ShowTab
+    | CloseTab
+    | Room
+    | Look
+    | Seen
+    | Pointer
+    | Wheel
+    | Key
+    | TypeText
+    | Go
+    | Answer
+    | Pick
+    | SignIn,
     Field(discriminator="type"),
 ]
 
@@ -626,6 +685,7 @@ def schema() -> dict[str, Any]:
         Change,
         BrowserState,
         BrowserClipboard,
+        BrowserList,
         BrowserStatus,
         TerminalWritten,
         Options,
