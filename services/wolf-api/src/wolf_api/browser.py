@@ -35,6 +35,9 @@ FLAGS = (
     "--window-size=1440,900",
     # There is no graphics card off the screen: what a page draws in 3D is drawn without one.
     "--enable-unsafe-swiftshader",
+    # A message box of its own, as for an extension that is gone, waits for an answer before
+    # anything else, the port too, and nobody sees it to give one.
+    "--noerrdialogs",
 )
 # What a service started before anybody logged in does not know: where the keyring is, which
 # holds the key to the cookies of the profile.

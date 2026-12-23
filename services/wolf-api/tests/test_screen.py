@@ -1308,6 +1308,18 @@ async def test_screen_the_browser_of_the_server_draws_its_pages_whatever_its_scr
         shutil.rmtree(profile.parent, ignore_errors=True)
 
 
+async def test_screen_the_browser_of_the_server_opens_with_an_error_nobody_can_dismiss() -> None:
+    profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "own"
+    # An extension that is not there any more: a message box, on a screen nobody sees.
+    browser = ManagedBrowser([*COMMAND, f"--load-extension={profile / 'gone'}"], profile)
+    try:
+        await browser.open()
+        assert browser.running
+    finally:
+        await browser.close()
+        shutil.rmtree(profile.parent, ignore_errors=True)
+
+
 async def test_screen_a_browser_an_earlier_run_left_open_is_taken_over_with_its_tabs() -> None:
     profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "left"
     first = ManagedBrowser([*COMMAND, *HEADLESS], profile)
