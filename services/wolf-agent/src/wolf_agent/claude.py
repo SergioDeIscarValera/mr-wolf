@@ -404,9 +404,15 @@ class ClaudeSession(Session):
 
 
 class ClaudeEngine(Engine):
-    def __init__(self, transcripts: Path | None = None, scratch: Path | None = None) -> None:
+    def __init__(
+        self,
+        transcripts: Path | None = None,
+        scratch: Path | None = None,
+        spending: Path | None = None,
+    ) -> None:
+        """`spending`: the file where what the sessions spent is kept between processes."""
         self._root, self._scratch = transcripts or transcripts_root(), scratch or scratch_root()
-        self._transcripts = Transcripts(self._root)
+        self._transcripts = Transcripts(self._root, spending)
         self._limits = Limits(
             lambda model: _ask_cli(lambda client: client.get_context_usage(), model)
         )
