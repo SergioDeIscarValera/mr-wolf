@@ -104,7 +104,8 @@ class Cdp:
     @classmethod
     async def open(cls, url: str) -> Cdp:
         try:
-            return cls(await connect(url, max_size=None))
+            # Pictures come compressed already: doing it again is work for both ends.
+            return cls(await connect(url, max_size=None, compression=None))
         except WebSocketException as error:
             # A tab that closed between being listed and being asked for.
             raise ApiError(502, "browser_failed", "The browser left.") from error
