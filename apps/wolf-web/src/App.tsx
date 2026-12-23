@@ -15,6 +15,7 @@ import { useChoice } from '@/hooks/useChoice'
 import { useAddress } from '@/hooks/useAddress'
 import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
+import { reachMachine } from '@/hooks/useMachine'
 import { useTemporary } from '@/hooks/useTemporary'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import type { Address } from '@/lib/address'
@@ -26,8 +27,14 @@ import { cn } from '@/lib/utils'
 
 const AnalyticsView = late(() => import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView))
 const HealthView = late(() => import('@/components/health/HealthView').then((module) => module.HealthView))
-const BOARDS = { analytics: AnalyticsView, health: HealthView }
 const BrowserView = late(() => import('@/components/BrowserView').then((module) => module.BrowserView))
+
+/** Asks for a board, and for what it shows, as the pointer reaches for its button. */
+function reach(board: 'analytics' | 'health') {
+  if (board === 'analytics') return AnalyticsView.warm()
+  HealthView.warm()
+  reachMachine()
+}
 
 // As wide as the chat and what stands beside it are shown together.
 const WIDE = '(min-width: 1024px)'
@@ -276,7 +283,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           selected={board ? undefined : selected}
           jobs={jobs.length}
           board={board}
-          onReach={(board) => BOARDS[board].warm()}
+          onReach={reach}
           onBoard={(shown) =>
             leaving(() => {
               moved()

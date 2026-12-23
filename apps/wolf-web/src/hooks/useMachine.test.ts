@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { MachineReading } from '@/contracts.gen'
-import { useMachine } from '@/hooks/useMachine'
+import { reachMachine, useMachine } from '@/hooks/useMachine'
 import { api } from '@/lib/api'
 
 type Socket = { onopen?: () => void; onmessage?: (message: { data: string }) => void; onclose?: () => void; close: () => void }
@@ -65,5 +65,26 @@ test('a stream that drops is opened again', () => {
   act(() => sockets[0].onclose?.())
   expect(result.current.connected).toBe(false)
   act(() => vi.advanceTimersByTime(2000))
+  expect(sockets).toHaveLength(2)
+})
+
+test('a stream opened ahead is the one the view takes, with what it already heard', () => {
+  reachMachine()
+  reachMachine()
+  sockets[0].onmessage?.({ data: JSON.stringify(reading(100)) })
+  const { result } = renderHook(() => useMachine())
+  expect(sockets).toHaveLength(1)
+  expect(result.current.reading?.at).toBe(100)
+  act(() => sockets[0].onmessage?.({ data: JSON.stringify(reading(101)) }))
+  expect(result.current.history).toHaveLength(2)
+  act(() => vi.advanceTimersByTime(10_000))
+  expect(sockets[0].close).not.toHaveBeenCalled()
+})
+
+test('a stream opened ahead that no view takes is closed', () => {
+  reachMachine()
+  vi.advanceTimersByTime(3000)
+  expect(sockets[0].close).toHaveBeenCalled()
+  renderHook(() => useMachine())
   expect(sockets).toHaveLength(2)
 })
