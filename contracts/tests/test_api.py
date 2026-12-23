@@ -15,6 +15,7 @@ from wolf_contracts.api import (
     JobChange,
     Key,
     MachineReading,
+    OpenTab,
     Pointer,
     ProjectChange,
     ProjectRequest,
@@ -159,9 +160,9 @@ def test_a_viewer_is_told_what_the_browser_shows_and_says_what_to_do_with_it() -
     assert BROWSER_INPUT.validate_python(room) == Room(width=700, height=400)
     with pytest.raises(ValidationError):
         BROWSER_INPUT.validate_python(room | {"width": 0})
-    assert {"BrowserState", "BrowserClipboard", "BrowserList", "BrowserInput"} <= schema()[
-        "$defs"
-    ].keys()
+    assert BROWSER_INPUT.validate_python({"type": "open"}) == OpenTab()
+    said = {"BrowserState", "BrowserClipboard", "BrowserList", "BrowserCursor"}
+    assert said | {"BrowserInput"} <= schema()["$defs"].keys()
 
 
 def test_a_key_carries_what_it_edits_and_only_what_a_page_knows_how_to() -> None:

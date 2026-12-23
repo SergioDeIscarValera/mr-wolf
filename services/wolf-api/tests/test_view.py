@@ -61,7 +61,9 @@ def test_a_viewer_is_told_what_the_browser_shows_and_sent_its_picture_when_it_ch
     with client.websocket_connect("/browser") as viewing:
         assert viewing.receive_json() == {
             "type": "state",
-            "tabs": [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}],
+            "tabs": [
+                {"id": "t1", "title": "Wolf", "url": "https://example.com/", "loading": False}
+            ],
             "tab": "t1",
             "control": True,
             "dialog": None,
@@ -234,6 +236,23 @@ def test_a_viewer_is_taken_to_the_tab_the_agent_opens_unless_they_picked_one(
         assert viewing.receive_json()["tab"] == "t1"
 
 
+def test_a_tab_the_viewer_opened_by_pressing_the_page_is_the_one_they_see(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        # One that opens by itself, with no hand of theirs on the page, takes them nowhere.
+        fake.pages.insert(0, {"id": "t2", "title": "Oil", "url": "https://oil.example/"})
+        assert viewing.receive_json()["tab"] == "t1"
+        press = {"type": "pointer", "kind": "down", "x": 0.5, "y": 0.5, "button": "left"}
+        viewing.send_json(press | {"clicks": 1})
+        done(client, fake, "Input.dispatchMouseEvent")
+        fake.pages.insert(0, {"id": "t3", "title": "Sign in", "url": "https://sign.example/"})
+        shown = viewing.receive_json()
+        assert (shown["tab"], len(shown["tabs"])) == ("t3", 3)
+
+
 def test_a_viewer_closes_a_tab_when_the_browser_is_theirs(
     client: TestClient, fake: FakeBrowser
 ) -> None:
@@ -269,8 +288,69 @@ def test_a_viewer_of_a_browser_with_no_page_opens_one_by_going_somewhere(
         assert viewing.receive_json()["tab"] == ""
         viewing.send_json({"type": "go", "to": "address", "url": "oil.example"})
         shown = viewing.receive_json()
-        assert shown["tabs"] == [{"id": "n1", "title": "", "url": "https://oil.example"}]
+        assert [(tab["id"], tab["url"]) for tab in shown["tabs"]] == [("n1", "https://oil.example")]
         assert shown["tab"] == "n1"
+
+
+def test_tabs_keep_their_places_say_when_they_load_and_an_empty_one_is_opened(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    fake.pages.append({"id": "t2", "title": "Slim's", "url": "https://oil.example/"})
+    browser: ManagedBrowser = client.app.state.context.browser  # type: ignore[attr-defined]
+    with client.websocket_connect("/browser") as viewing:
+
+        def told(what: str) -> Any:
+            """The next thing said of the tabs, whatever pictures come before it."""
+            while True:
+                if (said := viewing.receive().get("text")) and what in (state := json.loads(said)):
+                    return state
+
+        assert [tab["id"] for tab in told("tabs")["tabs"]] == ["t1", "t2"]
+        while len(browser.pages.tabs) < 2:
+            client.get("/health")
+        # A browser lists first the one last brought forward: the viewer finds them in place.
+        fake.pages.reverse()
+        viewing.send_json({"type": "tab", "id": "t2"})
+        shown = told("tabs")
+        assert ([tab["id"] for tab in shown["tabs"]], shown["tab"]) == (["t1", "t2"], "t2")
+        assert shown["tabs"][1]["title"] == "Slim's"
+
+        assert client.portal is not None
+        client.portal.call(fake.load, "t2", "Page.frameStartedLoading")
+        assert [tab["loading"] for tab in told("tabs")["tabs"]] == [False, True]
+        client.portal.call(fake.load, "t2", "Page.frameStoppedLoading")
+        assert [tab["loading"] for tab in told("tabs")["tabs"]] == [False, False]
+
+        viewing.send_json({"type": "open"})
+        while (shown := told("tabs"))["tab"] != "n1":
+            pass
+        assert [tab["id"] for tab in shown["tabs"]] == ["t1", "t2", "n1"]
+        assert (shown["tab"], shown["tabs"][-1]["url"]) == ("n1", "about:blank")
+
+
+@pytest.mark.parametrize(
+    ("typed", "goes"),
+    [
+        (" oil.example/a b?c#d ", "https://oil.example/a b?c#d"),
+        ("http://oil.example", "http://oil.example"),
+        ("about:blank", "about:blank"),
+        # A machine nearby.
+        ("localhost:3000/wolf", "http://localhost:3000/wolf"),
+        ("192.168.1.20:8090", "http://192.168.1.20:8090"),
+        ("[::1]:80", "http://[::1]:80"),
+        ("printer.local", "http://printer.local"),
+        ("car.localhost:3000", "http://car.localhost:3000"),
+        ("nas/files", "http://nas/files"),
+        # Words.
+        ("wolf", "https://duckduckgo.com/?q=wolf"),
+        ("who is Mr. Wolf?", "https://duckduckgo.com/?q=who+is+Mr.+Wolf%3F"),
+        ("javascript:alert(1)", "https://duckduckgo.com/?q=javascript%3Aalert%281%29"),
+    ],
+)
+def test_what_is_typed_in_the_address_bar_goes_where_any_browser_takes_it(
+    typed: str, goes: str
+) -> None:
+    assert view.address(typed) == goes
 
 
 def test_a_viewer_signs_in_on_a_browser_started_again_for_it(
@@ -463,9 +543,11 @@ def test_a_viewer_that_says_what_it_drew_is_sent_one_picture_at_a_time_and_alway
         assert len(seen) <= 3
 
 
-def test_moving_the_pointer_asks_nothing_else_of_the_browser(
-    client: TestClient, fake: FakeBrowser
+def test_moving_the_pointer_asks_the_browser_for_nothing_but_its_shape_now_and_then(
+    client: TestClient, fake: FakeBrowser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(view, "POINTS", 60)
+    fake.cursor = "pointer"
     with client.websocket_connect("/browser") as viewing:
         viewing.receive_json()
         viewing.receive_bytes()
@@ -480,7 +562,10 @@ def test_moving_the_pointer_asks_nothing_else_of_the_browser(
         assert {called for called, _ in fake.calls} <= {
             "Input.dispatchMouseEvent",
             "Page.screencastFrameAck",
+            "Runtime.evaluate",
         }
+        assert [called for called, _ in fake.calls].count("Runtime.evaluate") == 1
+        assert viewing.receive_json() == {"type": "cursor", "shape": "pointer"}
 
 
 def test_a_view_that_breaks_is_ended_so_the_viewer_asks_for_another(

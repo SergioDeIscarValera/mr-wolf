@@ -1,5 +1,6 @@
-"""What is under the pointer of a viewer on a page: a list, which its browser would open in a
-window that is in no picture. It is shown to the viewer instead, and picked from for them."""
+"""What is under the pointer of a viewer on a page: the shape it gives the pointer, and a list,
+which its browser would open in a window that is in no picture. It is shown to the viewer
+instead, and picked from for them."""
 
 import asyncio
 from typing import Any
@@ -27,6 +28,8 @@ UNDER = """((x, y) => {
   }
   return under
 })(%f * innerWidth, %f * innerHeight)"""
+# The last of the shapes a page names is one any browser has.
+CURSOR = "getComputedStyle(%s ?? document.documentElement).cursor.split(',').pop().trim()"
 LIST = """(() => {
   const list = %s?.closest('select')
   return list && !list.disabled && !list.multiple && list.size < 2 ? list : null
@@ -64,6 +67,11 @@ async def _ask(page: Cdp, method: str, **params: Any) -> dict[str, Any]:
     answer = await asyncio.wait_for(page.call(method, **params), SAYS_WITHIN)
     result: dict[str, Any] = answer["result"]
     return result
+
+
+async def cursor(page: Cdp, x: float, y: float) -> str:
+    found = await _ask(page, "Runtime.evaluate", expression=CURSOR % (UNDER % (x, y)))
+    return str(found.get("value", ""))
 
 
 async def find(page: Cdp, x: float, y: float) -> tuple[str, BrowserList] | None:

@@ -75,7 +75,7 @@ export type Command =
  * via the `definition` "BrowserInput".
  */
 export type BrowserInput =
-  ShowTab | CloseTab | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | Answer | Pick | SignIn;
+  ShowTab | OpenTab | CloseTab | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | Answer | Pick | SignIn;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TerminalInput".
@@ -225,6 +225,16 @@ export interface BrowserClipboard {
   text: string;
 }
 /**
+ * The shape of the pointer where the viewer has it on the page, by its name in CSS.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserCursor".
+ */
+export interface BrowserCursor {
+  type?: "cursor";
+  shape: string;
+}
+/**
  * What a page asks with a window of its own, and stands still until it is answered: to
  * read something, to say yes or no, to write something, or whether to leave it.
  *
@@ -282,6 +292,7 @@ export interface BrowserTab {
   id: string;
   title?: string;
   url?: string;
+  loading?: boolean;
 }
 /**
  * Whether the Claude extension of the browser of this machine is signed in, which an agent
@@ -1068,7 +1079,8 @@ export interface CloseTab {
   id: string;
 }
 /**
- * Where the tab shown goes: an address, or back, forward or again along its history.
+ * Where the tab shown goes: an address, words to search for, or back, forward or again
+ * along its history; or no further, when it is told to `stop` loading.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Go".
@@ -1076,7 +1088,7 @@ export interface CloseTab {
 export interface Go {
   type?: "go";
   url?: string;
-  to?: "address" | "back" | "forward" | "reload";
+  to?: "address" | "back" | "forward" | "reload" | "stop";
 }
 /**
  * A key as the keyboard of the viewer names it. `text` is what it types, if anything.
@@ -1104,6 +1116,15 @@ export interface Key {
 export interface Look {
   type?: "look";
   on: boolean;
+}
+/**
+ * Opens an empty tab and shows it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "OpenTab".
+ */
+export interface OpenTab {
+  type?: "open";
 }
 /**
  * The option picked from the `BrowserList` the viewer was sent last, by its place.
