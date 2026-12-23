@@ -216,7 +216,12 @@ The profile is its own because a browser only opens that port away from its
 usual profile. So the Claude extension is installed and signed in to once in
 this one. The port takes no password: it listens on this machine only.
 
-It needs the desktop of somebody logged in. A locked screen is no obstacle.
+It opens on no screen (`--ozone-platform=headless`), as a window of 1440 by 900
+that only its viewers see. On the screen of the machine it would draw nothing
+while that is locked: pages that wait for a frame, as many do, would stand
+still for the agent too. It is not the headless mode of the browser: it says
+the same of itself to a page, and runs its extensions. Its tabs behind the one
+in front rest, as in the browser of anybody.
 
 `WS /browser` shows it. Watching opens it and keeps it open. The picture of
 the tab shown is taken ten times a second and sent only when it differs from
