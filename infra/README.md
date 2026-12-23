@@ -96,8 +96,8 @@ and closed after:
 
 1. Set `WOLF_BROWSER_COMMAND` to what starts it, `brave` or `chromium`. Name
    it in `WOLF_BROWSERS` with any id for now, `server=pending`, set
-   `WOLF_BROWSER` to that name and run `./wolf up`. The desktop of the machine
-   must have somebody logged in; a locked screen is fine.
+   `WOLF_BROWSER` to that name and run `./wolf up`. It opens on no screen of
+   the machine: it is seen from the panel of a session, and nowhere else.
 2. In a session that holds that browser, open its panel, from the top right
    of the chat, and there the browser: take control.
    It is a browser on a profile of its own, empty, with no tab: write an
@@ -157,6 +157,9 @@ than `data/` in the checkout.
 - Whoever can log in to the web can drive the browser of the server, with
   whatever it is signed in to. Do not sign it in to anything a person with the
   password should not reach.
+- The browser of the server has no graphics card: a page in 3D is drawn by the
+  processor, slower, and with the lower guarantees Chromium gives that way of
+  drawing (`--enable-unsafe-swiftshader`).
 - A browser already open on the profile Mr. Wolf is given keeps it: the one
   Mr. Wolf starts hands over to it and cannot be shown. Close it.
 - Linux only: it needs systemd, and the container needs the host network of

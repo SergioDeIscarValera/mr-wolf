@@ -1140,6 +1140,25 @@ async def test_screen_a_browser_signed_out_of_claude_asks_for_a_sign_in_that_onl
         await screen.until("!by('[role=status]', 'Open for you to sign in')")
 
 
+async def test_screen_the_browser_of_the_server_draws_its_pages_whatever_its_screen_does() -> None:
+    profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "own"
+    # As a deployment starts it, with none of the flags of these scenarios.
+    browser = ManagedBrowser(COMMAND, profile)
+    try:
+        await browser.open()
+        page = Screen(await browser.attach(await browser.visit("data:text/html,<h1>Wolf</h1>")))
+        frames = """new Promise((done) => {
+          let drawn = 0; const draw = () => { drawn++; requestAnimationFrame(draw) }; draw();
+          setTimeout(() => done(drawn), 1000) })"""
+        assert await page.js(frames) > 30
+        assert await page.js("!!document.createElement('canvas').getContext('webgl')")
+        assert await page.js("[screen.width, screen.height].join()") == "1440,900"
+        await page.page.close()
+    finally:
+        await browser.close()
+        shutil.rmtree(profile.parent, ignore_errors=True)
+
+
 async def test_screen_a_browser_an_earlier_run_left_open_is_taken_over_with_its_tabs() -> None:
     profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "left"
     first = ManagedBrowser([*COMMAND, *HEADLESS], profile)

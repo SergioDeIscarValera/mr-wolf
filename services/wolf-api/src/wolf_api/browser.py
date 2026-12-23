@@ -25,18 +25,21 @@ from websockets.exceptions import ConnectionClosed, WebSocketException
 from wolf_api.errors import ApiError
 
 log = logging.getLogger(__name__)
-# Kept drawing while its window is hidden or the screen locked: nobody sits in front of it.
+# On no screen: on the one of the machine it draws nothing while that is locked or off.
 # With no page of its own: one is opened when somebody goes somewhere.
 FLAGS = (
     "--no-first-run",
     "--no-default-browser-check",
     "--no-startup-window",
-    "--disable-backgrounding-occluded-windows",
-    "--disable-renderer-backgrounding",
-    "--disable-background-timer-throttling",
+    "--ozone-platform=headless",
+    "--ozone-override-screen-size=1440,900",
+    "--window-size=1440,900",
+    # There is no graphics card off the screen: what a page draws in 3D is drawn without one.
+    "--enable-unsafe-swiftshader",
 )
-# What a service started before anybody logged in does not know about the screen.
-DISPLAY = ("WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+# What a service started before anybody logged in does not know: where the keyring is, which
+# holds the key to the cookies of the profile.
+KEYRING = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
 STARTS_WITHIN = 30
 # Pages with nothing on them, as an earlier start or a restored session leaves them.
 EMPTY = ("about:blank", "chrome://newtab/")
@@ -101,7 +104,8 @@ class Cdp:
     @classmethod
     async def open(cls, url: str) -> Cdp:
         try:
-            return cls(await connect(url, max_size=None))
+            # Pictures come compressed already: doing it again is work for both ends.
+            return cls(await connect(url, max_size=None, compression=None))
         except WebSocketException as error:
             # A tab that closed between being listed and being asked for.
             raise ApiError(502, "browser_failed", "The browser left.") from error
@@ -183,14 +187,14 @@ def _port(profile: Path) -> int:
         return 0
 
 
-def _screen() -> dict[str, str]:
-    """Where the screen of the person logged in is, as their session manager knows it."""
+def _keyring() -> dict[str, str]:
+    """Where the keyring of the user is, as their session manager knows it."""
     try:
         shown = os.popen("systemctl --user show-environment 2>/dev/null").read()  # noqa: S605, S607
     except OSError:
         return {}
     pairs = (line.split("=", 1) for line in shown.splitlines() if "=" in line)
-    return {name: value for name, value in pairs if name in DISPLAY}
+    return {name: value for name, value in pairs if name in KEYRING}
 
 
 class _Group:
@@ -237,15 +241,13 @@ class _Left:
 
 
 async def start(command: Sequence[str], profile: Path) -> Running:
-    env = os.environ | _screen()
-    wayland = ["--ozone-platform=wayland"] if env.get("WAYLAND_DISPLAY") else []
+    env = os.environ | _keyring()
     await asyncio.to_thread(profile.mkdir, mode=0o700, parents=True, exist_ok=True)
     process = await asyncio.create_subprocess_exec(
         *command,
         f"--user-data-dir={profile}",
         # A port of its choosing, written down in the profile.
         "--remote-debugging-port=0",
-        *wayland,
         *FLAGS,
         env=env,
         stdout=asyncio.subprocess.DEVNULL,

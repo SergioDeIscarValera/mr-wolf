@@ -120,16 +120,17 @@ async def test_a_lock_left_by_a_browser_that_is_gone_does_not_hold_the_profile(
     await browser.close()
 
 
-async def test_it_starts_on_a_port_of_its_choosing_and_with_no_page_of_its_own(
+async def test_it_starts_on_a_port_of_its_choosing_on_no_screen_and_with_no_page_of_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(module, "_screen", dict)
+    monkeypatch.setattr(module, "_keyring", dict)
     said = tmp_path / "said"
     record = f"import sys; open({str(said)!r}, 'w').write('\\n'.join(sys.argv[1:]))"
     started = await module.start([sys.executable, "-c", record], tmp_path / "browser")
     await started.wait()
     given = said.read_text().splitlines()
     assert "--remote-debugging-port=0" in given and "--no-startup-window" in given
+    assert "--ozone-platform=headless" in given
     # Any address given to it opens a page: in a browser already on the profile, one more.
     assert [one for one in given if not one.startswith("--")] == []
 
