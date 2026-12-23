@@ -1,7 +1,6 @@
 """The browser of this machine in a chat: its picture going out, a hand on it coming in."""
 
 import asyncio
-import base64
 import contextlib
 import logging
 import time
@@ -14,6 +13,7 @@ from starlette.websockets import WebSocketDisconnect
 from wolf_api.browser import Cdp, ManagedBrowser
 from wolf_api.context import Context, Wolf, require_login
 from wolf_api.errors import ApiError
+from wolf_api.picture import Pictures
 from wolf_contracts.api import (
     BROWSER_INPUT,
     BrowserClipboard,
@@ -24,8 +24,9 @@ from wolf_contracts.api import (
     CloseTab,
     Go,
     Key,
+    Look,
     Pointer,
-    Scale,
+    Room,
     Seen,
     ShowTab,
     SignIn,
@@ -35,18 +36,24 @@ from wolf_contracts.api import (
 
 router = APIRouter(dependencies=[Depends(require_login)])
 log = logging.getLogger(__name__)
-NO_BROWSER = 4404
-# From one picture to the next: this long while the page moves or the viewer does something,
-# which is as many as an eye needs; twice as long each time nothing moved, up to the last.
-SOON, LATE = 0.04, 0.5
-# While only the agent moves it there is no hand to answer to: this is often enough.
-WATCHING = 0.15
-# What the browser is, its tabs and its size, is asked this often: it changes far less.
+NO_BROWSER, UNWATCHED = 4404, 4408
+# From one picture to the next at least: as many as an eye needs while the hand of the viewer is
+# on the page, and enough to follow one that moves by itself or by the agent.
+DRIVING, WATCHING = 1 / 30, 1 / 10
+# How long after the last thing the viewer did their hand is still taken to be on the page.
+HAND_STAYS = 2.0
+# How long a page stands still before it is asked for a picture the browser may have skipped.
+SETTLES = 0.1
+# How often a page behind another tab is looked at, which the browser does not draw.
+BEHIND = 0.5
+# Which tab was last brought forward is asked this often: the browser does not tell.
 STATE_EVERY = 1.0
-# How long a picture may take: a tab that is not being drawn never answers.
-PICTURE_WITHIN = 2
 # How long a viewer may take to say a picture was drawn, before the next one goes anyway.
 SEEN_WITHIN = 1.0
+# A viewer who has not looked for this long lets go of the browser, which may then close.
+LOOKS_AGAIN_WITHIN = 600.0
+# The smallest page a small room gets: below it no site is made to be read.
+LEAST = 320
 POINTER = {"move": "mouseMoved", "down": "mousePressed", "up": "mouseReleased"}
 HISTORY = {"back": "history.back()", "forward": "history.forward()"}
 # What is selected on the page, in a field or out of one. Never what a password field holds.
@@ -76,18 +83,6 @@ def free(wolf: Context) -> bool:
     )
 
 
-def shape(jpeg: bytes) -> tuple[int, int]:
-    """How wide and how high a JPEG is, as its header says. Not one: nothing by nothing."""
-    at = 2
-    while at + 9 <= len(jpeg) and jpeg[at] == 0xFF:
-        kind, length = jpeg[at + 1], int.from_bytes(jpeg[at + 2 : at + 4])
-        # The frame header, in any of the ways a JPEG is coded.
-        if 0xC0 <= kind <= 0xCF and kind not in (0xC4, 0xC8, 0xCC):
-            return int.from_bytes(jpeg[at + 7 : at + 9]), int.from_bytes(jpeg[at + 5 : at + 7])
-        at += 2 + length
-    return 0, 0
-
-
 class Viewing:
     """One viewer of the browser: the tab they look at and the connection to it."""
 
@@ -95,42 +90,62 @@ class Viewing:
         self._browser = browser
         self.tab = ""
         self._page: Cdp | None = None
+        self._pictures: Pictures | None = None
+        # The hand of the viewer and what shows them the page reach for it at the same time.
+        self._attaching = asyncio.Lock()
         # Whether the viewer chose the tab themselves: then it is not changed under them.
         self._picked = False
-        # How big its picture comes, against the page.
-        self.scale = 1.0
-        # The part of the page the last picture shows, in the pixels of the page: where a
-        # press on the picture lands. The window, and how many dots of the screen one of
-        # its pixels takes.
-        self.size = self._window = (0.0, 0.0)
-        self._dense = 1.0
-        self._last = ""
-        # Set when the viewer did something: the picture is worth another look at once, and
-        # what the browser is too when it was about its tabs.
+        self.room: Room | None = None
+        # The size the page was given to fit the room, if any, and the biggest its pictures are,
+        # once they were started so.
+        self._sizes: tuple[tuple[int, int] | None, tuple[int, int] | None] | None = None
+        # Set when the viewer does something on the page, and when that was last.
+        self.hand = asyncio.Event()
+        self._touched = -HAND_STAYS
+        # Set when there is something to show or to say, and `stale` when that is about the
+        # tabs of the browser.
         self.stirred = asyncio.Event()
         self.stale = True
         # Whether the picture last sent was drawn, for a viewer that says so.
         self.drawn = asyncio.Event()
         self.says = False
+        self.looking = asyncio.Event()
+        self.looking.set()
         # What the viewer copied or cut last, until they are sent it.
         self.copied = ""
 
-    async def page(self) -> Cdp:
-        if self._page is None:
-            self._page = await self._browser.attach(self.tab)
-        return self._page
+    async def page(self) -> tuple[Cdp, Pictures]:
+        """The connection to the tab shown, and its pictures."""
+        async with self._attaching:
+            if self._page is None or self._pictures is None:
+                page = await self._browser.attach(self.tab)
+                pictures = Pictures(page, self.stirred.set)
+                try:
+                    await pictures.ask("Page.enable")
+                except BaseException:
+                    await page.close()
+                    raise
+                self._page, self._pictures = page, pictures
+            return self._page, self._pictures
+
+    def _most(self) -> tuple[int, int] | None:
+        if (room := self.room) is None:
+            return None
+        return round(room.width * room.density), round(room.height * room.density)
 
     async def show(self, tab: str) -> None:
         """Turns to another tab. The connection to the one before is let go."""
         if tab != self.tab:
             await self.leave()
-            self.tab, self._last = tab, ""
+            # Said before its picture comes.
+            self.tab, self.stale = tab, True
 
     async def leave(self) -> None:
-        page, self._page = self._page, None
-        if page is not None:
-            with contextlib.suppress(Exception):
-                await page.close()
+        async with self._attaching:
+            page, self._page, self._pictures, self._sizes = self._page, None, None, None
+            if page is not None:
+                with contextlib.suppress(Exception):
+                    await page.close()
 
     async def state(self, control: bool) -> BrowserState:
         tabs = await self._browser.tabs()
@@ -139,70 +154,67 @@ class Viewing:
             # The one last brought forward: where the agent is, while it works; and what is
             # left when the one shown was closed.
             await self.show(tabs[0]["id"] if tabs else "")
-        if self.tab:
-            page = await self.page()
-            metrics = await page.call("Page.getLayoutMetrics")
-            seen = metrics["cssVisualViewport"]
-            self._window = (seen["clientWidth"], seen["clientHeight"])
-            dots = metrics.get("visualViewport", seen)["clientWidth"]
-            self._dense = dots / seen["clientWidth"] if seen["clientWidth"] else 1.0
-            if not self._last:
-                # No picture of it yet: the page is the best guess of what one will show.
-                self.size = self._window
         self.stale = False
         listed = [BrowserTab(id=tab["id"], title=tab["title"], url=tab["url"]) for tab in tabs]
-        width, height = (int(side) for side in self._window)
-        return BrowserState(tabs=listed, tab=self.tab, width=width, height=height, control=control)
+        return BrowserState(tabs=listed, tab=self.tab, control=control)
 
-    async def picture(self) -> bytes | None:
-        """The tab as it looks now, or nothing when it looks as it did the last time."""
-        if not self.tab:
-            return None
-        # The viewer may ask for another size while this picture is taken: it is taken, whole,
-        # at the size asked for when it began.
-        page, scale, window = await self.page(), self.scale, self._window
-        how: dict[str, Any] = {"format": "jpeg", "quality": 60, "optimizeForSpeed": True}
-        if scale < 1:
-            # A smaller picture is cut from the page, so from where the page is scrolled to.
-            seen = (await page.call("Page.getLayoutMetrics"))["cssVisualViewport"]
-            window = (seen["clientWidth"], seen["clientHeight"])
-            how["clip"] = {
-                "x": seen["pageX"],
-                "y": seen["pageY"],
-                "width": window[0],
-                "height": window[1],
-                "scale": scale,
-            }
-        taking = page.call("Page.captureScreenshot", **how)
-        shot = (await asyncio.wait_for(taking, PICTURE_WITHIN))["data"]
-        if shot == self._last:
-            return None
-        self._last, picture = shot, base64.b64decode(shot)
-        if scale < 1:
-            self.size = window
-        else:
-            # The whole window, its scroll bars too: wider than the page by what they take.
-            wide, high = shape(picture)
-            self.size = (wide / self._dense, high / self._dense) if wide else self._window
-        return picture
+    async def fit(self, control: bool) -> None:
+        """Gives the page the size of the room of a viewer who may drive it and wants it so,
+        and its own back otherwise. It has its own back too when the connection ends. Then its
+        pictures start: from a page that changes size after that, none may come."""
+        room, wanted = self.room, None
+        if control and room and room.fit:
+            wanted = max(room.width, LEAST), max(room.height, LEAST)
+        sizes = wanted, self._most()
+        if not self.tab or sizes == self._sizes:
+            return
+        _, pictures = await self.page()
+        if wanted:
+            width, height = wanted
+            size = {"width": width, "height": height, "deviceScaleFactor": 0, "mobile": False}
+            await pictures.ask("Emulation.setDeviceMetricsOverride", **size)
+        elif self._sizes and self._sizes[0]:
+            await pictures.ask("Emulation.clearDeviceMetricsOverride")
+        pictures.most = sizes[1]
+        await pictures.start()
+        self._sizes = sizes
+
+    async def pictures(self) -> Pictures | None:
+        return (await self.page())[1] if self.tab else None
+
+    async def pause(self) -> None:
+        """Nobody looks: the browser is left alone, on the tab and at the size it has."""
+        if self._pictures is not None:
+            await self._pictures.stop()
+
+    async def again(self) -> None:
+        """Starts the pictures again, from the page as it is now."""
+        if self._pictures is not None:
+            await self._pictures.start()
+
+    def driven(self) -> bool:
+        """Whether the hand of the viewer is on the page."""
+        return time.monotonic() - self._touched < HAND_STAYS
 
     async def act(self, asked: BrowserInput) -> None:
         """Does on the tab shown what the viewer did on its picture."""
         try:
             await self._do(asked)
         finally:
-            # Done, or not: either way what the browser shows may be something else now.
-            self.stale = self.stale or isinstance(asked, ShowTab | CloseTab | Go | SignIn)
-            self.stirred.set()
+            # Done, or not: either way the browser may have other tabs now.
+            if isinstance(asked, ShowTab | CloseTab | Go | SignIn):
+                self.stale = True
+                self.stirred.set()
 
     async def _do(self, asked: BrowserInput) -> None:
-        if isinstance(asked, Scale):
-            self.scale = asked.scale
+        if isinstance(asked, Room):
+            self.room = asked
+            self.stirred.set()
             return
         if isinstance(asked, ShowTab):
             self._picked = True
             await self.show(asked.id)
-            await (await self.page()).call("Page.bringToFront")
+            await (await self.page())[1].ask("Page.bringToFront")
             return
         if isinstance(asked, CloseTab):
             await self._browser.shut(asked.id)
@@ -211,12 +223,15 @@ class Viewing:
             self._picked = True
             await self.show(await self._browser.sign_in())
             return
+        self._touched = time.monotonic()
+        self.hand.set()
         if not self.tab:
             # With no page open, going somewhere opens one.
             if isinstance(asked, Go) and asked.to == "address":
                 await self.show(await self._browser.visit(address(asked.url)))
             return
-        page, (width, height) = await self.page(), self.size
+        page, pictures = await self.page()
+        width, height = pictures.size
         match asked:
             case Pointer():
                 await page.post(
@@ -248,8 +263,9 @@ class Viewing:
                     await page.post("Input.dispatchKeyEvent", type="keyUp", **fields)
                     return
                 if {"copy", "cut"} & set(asked.commands):
-                    found = await page.call("Runtime.evaluate", expression=SELECTED)
+                    found = await pictures.ask("Runtime.evaluate", expression=SELECTED)
                     self.copied = found["result"].get("value") or self.copied
+                    self.stirred.set()
                 if asked.commands:
                     fields["commands"] = asked.commands
                 if asked.text:
@@ -268,14 +284,50 @@ class Viewing:
                 await page.post("Runtime.evaluate", expression=HISTORY[asked.to])
 
 
+async def _within(event: asyncio.Event, seconds: float) -> bool:
+    """Whether it came to be set in that long."""
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(event.wait(), max(seconds, 0))
+    return event.is_set()
+
+
+async def _send(socket: WebSocket, viewing: Viewing, pictures: Pictures) -> None:
+    """Sends the last picture, if there is one, and lets the browser draw the next one once
+    this one was drawn and its time went by. One at a time: on a slow link what is seen is the
+    page as it is, not a queue of how it was."""
+    began, driven, held = time.monotonic(), viewing.driven(), False
+    if picture := await pictures.take():
+        held = not driven and await pictures.hold()
+        viewing.drawn.clear()
+        await socket.send_bytes(picture)
+        if viewing.says:
+            await _within(viewing.drawn, SEEN_WITHIN)
+        took = time.monotonic() - began
+        if driven:
+            await asyncio.sleep(DRIVING - took)
+        else:
+            # A hand put on the page is answered at once.
+            viewing.hand.clear()
+            await _within(viewing.hand, WATCHING - took)
+    if held:
+        await pictures.start()
+    else:
+        await pictures.more()
+
+
 async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
     """Sends what the browser is and looks like, each only when it is not what was last sent."""
-    said = ""
-    looked, control, rest = 0.0, None, SOON
+    said, looked, control = "", 0.0, None
     while True:
-        began, changed = time.monotonic(), viewing.stirred.is_set()
+        rest, pictures = STATE_EVERY, None
         viewing.stirred.clear()
         try:
+            if not viewing.looking.is_set():
+                await viewing.pause()
+                if not await _within(viewing.looking, LOOKS_AGAIN_WITHIN):
+                    await socket.close(UNWATCHED, "unwatched")
+                    return
+                await viewing.again()
             if viewing.copied:
                 copied, viewing.copied = viewing.copied, ""
                 await socket.send_text(BrowserClipboard(text=copied).model_dump_json())
@@ -287,32 +339,37 @@ async def _show(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
                 if state != said:
                     await socket.send_text(state)
                     said = state
-            if picture := await viewing.picture():
-                viewing.drawn.clear()
-                await socket.send_bytes(picture)
-                changed = True
-                # One at a time: on a slow link the next is taken when this one has arrived,
-                # so what is seen is the page as it is, not a queue of how it was.
-                if viewing.says:
-                    with contextlib.suppress(TimeoutError):
-                        await asyncio.wait_for(viewing.drawn.wait(), SEEN_WITHIN)
+            await viewing.fit(turn)
+            pictures = await viewing.pictures()
+            if viewing.stale:
+                # Turned to another tab meanwhile, which is said before its picture is sent.
+                continue
+            if pictures:
+                await _send(socket, viewing, pictures)
+                rest = SETTLES if pictures.skipped else BEHIND if pictures.behind else rest
+            quiet = not await _within(viewing.stirred, rest)
+            if quiet and pictures and (pictures.skipped or pictures.silent):
+                await viewing.again()
         except (ApiError, TimeoutError, OSError) as error:
-            # A tab closed under the viewer, or one that is not being drawn: look again.
+            # A tab closed under the viewer, or one that does not answer: look again.
             log.debug("the browser gave no picture: %s", error)
             await viewing.leave()
-        rest = SOON if changed else min(rest * 2, LATE)
-        # What the picture took counts as rest. Something the viewer does ends it: its answer
-        # is what they are waiting for.
-        left = (rest if control else max(rest, WATCHING)) - (time.monotonic() - began)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(viewing.stirred.wait(), max(left, 0))
+            await _within(viewing.stirred, BEHIND)
+
+
+async def _follow(wolf: Context, viewing: Viewing) -> None:
+    """Has whose turn it is looked at again as soon as a session starts or ends one."""
+    with wolf.changes.listen() as changes:
+        while True:
+            if await changes.get() == "sessions":
+                viewing.stirred.set()
 
 
 def _always(asked: BrowserInput) -> bool:
     """What is the viewer's to do whoever has the browser: how they look at it, and letting go
     of what they pressed while it was theirs."""
     lets_go = isinstance(asked, Pointer | Key) and asked.kind == "up"
-    return lets_go or isinstance(asked, ShowTab | Scale)
+    return lets_go or isinstance(asked, ShowTab | Room)
 
 
 async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
@@ -329,6 +386,12 @@ async def _take(socket: WebSocket, wolf: Context, viewing: Viewing) -> None:
         if isinstance(asked, Seen):
             viewing.says = True
             viewing.drawn.set()
+        elif isinstance(asked, Look):
+            if asked.on:
+                viewing.looking.set()
+            else:
+                viewing.looking.clear()
+            viewing.stirred.set()
         elif _always(asked) or free(wolf):
             with contextlib.suppress(ApiError, TimeoutError, OSError):
                 await viewing.act(asked)
@@ -359,6 +422,7 @@ async def view(socket: WebSocket, wolf: Wolf) -> None:
             return
         showing = asyncio.create_task(_show(socket, wolf, viewing))
         taking = asyncio.create_task(_take(socket, wolf, viewing))
+        following = asyncio.create_task(_follow(wolf, viewing))
         try:
             await asyncio.wait({showing, taking}, return_when=asyncio.FIRST_COMPLETED)
             broken = showing.exception() if showing.done() and not showing.cancelled() else None
@@ -368,6 +432,6 @@ async def view(socket: WebSocket, wolf: Wolf) -> None:
                 log.error("the view of the browser broke", exc_info=broken)
                 await socket.close(1011, "view_failed")
         finally:
-            showing.cancel()
-            taking.cancel()
+            for task in (showing, taking, following):
+                task.cancel()
             await viewing.leave()

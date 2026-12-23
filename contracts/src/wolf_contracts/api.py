@@ -130,10 +130,8 @@ class BrowserState(Message):
 
     type: Literal["state"] = "state"
     tabs: list[BrowserTab]
-    # The tab that is shown, and the size of its page in its own pixels.
+    # The tab that is shown.
     tab: str
-    width: int
-    height: int
     # Whether the viewer may drive it now: not while a session is at work on it.
     control: bool
 
@@ -169,6 +167,26 @@ class Scale(Message):
 
     type: Literal["scale"] = "scale"
     scale: float = Field(ge=0.25, le=1)
+
+
+class Room(Message):
+    """The room the viewer has for the picture, in the pixels of their page, each of them
+    `density` dots of their screen: no bigger picture is sent. With `fit`, the page takes the
+    size of the room while the viewer may drive it, so it is read at its own size."""
+
+    type: Literal["room"] = "room"
+    width: int = Field(ge=1, le=8192)
+    height: int = Field(ge=1, le=8192)
+    density: float = Field(default=1, ge=0.5, le=4)
+    fit: bool = False
+
+
+class Look(Message):
+    """Whether the viewer looks at the picture: not while their tab is hidden or their phone
+    locked, and nothing is sent then."""
+
+    type: Literal["look"] = "look"
+    on: bool
 
 
 class Seen(Message):
@@ -241,7 +259,18 @@ class SignIn(Message):
 
 
 type BrowserInput = Annotated[
-    ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn,
+    ShowTab
+    | CloseTab
+    | Scale
+    | Room
+    | Look
+    | Seen
+    | Pointer
+    | Wheel
+    | Key
+    | TypeText
+    | Go
+    | SignIn,
     Field(discriminator="type"),
 ]
 

@@ -42,13 +42,6 @@ def client(fake: FakeBrowser, engine: FakeEngine, tmp_path: Path) -> Iterator[Te
         yield running
 
 
-def jpeg(width: int, height: int, of: bytes = b"") -> bytes:
-    """What a JPEG of that size starts with, and `of` to tell one from another."""
-    app = b"\xff\xe0" + (16).to_bytes(2) + b"JFIF\0" + bytes(9)
-    frame = b"\x08" + height.to_bytes(2) + width.to_bytes(2) + b"\x01\x01\x11\x00"
-    return b"\xff\xd8" + app + b"\xff\xc0" + (len(frame) + 2).to_bytes(2) + frame + of
-
-
 def done(client: TestClient, fake: FakeBrowser, method: str) -> dict[str, Any]:
     """Waits for the browser to be asked that, and returns what it was given."""
     deadline = time.monotonic() + 3
@@ -70,8 +63,6 @@ def test_a_viewer_is_told_what_the_browser_shows_and_sent_its_picture_when_it_ch
             "type": "state",
             "tabs": [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}],
             "tab": "t1",
-            "width": 1000,
-            "height": 500,
             "control": True,
         }
         assert viewing.receive_bytes() == b"first"
@@ -93,6 +84,8 @@ def test_what_the_viewer_does_on_the_picture_is_done_on_the_page(
 ) -> None:
     with client.websocket_connect("/browser") as viewing:
         viewing.receive_json()
+        # Where a press lands is known from the picture it is made on.
+        viewing.receive_bytes()
         press = {"type": "pointer", "x": 0.5, "y": 0.5, "button": "left"}
         viewing.send_json(press | {"kind": "down", "clicks": 1, "modifiers": 8})
         pressed = {"x": 500, "y": 250, "button": "left", "modifiers": 8}
@@ -240,26 +233,31 @@ def test_whether_the_claude_extension_is_signed_in_is_told_and_read(client: Test
     assert client.get("/browser/status").json() == {"signed_in": False, "signing_in": False}
 
 
-def test_a_picture_is_asked_for_the_fast_way_and_smaller_when_the_viewer_says_so(
+def test_a_picture_is_no_bigger_than_its_room_and_the_page_fits_it_while_it_is_the_viewers(
     client: TestClient, fake: FakeBrowser, engine: FakeEngine
 ) -> None:
     session = client.post("/sessions", json={"project": "car", "browser": "server"}).json()["id"]
     with client.websocket_connect("/browser") as viewing:
         viewing.receive_json()
         viewing.receive_bytes()
-        asked = done(client, fake, "Page.captureScreenshot")
-        assert asked == {"format": "jpeg", "quality": 60, "optimizeForSpeed": True}
-
-        # How big it comes is the viewer's to say even while the agent has the browser.
-        client.post(f"/sessions/{session}/commands", json={"type": "prompt", "text": "Go."})
-        assert viewing.receive_json()["control"] is False
         fake.calls.clear()
-        viewing.send_json({"type": "scale", "scale": 0.5})
-        deadline = time.monotonic() + 3
-        while not any("clip" in given for _, given in fake.calls) and time.monotonic() < deadline:
-            client.get("/health")
-        clip = next(given["clip"] for _, given in fake.calls if "clip" in given)
-        assert clip == {"x": 0, "y": 240, "width": 1000, "height": 500, "scale": 0.5}
+        room = {"type": "room", "width": 390, "height": 300, "density": 2}
+        viewing.send_json(room)
+        asked = done(client, fake, "Page.startScreencast")
+        assert (asked["maxWidth"], asked["maxHeight"]) == (780, 600)
+        assert "Emulation.setDeviceMetricsOverride" not in [called for called, _ in fake.calls]
+
+        viewing.send_json(room | {"fit": True})
+        given = done(client, fake, "Emulation.setDeviceMetricsOverride")
+        # Never a page so small that no site is made for it.
+        assert (given["width"], given["height"]) == (390, 320)
+        fake.pictures["t1"] = b"fitted"
+        assert viewing.receive_bytes() == b"fitted"
+
+        # The agent takes the browser: it finds the page at the size it has always had.
+        assert "Emulation.clearDeviceMetricsOverride" not in [called for called, _ in fake.calls]
+        client.post(f"/sessions/{session}/commands", json={"type": "prompt", "text": "Go."})
+        done(client, fake, "Emulation.clearDeviceMetricsOverride")
 
 
 def test_what_the_viewer_does_is_answered_with_a_picture_at_once(
@@ -275,34 +273,6 @@ def test_what_the_viewer_does_is_answered_with_a_picture_at_once(
         asked = time.monotonic()
         assert viewing.receive_bytes() == b"pressed"
         assert time.monotonic() - asked < 0.3
-
-
-def test_the_size_of_a_picture_is_read_from_its_header() -> None:
-    assert view.shape(jpeg(1273, 832)) == (1273, 832)
-    assert view.shape(b"first") == (0, 0)
-    assert view.shape(b"") == (0, 0)
-
-
-def test_a_press_lands_where_the_picture_shows_it_whatever_the_picture_covers(
-    client: TestClient, fake: FakeBrowser
-) -> None:
-    # The whole window, scroll bar and all: 1270 dots across, on a screen of 1.25 to a pixel.
-    fake.pictures["t1"] = jpeg(1270, 625)
-    with client.websocket_connect("/browser") as viewing:
-        viewing.receive_json()
-        viewing.receive_bytes()
-        viewing.send_json({"type": "pointer", "kind": "down", "x": 1, "y": 1})
-        pressed = done(client, fake, "Input.dispatchMouseEvent")
-        assert (pressed["x"], pressed["y"]) == (1016, 500)
-
-        # A smaller picture is cut from the page itself, which the scroll bar is not part of.
-        fake.calls.clear()
-        fake.pictures["t1"] = jpeg(500, 250)
-        viewing.send_json({"type": "scale", "scale": 0.5})
-        assert viewing.receive_bytes() == jpeg(500, 250)
-        viewing.send_json({"type": "pointer", "kind": "down", "x": 1, "y": 1})
-        pressed = done(client, fake, "Input.dispatchMouseEvent")
-        assert (pressed["x"], pressed["y"]) == (1000, 500)
 
 
 def test_a_page_that_answers_nothing_does_not_hold_the_hand_of_the_viewer(
@@ -334,6 +304,46 @@ def test_what_the_viewer_holds_is_let_go_even_once_the_browser_is_the_agents(
         assert done(client, fake, "Input.dispatchMouseEvent")["type"] == "mouseReleased"
 
 
+def test_a_page_behind_another_tab_is_looked_at_as_it_is_not_drawn(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    fake.behind = {"t1"}
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        assert viewing.receive_bytes() == b"first"
+        fake.pictures["t1"] = b"second"
+        assert viewing.receive_bytes() == b"second"
+
+
+def test_nothing_is_sent_to_a_viewer_who_does_not_look_until_they_do(
+    client: TestClient, fake: FakeBrowser
+) -> None:
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        assert viewing.receive_bytes() == b"first"
+        fake.calls.clear()
+        viewing.send_json({"type": "look", "on": False})
+        done(client, fake, "Page.stopScreencast")
+        fake.pictures["t1"] = b"missed"
+        time.sleep(0.2)
+        fake.pictures["t1"] = b"now"
+        viewing.send_json({"type": "look", "on": True})
+        assert viewing.receive_bytes() == b"now"
+
+
+def test_a_viewer_who_never_looks_again_lets_go_of_the_browser(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(view, "LOOKS_AGAIN_WITHIN", 0.05)
+    with client.websocket_connect("/browser") as viewing:
+        viewing.receive_json()
+        viewing.receive_bytes()
+        viewing.send_json({"type": "look", "on": False})
+        with pytest.raises(WebSocketDisconnect) as ended:
+            viewing.receive_bytes()
+        assert (ended.value.code, ended.value.reason) == (4408, "unwatched")
+
+
 def test_a_viewer_who_leaves_in_the_middle_of_a_picture_broke_nothing(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -352,33 +362,30 @@ def test_a_viewer_who_leaves_in_the_middle_of_a_picture_broke_nothing(
     assert tried and "broke" not in caplog.text
 
 
-def test_a_viewer_that_says_what_it_drew_is_sent_one_picture_at_a_time(
+def test_a_viewer_that_says_what_it_drew_is_sent_one_picture_at_a_time_and_always_the_last(
     client: TestClient, fake: FakeBrowser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(view, "SEEN_WITHIN", 30)
-
-    def taken(seconds: float) -> int:
-        """How many pictures the browser was asked for in that long."""
-        fake.calls.clear()
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            client.get("/health")
-        return [called for called, _ in fake.calls].count("Page.captureScreenshot")
-
     with client.websocket_connect("/browser") as viewing:
         viewing.receive_json()
         assert viewing.receive_bytes() == b"first"
         viewing.send_json({"type": "seen"})
         fake.pictures["t1"] = b"second"
         assert viewing.receive_bytes() == b"second"
-        # Not drawn yet, as far as the server knows: the browser is left alone.
-        assert taken(0.5) == 0
-        fake.pictures["t1"] = b"third"
-        viewing.send_json({"type": "seen"})
-        assert viewing.receive_bytes() == b"third"
+        # Not drawn yet, as far as the server knows. The page goes on, and the browser skips
+        # what comes of it while it waits, the last one too.
+        for later in (b"third", b"fourth", b"fifth", b"last"):
+            fake.pictures["t1"] = later
+            time.sleep(0.03)
+        seen: list[bytes] = []
+        while b"last" not in seen:
+            viewing.send_json({"type": "seen"})
+            seen.append(viewing.receive_bytes())
+        # Not a queue of all there was.
+        assert len(seen) <= 3
 
 
-def test_moving_the_pointer_does_not_ask_the_browser_what_it_is_again(
+def test_moving_the_pointer_asks_nothing_else_of_the_browser(
     client: TestClient, fake: FakeBrowser
 ) -> None:
     with client.websocket_connect("/browser") as viewing:
@@ -391,8 +398,11 @@ def test_moving_the_pointer_does_not_ask_the_browser_what_it_is_again(
         while [called for called, _ in fake.calls].count("Input.dispatchMouseEvent") < 20:
             assert time.monotonic() < deadline, "the moves never reached the page"
             client.get("/health")
-        # Its tabs and its size are asked once a second, not with every move.
-        assert [called for called, _ in fake.calls].count("Page.getLayoutMetrics") <= 1
+        # A page that does not change is not looked at, however much the pointer moves over it.
+        assert {called for called, _ in fake.calls} <= {
+            "Input.dispatchMouseEvent",
+            "Page.screencastFrameAck",
+        }
 
 
 def test_a_view_that_breaks_is_ended_so_the_viewer_asks_for_another(
@@ -401,26 +411,24 @@ def test_a_view_that_breaks_is_ended_so_the_viewer_asks_for_another(
     with client.websocket_connect("/browser") as viewing:
         viewing.receive_json()
         assert viewing.receive_bytes() == b"first"
-        fake.pictures["t1"] = b"second"
         fake.blind = True
-        viewing.send_json({"type": "pointer", "kind": "move", "x": 0.5, "y": 0.5})
+        fake.pictures["t1"] = b"second"
         with pytest.raises(WebSocketDisconnect) as ended:
             viewing.receive_bytes()
         assert ended.value.code == 1011
 
 
-def test_the_size_asked_for_while_a_picture_is_taken_does_not_break_it(
+def test_a_room_that_changes_while_pictures_come_does_not_break_them(
     client: TestClient, fake: FakeBrowser
 ) -> None:
     with client.websocket_connect("/browser") as viewing:
         viewing.receive_json()
         viewing.receive_bytes()
-        # Back and forth as fast as it goes, across many pictures: one of them is under way.
+        # As fast as it goes, across many pictures: one of them is under way.
         for turn in range(60):
             fake.pictures["t1"] = b"turn %d" % turn
-            viewing.send_json({"type": "scale", "scale": 0.5 if turn % 2 else 1})
+            viewing.send_json({"type": "room", "width": 600 + turn, "height": 400, "fit": True})
         fake.pictures["t1"] = b"last"
-        viewing.send_json({"type": "scale", "scale": 1})
         while viewing.receive_bytes() != b"last":
             pass
 

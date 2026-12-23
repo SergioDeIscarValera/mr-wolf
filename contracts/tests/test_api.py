@@ -134,9 +134,7 @@ def test_a_session_names_the_one_browser_it_may_drive_or_none() -> None:
 
 
 def test_a_viewer_is_told_what_the_browser_shows_and_says_what_to_do_with_it() -> None:
-    state = BrowserState(
-        tabs=[BrowserTab(id="t1", title="Wolf")], tab="t1", width=1280, height=800, control=False
-    )
+    state = BrowserState(tabs=[BrowserTab(id="t1", title="Wolf")], tab="t1", control=False)
     assert BrowserState.model_validate_json(state.model_dump_json()) == state
     click = BROWSER_INPUT.validate_python({"type": "pointer", "kind": "down", "x": 0.5, "y": 0.25})
     assert click == Pointer(kind="down", x=0.5, y=0.25)
@@ -167,10 +165,7 @@ def test_a_key_carries_what_it_edits_and_only_what_a_page_knows_how_to() -> None
         BROWSER_INPUT.validate_python(copy | {"commands": ["deleteEverything"]})
     told = BrowserClipboard(text="The Bonnie situation").model_dump_json()
     assert '"type":"clipboard"' in told
-    assert (
-        '"type":"state"'
-        in BrowserState(tabs=[], tab="", width=0, height=0, control=False).model_dump_json()
-    )
+    assert '"type":"state"' in BrowserState(tabs=[], tab="", control=False).model_dump_json()
 
 
 def test_a_terminal_is_sized_and_given_one_line_to_leave_at_its_prompt() -> None:

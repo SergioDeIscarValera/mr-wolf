@@ -74,7 +74,8 @@ export type Command =
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "BrowserInput".
  */
-export type BrowserInput = ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn;
+export type BrowserInput =
+  ShowTab | CloseTab | Scale | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TerminalInput".
@@ -233,8 +234,6 @@ export interface BrowserState {
   type?: "state";
   tabs: BrowserTab[];
   tab: string;
-  width: number;
-  height: number;
   control: boolean;
 }
 /**
@@ -1047,6 +1046,17 @@ export interface Key {
   commands?: ("selectAll" | "undo" | "redo" | "cut" | "copy")[];
 }
 /**
+ * Whether the viewer looks at the picture: not while their tab is hidden or their phone
+ * locked, and nothing is sent then.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Look".
+ */
+export interface Look {
+  type?: "look";
+  on: boolean;
+}
+/**
  * The pointer over the picture. `x` and `y` go from 0 to 1 across it. `button` is the one
  * pressed or let go, or the one held while it moves: a page drags with nothing less.
  *
@@ -1061,6 +1071,21 @@ export interface Pointer {
   button?: "none" | "left" | "middle" | "right";
   clicks?: number;
   modifiers?: number;
+}
+/**
+ * The room the viewer has for the picture, in the pixels of their page, each of them
+ * `density` dots of their screen: no bigger picture is sent. With `fit`, the page takes the
+ * size of the room while the viewer may drive it, so it is read at its own size.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Room".
+ */
+export interface Room {
+  type?: "room";
+  width: number;
+  height: number;
+  density?: number;
+  fit?: boolean;
 }
 /**
  * How big the picture comes, against the page: smaller arrives sooner.

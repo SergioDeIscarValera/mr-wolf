@@ -127,6 +127,7 @@ take it skips the ones it missed.
 | `runs` | What makes a job happen: a new session for each run that is due |
 | `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
 | `view` | The browser in a chat: its picture going out when it changes, a hand on it coming in |
+| `picture` | `Pictures`: the picture of a page as its browser draws it, no faster than it is looked at |
 | `terminal` | `Terminals`: the shell of each session, on a terminal of its own |
 | `console` | The terminal in a chat: what its shell says going out, what is typed coming in |
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
@@ -223,10 +224,18 @@ still for the agent too. It is not the headless mode of the browser: it says
 the same of itself to a page, and runs its extensions. Its tabs behind the one
 in front rest, as in the browser of anybody.
 
-`WS /browser` shows it. Watching opens it and keeps it open. The picture of
-the tab shown is taken ten times a second and sent only when it differs from
-the last one sent; a stream of frames is not used because a browser behind a
-locked screen draws none, while it still answers a request for a picture.
+`WS /browser` shows it. Watching opens it and keeps it open. The browser sends
+the picture of the tab shown each time the page changes and none while it
+stands still, so a page at rest costs nothing to watch. One picture travels at
+a time, the last there is: thirty a second at most while the hand of the
+viewer is on the page, light ones if it keeps moving and a sharp one once it
+stops, and ten when it moves by itself. The browser skips what comes while it
+waits, the last picture too, so the stream is started again when the page
+settles. No picture is bigger than the room the viewer says it has, and with
+`fit` the page takes the size of that room while it is theirs to drive.
+A viewer who says they do not look, a tab hidden or a phone locked, is sent
+nothing, and after ten minutes of it no longer keeps the browser open. A page
+behind another tab is not drawn: it is looked at twice a second instead.
 What the viewer does on the picture, pointer and keys, is done on the page,
 but only while no session is at work on the browser: it is the agent's until
 its turn ends or it stops to ask. Looking at another tab is always allowed.
