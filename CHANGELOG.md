@@ -4,6 +4,43 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.19.0 (2026-12-24)
+
+The browser of the server in the hand as if it were one's own, and a health and
+an analytics that open at once.
+
+- **The browser of the server needs no screen.** It draws at full speed with the
+  desktop locked, dark or with nobody logged in, on the same profile and with the
+  same extensions. It no longer opens a window on the desktop of the server, and
+  draws 3D by software.
+- **It answers the hand.** The page is streamed as it draws, where a screenshot
+  was taken again and again: a press shows in 17 ms instead of 40, and a scroll
+  in 29 pictures a second instead of two. It stops when the hand does. Nothing is
+  sent to whoever is not looking.
+- **It is used as any browser is.** Dragging, selecting, double press, touch,
+  the wheel, accents and every keyboard work on the page, which takes the size
+  of the room it is shown in.
+- **What a page asks is answered.** Its dialogs and its lists open over the
+  picture. An alert used to leave the browser dead, for the agent too, with
+  nothing said.
+- **Tabs stand in a strip**, in the order they were opened, each with its close
+  button and a spinner while it loads. A page can be stopped, and the address
+  bar takes words to search.
+- **It says why it did not start.** The end of what the browser wrote goes to
+  the log. An extension loaded from a folder that is gone is left out, where it
+  kept the browser from opening: install it in the profile instead.
+- **The analytics open at once after a restart**, in 0.2 seconds instead of
+  almost four. What was counted of the sessions and the commits is kept in the
+  data directory, and stays counted once the engine deletes its transcripts. The
+  first look after this update still reads everything, once.
+- **Each chart is drawn where it is scrolled to**, once. The page takes half the
+  memory and half the processor to open, and coming back to it shows the last
+  reading while it is read again.
+- **The health of the machine takes half the processor** to look at, on the page
+  and on the server, and opens in half the time. A process of nobody's here that
+  wakes up may take five seconds to be listed.
+- **The number of a tile stays on one line** where the tiles are narrow.
+
 ## v0.18.0 (2026-12-22)
 
 Temporary chats, for a job of no project.
