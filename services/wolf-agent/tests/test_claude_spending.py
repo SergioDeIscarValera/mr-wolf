@@ -1,6 +1,10 @@
 import asyncio
 import json
 from pathlib import Path
+from typing import Any
+
+import claude_agent_sdk as sdk
+import pytest
 
 from wolf_agent.claude import ClaudeEngine
 from wolf_agent.claude_spending import Transcripts
@@ -8,6 +12,8 @@ from wolf_contracts.engine import Spend, Tokens
 
 ROOT = Path("/srv/projects")
 CAR = str(ROOT / "car")
+# Where the CLI files the transcripts of that directory.
+FILED = "-srv-projects-car"
 # 2026-12-07 18:45:03 UTC, and the start of its hour.
 AT, HOUR = "2026-12-07T18:45:03.519Z", 1796666400
 
@@ -60,7 +66,7 @@ def spent(replies: int, output: int, cwd: str = CAR, model: str = "claude-opus-5
 
 def test_only_replies_of_sessions_the_sdk_started_in_the_directory_count(tmp_path: Path) -> None:
     write(
-        tmp_path / "-srv-projects-car" / "s1.jsonl",
+        tmp_path / FILED / "s1.jsonl",
         json.dumps({"type": "user", "cwd": CAR}) + "\n",
         reply("m1"),
         reply("m2", entrypoint="cli"),
@@ -71,9 +77,9 @@ def test_only_replies_of_sessions_the_sdk_started_in_the_directory_count(tmp_pat
 
 
 def test_a_reply_copied_into_another_transcript_counts_once(tmp_path: Path) -> None:
-    write(tmp_path / "p" / "s1.jsonl", reply("m1"), reply("m1"))
-    write(tmp_path / "p" / "s2.jsonl", reply("m1"), reply("m2"))
-    write(tmp_path / "p" / "s2" / "subagents" / "a1.jsonl", reply("m3", model="claude-haiku-5-5"))
+    write(tmp_path / FILED / "s1.jsonl", reply("m1"), reply("m1"))
+    write(tmp_path / FILED / "s2.jsonl", reply("m1"), reply("m2"))
+    write(tmp_path / FILED / "s2" / "subagents" / "a1.jsonl", reply("m3", model="claude-haiku-5-5"))
     assert Transcripts(tmp_path).spending(ROOT) == [
         spent(1, 10, model="claude-haiku-5-5"),
         spent(2, 20),
@@ -81,7 +87,7 @@ def test_a_reply_copied_into_another_transcript_counts_once(tmp_path: Path) -> N
 
 
 def test_only_what_was_added_is_read_and_a_line_being_written_waits(tmp_path: Path) -> None:
-    transcript, transcripts = tmp_path / "p" / "s1.jsonl", Transcripts(tmp_path)
+    transcript, transcripts = tmp_path / FILED / "s1.jsonl", Transcripts(tmp_path)
     write(transcript, reply("m1"))
     assert transcripts.spending(ROOT) == [spent(1, 10)]
     whole = reply("m2")
@@ -92,14 +98,54 @@ def test_only_what_was_added_is_read_and_a_line_being_written_waits(tmp_path: Pa
 
 
 def test_a_transcript_written_again_shorter_is_counted_again_from_its_start(tmp_path: Path) -> None:
-    transcript, transcripts = tmp_path / "p" / "s1.jsonl", Transcripts(tmp_path)
+    transcript, transcripts = tmp_path / FILED / "s1.jsonl", Transcripts(tmp_path)
     write(transcript, reply("m1"), reply("m2"))
     transcripts.spending(ROOT)
     write(transcript, reply("m1", output=7))
     assert transcripts.spending(ROOT) == [spent(1, 7)]
 
 
+def test_what_was_counted_outlives_the_process_and_its_transcripts(tmp_path: Path) -> None:
+    root, kept = tmp_path / "projects", tmp_path / "data" / "spending.json"
+    first, second = root / FILED / "s1.jsonl", root / FILED / "s2.jsonl"
+    write(first, reply("m1"))
+    write(second, reply("m2"))
+    Transcripts(root, kept).spending(ROOT)
+    # The CLI deletes the old ones, and goes on with the rest while nobody looks.
+    first.unlink()
+    write(second, reply("m2"), reply("m3"), mode="a")
+    assert Transcripts(root, kept).spending(ROOT) == [spent(3, 30)]
+    kept.write_text("{ cut sho")
+    assert Transcripts(root, kept).spending(ROOT) == [spent(2, 20)]
+
+
+def test_a_transcript_already_counted_is_not_opened_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, kept = tmp_path / "projects", tmp_path / "spending.json"
+    write(root / FILED / "s1.jsonl", reply("m1"))
+    write(root / "-home-elsewhere" / "s2.jsonl", reply("m2"))
+    Transcripts(root, kept).spending(ROOT)
+    write(root / FILED / "s3.jsonl", reply("m3"))
+    opened, real = [], Path.open
+
+    def watched(path: Path, *args: Any, **kwargs: Any) -> Any:
+        opened.append(path.name)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", watched)
+    assert Transcripts(root, kept).spending(ROOT) == [spent(2, 20)]
+    assert [name for name in opened if name.endswith(".jsonl")] == ["s3.jsonl"]
+
+
+def test_a_directory_with_a_name_the_cli_cuts_short_is_found(tmp_path: Path) -> None:
+    root = ROOT / ("long" * 60)
+    deep = str(root / "car")
+    write(tmp_path / sdk.project_key_for_directory(deep) / "s1.jsonl", reply("m1", cwd=deep))
+    assert Transcripts(tmp_path).spending(root) == [spent(1, 10, cwd=deep)]
+
+
 def test_the_engine_reads_them_away_from_its_loop(tmp_path: Path) -> None:
-    write(tmp_path / "p" / "s1.jsonl", reply("m1"))
+    write(tmp_path / FILED / "s1.jsonl", reply("m1"))
     engine = ClaudeEngine(transcripts=tmp_path)
     assert asyncio.run(engine.spending(ROOT)) == [spent(1, 10)]

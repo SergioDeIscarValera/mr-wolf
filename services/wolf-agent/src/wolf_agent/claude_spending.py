@@ -2,12 +2,15 @@
 
 import json
 import os
+import re
 import threading
 from collections import defaultdict
-from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+import claude_agent_sdk as sdk
+from pydantic import BaseModel, RootModel, ValidationError
 
 from wolf_contracts import engine as wire
 
@@ -16,6 +19,10 @@ REPLY = b'"type":"assistant"'
 # What the CLI writes when it answers for the model without asking it.
 SYNTHETIC = "<synthetic>"
 PATTERNS = ("*/*.jsonl", "*/*/subagents/*.jsonl")
+# The id of a reply comes before what it says, where the same words could come again.
+ID = re.compile(rb'"message":\{[^{}\[\]]*?"id":"([^"]+)"')
+# The CLI cuts the name of a directory of transcripts here, and adds a mark to it.
+LONGEST = 200
 
 type Bucket = tuple[str, int, str]
 
@@ -24,14 +31,17 @@ def transcripts_root() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
 
 
-@dataclass
-class _Transcript:
+class _Transcript(BaseModel):
     inode: int = 0
     offset: int = 0
-    # Replies, input, output, cache read and cache write, by directory, hour and model.
-    buckets: defaultdict[Bucket, list[int]] = field(
-        default_factory=lambda: defaultdict(lambda: [0] * 5)
-    )
+    # The replies counted here: one is counted once, wherever it is copied.
+    replies: set[str] = set()
+    # Replies, input, output, cache read and cache write, by `hour model directory`.
+    spent: dict[str, list[int]] = {}
+
+
+class _Kept(RootModel[dict[str, _Transcript]]):
+    """Every transcript read, by where it is under the root."""
 
 
 def _counted(entry: dict[str, Any]) -> tuple[str, Bucket, list[int]] | None:
@@ -62,34 +72,46 @@ class Transcripts:
     """Reads each transcript once, and then only what was added to it.
 
     A reply is counted once wherever it is: a conversation taken up on a branch of its own
-    starts its transcript with a copy of what came before. Only the counts are kept.
+    starts its transcript with a copy of what came before. Only the counts are kept. In the
+    file `kept`, if given, they outlive this process, and the transcripts too: the CLI deletes
+    each some weeks after its last word.
     """
 
-    def __init__(self, root: Path) -> None:
-        self._root = root
-        self._read: dict[Path, _Transcript] = {}
-        # Which transcript counted each reply.
-        self._owner: dict[str, Path] = {}
+    def __init__(self, root: Path, kept: Path | None = None) -> None:
+        self._root, self._kept = root, kept
+        self._read = self._load()
+        for name, known in self._read.items():
+            if not (root / name).exists():
+                # Nobody takes up a conversation that is gone, so none comes copied again.
+                known.replies.clear()
+        self._counted = {reply for known in self._read.values() for reply in known.replies}
         self._lock = threading.Lock()
 
     def spending(self, under: Path) -> list[wire.Spend]:
+        # The CLI files a session by the directory it started in, and cuts short a long name.
+        key = sdk.project_key_for_directory(under)[:LONGEST]
         with self._lock:
-            for pattern in PATTERNS:
-                for path in self._root.glob(pattern):
-                    self._follow(path)
+            changed = [
+                self._follow(path)
+                for pattern in PATTERNS
+                for path in self._root.glob(f"{key}{pattern}")
+            ]
+            if any(changed):
+                self._save()
             return self._spent(under)
 
-    def _follow(self, path: Path) -> None:
+    def _follow(self, path: Path) -> bool:
         try:
             stat = path.stat()
         except OSError:
-            return
-        known = self._read.setdefault(path, _Transcript(inode=stat.st_ino))
+            return False
+        name = str(path.relative_to(self._root))
+        known = self._read.setdefault(name, _Transcript(inode=stat.st_ino))
         if known.inode != stat.st_ino or stat.st_size < known.offset:
-            self._owner = {reply: owner for reply, owner in self._owner.items() if owner != path}
-            known = self._read[path] = _Transcript(inode=stat.st_ino)
+            self._counted -= known.replies
+            known = self._read[name] = _Transcript(inode=stat.st_ino)
         if stat.st_size == known.offset:
-            return
+            return False
         with path.open("rb") as lines:
             lines.seek(known.offset)
             for line in lines:
@@ -97,27 +119,35 @@ class Transcripts:
                     break
                 known.offset += len(line)
                 if REPLY in line:
-                    self._count(path, known, line)
+                    self._count(known, line)
+        return True
 
-    def _count(self, path: Path, known: _Transcript, line: bytes) -> None:
+    def _count(self, known: _Transcript, line: bytes) -> None:
+        # Each part of a reply is a line that says its id and its tokens again.
+        if (named := ID.search(line)) and named[1].decode() in self._counted:
+            return
         try:
             counted = _counted(json.loads(line))
         except ValueError:
             return
-        if counted is None or counted[0] in self._owner:
+        if counted is None or counted[0] in self._counted:
             return
-        reply, bucket, tokens = counted
-        self._owner[reply] = path
-        held = known.buckets[bucket]
+        reply, (cwd, hour, model), tokens = counted
+        self._counted.add(reply)
+        known.replies.add(reply)
+        held = known.spent.setdefault(f"{hour} {model} {cwd}", [0] * 5)
         for at, value in enumerate(tokens):
             held[at] += value
 
     def _spent(self, under: Path) -> list[wire.Spend]:
         total: defaultdict[Bucket, list[int]] = defaultdict(lambda: [0] * 5)
         for known in self._read.values():
-            for bucket, counts in known.buckets.items():
-                if Path(bucket[0]).is_relative_to(under):
-                    total[bucket] = [a + b for a, b in zip(total[bucket], counts, strict=True)]
+            for bucket, counts in known.spent.items():
+                hour, model, cwd = bucket.split(" ", 2)
+                held = total[cwd, int(hour), model]
+                for at, value in enumerate(counts):
+                    held[at] += value
+        inside = {cwd for cwd in {cwd for cwd, _, _ in total} if Path(cwd).is_relative_to(under)}
         return [
             wire.Spend(
                 cwd=cwd,
@@ -129,4 +159,20 @@ class Transcripts:
                 ),
             )
             for (cwd, hour, model), (replies, fresh, output, read, written) in sorted(total.items())
+            if cwd in inside
         ]
+
+    def _load(self) -> dict[str, _Transcript]:
+        try:
+            return _Kept.model_validate_json(self._kept.read_bytes()).root if self._kept else {}
+        except OSError, ValidationError:
+            return {}
+
+    def _save(self) -> None:
+        if self._kept is None:
+            return
+        # Beside it, and moved over it: a crash leaves the old one or the new.
+        self._kept.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fresh = self._kept.with_suffix(".new")
+        fresh.write_text(_Kept(self._read).model_dump_json())
+        fresh.replace(self._kept)
