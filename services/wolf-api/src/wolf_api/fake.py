@@ -50,6 +50,8 @@ class FakeBrowser:
         self.selected = ""
         # Whether its Claude extension holds a sign-in, as its worker says. None: it has none.
         self.signed_in: bool | None = True
+        # Whether its pages answer nothing a hand does on them, as one busy with something else.
+        self.busy = False
         self._workers: set[ServerConnection] = set()
         self._server: Server | None = None
         self._port = 0
@@ -136,6 +138,8 @@ class FakeBrowser:
                 # asked of the extension is not done on any page.
                 if page != "w1":
                     self.calls.append((call["method"], call.get("params", {})))
+                if self.busy and call["method"].startswith("Input."):
+                    continue
                 await connection.send(json.dumps({"id": call["id"], "result": result}))
                 if said := self._then(page, call["method"]):
                     await connection.send(json.dumps(said))

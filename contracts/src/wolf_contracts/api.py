@@ -179,14 +179,17 @@ class Seen(Message):
 
 
 class Pointer(Message):
-    """The pointer over the picture. `x` and `y` go from 0 to 1 across it."""
+    """The pointer over the picture. `x` and `y` go from 0 to 1 across it. `button` is the one
+    pressed or let go, or the one held while it moves: a page drags with nothing less."""
 
     type: Literal["pointer"] = "pointer"
     kind: Literal["move", "down", "up"]
     x: float = Field(ge=0, le=1)
     y: float = Field(ge=0, le=1)
-    button: Literal["left", "middle", "right"] = "left"
-    clicks: int = 1
+    button: Literal["none", "left", "middle", "right"] = "none"
+    clicks: int = 0
+    # As in a `Key`.
+    modifiers: int = 0
 
 
 class Wheel(Message):

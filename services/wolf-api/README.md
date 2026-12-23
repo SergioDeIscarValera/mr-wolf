@@ -230,6 +230,8 @@ locked screen draws none, while it still answers a request for a picture.
 What the viewer does on the picture, pointer and keys, is done on the page,
 but only while no session is at work on the browser: it is the agent's until
 its turn ends or it stops to ask. Looking at another tab is always allowed.
+It is done in order and without waiting for the page to answer: a busy one
+holds nobody.
 
 Started on the DevTools port, it tells every page it is driven, and some sites
 turn it away for that: claude.ai asks it to prove it is a person and never
