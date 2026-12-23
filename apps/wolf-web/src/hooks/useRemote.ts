@@ -1,5 +1,5 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
-import type { BrowserClipboard, BrowserInput, BrowserList, BrowserState } from '@/contracts.gen'
+import type { BrowserClipboard, BrowserCursor, BrowserInput, BrowserList, BrowserState } from '@/contracts.gen'
 import { api } from '@/lib/api'
 import { copy } from '@/lib/clipboard'
 
@@ -8,7 +8,7 @@ const RETRY_MS = 1000
 const RESTS_MS = 120
 // Why the server closed the view, by the code it gave. Only a server with no browser is final.
 export const NO_BROWSER = 'no_browser'
-type Said = (BrowserState & { type: 'state' }) | (BrowserClipboard & { type: 'clipboard' }) | (BrowserList & { type: 'list' })
+type Said = (BrowserState & { type: 'state' }) | (BrowserClipboard & { type: 'clipboard' }) | (BrowserList & { type: 'list' }) | (BrowserCursor & { type: 'cursor' })
 
 /**
  * The browser of the server at the other end of a socket: what it says of itself, its picture
@@ -22,6 +22,8 @@ export function useRemote(board: RefObject<HTMLCanvasElement | null>, room: RefO
   const [shape, setShape] = useState<number>()
   // The list of the page that was pressed, until it is picked from or left.
   const [list, setList] = useState<BrowserList>()
+  // The shape the page gives the pointer that is over it.
+  const [cursor, setCursor] = useState<string>()
   // What the server said when it would not show the browser.
   const [failed, setFailed] = useState<string>()
   // Asking again is a new connection.
@@ -72,6 +74,7 @@ export function useRemote(board: RefObject<HTMLCanvasElement | null>, room: RefO
           const said = JSON.parse(message.data) as Said
           if (said.type === 'clipboard') void copy(said.text)
           else if (said.type === 'list') setList(said)
+          else if (said.type === 'cursor') setCursor(said.shape)
           else setState(said)
           return
         }
@@ -125,5 +128,5 @@ export function useRemote(board: RefObject<HTMLCanvasElement | null>, room: RefO
     setFailed(undefined)
     setAttempt((count) => count + 1)
   }
-  return { state, shape, list, close: () => setList(undefined), failed, again, send }
+  return { state, shape, list, close: () => setList(undefined), cursor, failed, again, send }
 }

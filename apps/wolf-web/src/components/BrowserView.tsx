@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { BrowserTabs } from '@/components/BrowserTabs'
 import { Icon } from '@/components/Icon'
 import { PageDialog, PageList } from '@/components/PageAsks'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useHand } from '@/hooks/useHand'
 import { NO_BROWSER, useRemote } from '@/hooks/useRemote'
 import { useStored } from '@/hooks/useStored'
@@ -38,11 +38,14 @@ export function BrowserView({
   // The person asked for the hand. It is theirs only while the browser is free.
   const [wanted, setWanted] = useState(false)
   const [address, setAddress] = useState<string>()
+  const bar = useRef<HTMLInputElement>(null)
+  // Whether the address was just gone to: a first press takes it whole, to write another.
+  const arrived = useRef(false)
   // Whether a phone shows its keyboard to write on the page.
   const [typing, setTyping] = useState(false)
   // In the hand of the person the page takes the size of its room, so it is read at its own.
   const [fits, setFits] = useStored('wolf.view.fit', true)
-  const { state, shape, list, close, failed, again, send } = useRemote(board, room, wanted && fits)
+  const { state, shape, list, close, cursor, failed, again, send } = useRemote(board, room, wanted && fits)
 
   const free = Boolean(state?.control)
   useEffect(() => {
@@ -63,6 +66,18 @@ export function BrowserView({
   const size = shape ? { width: `min(100cqw, 100cqh * ${shape})`, aspectRatio: shape } : undefined
   return (
     <section aria-label={t('view.label')} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+      {state && (
+        <BrowserTabs
+          tabs={state.tabs}
+          shown={state.tab}
+          hand={hand}
+          send={send}
+          onOpen={() => {
+            send({ type: 'open' })
+            bar.current?.focus()
+          }}
+        />
+      )}
       <header className="flex shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1.5">
         <button className={small} aria-label={t('view.back')} title={t('view.back')} disabled={!drives} onClick={() => send({ type: 'go', to: 'back' })}>
           <Icon name="arrow_back" className="text-[1.125rem]!" />
@@ -70,8 +85,14 @@ export function BrowserView({
         <button className={small} aria-label={t('view.forward')} title={t('view.forward')} disabled={!drives} onClick={() => send({ type: 'go', to: 'forward' })}>
           <Icon name="arrow_forward" className="text-[1.125rem]!" />
         </button>
-        <button className={small} aria-label={t('view.reload')} title={t('view.reload')} disabled={!drives} onClick={() => send({ type: 'go', to: 'reload' })}>
-          <Icon name="refresh" className="text-[1.125rem]!" />
+        <button
+          className={small}
+          aria-label={t(tab?.loading ? 'view.stop' : 'view.reload')}
+          title={t(tab?.loading ? 'view.stop' : 'view.reload')}
+          disabled={!drives}
+          onClick={() => send({ type: 'go', to: tab?.loading ? 'stop' : 'reload' })}
+        >
+          <Icon name={tab?.loading ? 'close' : 'refresh'} className="text-[1.125rem]!" />
         </button>
         <form
           className="min-w-32 flex-1"
@@ -79,54 +100,31 @@ export function BrowserView({
             event.preventDefault()
             if (address?.trim()) send({ type: 'go', to: 'address', url: address })
             setAddress(undefined)
+            focus()
           }}
         >
           <input
+            ref={bar}
             aria-label={t('view.address')}
+            placeholder={t('view.address.hint')}
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             className="h-7 w-full rounded-md border border-input bg-transparent px-2 font-mono text-base outline-none focus:border-ring/60 disabled:opacity-60 md:text-xs"
             // What the person is writing, or where the tab is.
-            value={address ?? tab?.url ?? ''}
+            value={address ?? (tab?.url === 'about:blank' ? '' : tab?.url) ?? ''}
             disabled={!drives}
             onChange={(event) => setAddress(event.target.value)}
+            onFocus={() => (arrived.current = true)}
+            onMouseUp={({ currentTarget: written }) => {
+              if (arrived.current && written.selectionStart === written.selectionEnd) written.select()
+              arrived.current = false
+            }}
+            onKeyDown={(event) => event.key === 'Escape' && setAddress(undefined)}
             onBlur={() => setAddress(undefined)}
           />
         </form>
-        {state && state.tabs.length > 1 && (
-          <Select value={state.tab} onValueChange={(id) => send({ type: 'tab', id })}>
-            <SelectTrigger aria-label={t('view.tab')} className="h-7! max-w-40 min-w-0 gap-1 px-2 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="end">
-              {state.tabs.map(({ id, title, url }) => (
-                <SelectItem key={id} value={id}>
-                  {title || url}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {tab && (
-          <button
-            className={small}
-            aria-label={t('view.tab.close')}
-            title={t('view.tab.close')}
-            disabled={!hand}
-            onClick={() => send({ type: 'close', id: tab.id })}
-          >
-            <Icon name="tab_close" className="text-[1.125rem]!" />
-          </button>
-        )}
-        {state && state.tabs.length > 1 && (
-          <button
-            className={small}
-            aria-label={t('view.tab.others')}
-            title={t('view.tab.others')}
-            disabled={!hand}
-            onClick={() => state.tabs.forEach(({ id }) => id !== state.tab && send({ type: 'close', id }))}
-          >
-            <Icon name="tab_close_right" className="text-[1.125rem]!" />
-          </button>
-        )}
         <button
           className={cn(small, 'hidden pointer-coarse:grid', typing && 'bg-accent text-foreground')}
           aria-label={t('view.keyboard')}
@@ -155,31 +153,34 @@ export function BrowserView({
         >
           <Icon name="fit_screen" className="text-[1.125rem]!" />
         </button>
-        <Button
-          size="sm"
-          variant={hand ? 'default' : 'outline'}
-          aria-pressed={wanted}
-          disabled={!state?.control}
-          title={state?.control ? undefined : t('view.busy')}
-          onClick={() => setWanted(!wanted)}
-        >
-          <Icon name={hand ? 'visibility' : 'touch_app'} className="text-[1rem]!" />
-          {t(hand ? 'view.release' : 'view.take')}
-        </Button>
         {onClose && (
           <button className={small} aria-label={t('view.close')} title={t('view.close')} onClick={onClose}>
             <Icon name="close" className="text-[1.125rem]!" />
           </button>
         )}
       </header>
-      <p className="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs text-muted-foreground" role="status">
+      <div className="flex min-h-9 shrink-0 items-center gap-2 border-b px-3 py-1 text-xs text-muted-foreground" role="status">
         {failed ? t(FAILURES[failed] ?? 'view.failed') : !state ? t('view.opening') : !state.control ? t('view.busy') : signingIn ? t('view.signing') : hand ? t('view.yours') : t('view.watching')}
         {failed && failed !== NO_BROWSER && (
           <Button size="xs" variant="outline" className="ml-auto" onClick={again}>
             {t('view.retry')}
           </Button>
         )}
-      </p>
+        {state && !failed && (
+          <Button
+            size="xs"
+            variant={hand ? 'outline' : 'default'}
+            className="ml-auto pointer-coarse:h-9"
+            aria-pressed={wanted}
+            disabled={!state.control}
+            title={state.control ? undefined : t('view.busy')}
+            onClick={() => setWanted(!wanted)}
+          >
+            <Icon name={hand ? 'visibility' : 'touch_app'} className="text-[1rem]!" />
+            {t(hand ? 'view.release' : 'view.take')}
+          </Button>
+        )}
+      </div>
       <div
         ref={room}
         // A room that knows its own size: the board is as wide as it and the shape allow.
@@ -189,7 +190,7 @@ export function BrowserView({
           ref={board}
           role="img"
           aria-label={tab?.title || t('view.label')}
-          style={size}
+          style={{ ...size, cursor: drives ? cursor : undefined }}
           className={cn('[grid-area:1/1] touch-none select-none', hand ? 'cursor-default' : 'cursor-not-allowed', (!shape || empty) && 'hidden')}
           {...page}
           onContextMenu={(event) => event.preventDefault()}

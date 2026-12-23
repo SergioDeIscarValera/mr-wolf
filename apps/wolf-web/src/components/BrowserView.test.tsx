@@ -84,6 +84,7 @@ test('with control, what is done on the picture is sent as done on the page', as
     { type: 'key', kind: 'down', key: 'a', code: 'KeyA', key_code: 65, text: 'a', modifiers: 0 },
     { type: 'key', kind: 'down', key: 'Enter', code: 'Enter', key_code: 13, text: '\r', modifiers: 8 },
   ])
+  for (const [key, code] of [['a', 'KeyA'], ['Enter', 'Enter']]) fireEvent.keyUp(field, { key, code })
 
   socket.send.mockClear()
   await userEvent.clear(screen.getByLabelText('Address'))
@@ -156,6 +157,26 @@ test('a finger presses with a tap, scrolls with a drag and holds what it stays o
   touch('pointerMove', 90, 100)
   touch('pointerUp', 90, 100)
   expect(kinds()).toEqual(['down', 'move', 'up'])
+})
+
+test('a key is let go of on the page only when it was pressed there, and when the person leaves with it', async () => {
+  render(<BrowserView />)
+  tell()
+  await picture()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  fireEvent.pointerDown(screen.getByRole('img', { name: 'Wolf' }), { button: 0 })
+  const field = screen.getByLabelText('Write into the page')
+  socket.send.mockClear()
+  // The Enter that sent an address comes up here.
+  fireEvent.keyUp(field, { key: 'Enter', code: 'Enter', keyCode: 13 })
+  expect(sent()).toEqual([])
+  fireEvent.keyDown(field, { key: 'w', code: 'KeyW', keyCode: 87 })
+  fireEvent.blur(field)
+  fireEvent.keyUp(field, { key: 'w', code: 'KeyW', keyCode: 87 })
+  expect(sent()).toMatchObject([
+    { kind: 'down', key: 'w' },
+    { kind: 'up', key: 'w' },
+  ])
 })
 
 test('what a keyboard writes without a key for it reaches the page: AltGr, an accent, the one of a phone', async () => {
@@ -275,25 +296,63 @@ test('with no tab open it says how to open one, and an address written opens it'
   render(<BrowserView />)
   tell({ tabs: [], tab: '' })
   expect(screen.getByText('No tab is open. Take control to go somewhere.')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Close this tab' })).toBeNull()
+  expect(screen.queryByRole('tab')).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
   await userEvent.type(screen.getByLabelText('Address'), 'oil.example{Enter}')
   expect(sent()).toEqual([{ type: 'go', to: 'address', url: 'oil.example' }])
 })
 
-test('tabs are closed from the view, this one or all the others, once the person has control', async () => {
+test('tabs are looked at by anyone, and opened and closed once the person has control', async () => {
   render(<BrowserView />)
   const tabs = [...STATE.tabs, { id: 't2', title: 'Oil', url: 'https://oil.example/' }, { id: 't3', title: '', url: 'about:blank' }]
   tell({ tabs })
-  expect((screen.getByRole('button', { name: 'Close this tab' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getAllByRole('tab').map((tab) => [tab.textContent, tab.ariaSelected])).toEqual([
+    ['Wolf', 'true'],
+    ['Oil', 'false'],
+    ['Empty tab', 'false'],
+  ])
+  await userEvent.click(screen.getByRole('tab', { name: 'Oil' }))
+  expect(sent()).toEqual([{ type: 'tab', id: 't2' }])
+  expect((screen.getByRole('button', { name: 'Close Wolf' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'New tab' }) as HTMLButtonElement).disabled).toBe(true)
+
   await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  await userEvent.click(screen.getByRole('button', { name: 'New tab' }))
+  // Open to go somewhere: that is what is written next.
+  expect(document.activeElement).toBe(screen.getByLabelText('Address'))
+  expect(sent().at(-1)).toEqual({ type: 'open' })
+  socket.send.mockClear()
   await userEvent.click(screen.getByRole('button', { name: 'Close the other tabs' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Close this tab' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Close Wolf' }))
   expect(sent()).toEqual([
     { type: 'close', id: 't2' },
     { type: 'close', id: 't3' },
     { type: 'close', id: 't1' },
   ])
+})
+
+test('a page that loads is stopped where one at rest is loaded again', async () => {
+  render(<BrowserView />)
+  tell()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Reload' }))
+  tell({ tabs: [{ ...STATE.tabs[0], loading: true }] })
+  await userEvent.click(screen.getByRole('button', { name: 'Stop loading' }))
+  expect(sent()).toEqual([
+    { type: 'go', to: 'reload' },
+    { type: 'go', to: 'stop' },
+  ])
+})
+
+test('the pointer takes the shape the page gives it, while it is the hand of the person', async () => {
+  render(<BrowserView />)
+  tell()
+  await picture()
+  const page = screen.getByRole('img', { name: 'Wolf' })
+  act(() => socket.onmessage?.({ data: JSON.stringify({ type: 'cursor', shape: 'pointer' }) }))
+  expect(page.style.cursor).toBe('')
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  expect(page.style.cursor).toBe('pointer')
 })
 
 test('asked to sign in, it waits for the agent to let go, then takes the hand and opens the sign in', () => {
