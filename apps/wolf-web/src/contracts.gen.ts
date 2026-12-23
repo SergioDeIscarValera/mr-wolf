@@ -74,8 +74,7 @@ export type Command =
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "BrowserInput".
  */
-export type BrowserInput =
-  ShowTab | CloseTab | Scale | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn;
+export type BrowserInput = ShowTab | CloseTab | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TerminalInput".
@@ -1086,16 +1085,6 @@ export interface Room {
   height: number;
   density?: number;
   fit?: boolean;
-}
-/**
- * How big the picture comes, against the page: smaller arrives sooner.
- *
- * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
- * via the `definition` "Scale".
- */
-export interface Scale {
-  type?: "scale";
-  scale: number;
 }
 /**
  * The viewer drew the picture it was sent: the next one may come. One at a time, so a

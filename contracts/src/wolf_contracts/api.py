@@ -162,13 +162,6 @@ class CloseTab(Message):
     id: str
 
 
-class Scale(Message):
-    """How big the picture comes, against the page: smaller arrives sooner."""
-
-    type: Literal["scale"] = "scale"
-    scale: float = Field(ge=0.25, le=1)
-
-
 class Room(Message):
     """The room the viewer has for the picture, in the pixels of their page, each of them
     `density` dots of their screen: no bigger picture is sent. With `fit`, the page takes the
@@ -259,18 +252,7 @@ class SignIn(Message):
 
 
 type BrowserInput = Annotated[
-    ShowTab
-    | CloseTab
-    | Scale
-    | Room
-    | Look
-    | Seen
-    | Pointer
-    | Wheel
-    | Key
-    | TypeText
-    | Go
-    | SignIn,
+    ShowTab | CloseTab | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn,
     Field(discriminator="type"),
 ]
 
