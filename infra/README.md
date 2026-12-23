@@ -117,6 +117,9 @@ window to the one already open.
 A browser the API leaves open, as when it restarts in the middle of a turn, is
 taken over by the next run, with its tabs.
 
+When it does not start within 30 seconds the panel says so, and `./wolf logs`
+has the last the browser said, which is why.
+
 The extension loses its sign-in now and then, and its agent cannot use the web
 until it signs in again. The chat of a session that holds that browser says so
 above the message, with a button: it opens the browser, as for a person and on
