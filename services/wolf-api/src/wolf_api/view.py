@@ -151,8 +151,7 @@ class Viewing:
                 self.size = self._window
         self.stale = False
         listed = [BrowserTab(id=tab["id"], title=tab["title"], url=tab["url"]) for tab in tabs]
-        width, height = (int(side) for side in self._window)
-        return BrowserState(tabs=listed, tab=self.tab, width=width, height=height, control=control)
+        return BrowserState(tabs=listed, tab=self.tab, control=control)
 
     async def picture(self) -> bytes | None:
         """The tab as it looks now, or nothing when it looks as it did the last time."""

@@ -17,8 +17,6 @@ let socket: Socket
 const STATE: BrowserState = {
   tabs: [{ id: 't1', title: 'Wolf', url: 'https://example.com/' }],
   tab: 't1',
-  width: 1000,
-  height: 500,
   control: true,
 }
 const all = () => socket.send.mock.calls.map(([message]) => JSON.parse(message as string) as { type: string })
