@@ -1,30 +1,15 @@
-import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import type { BrowserClipboard, BrowserInput, BrowserState, Key as KeyInput } from '@/contracts.gen'
-import { api } from '@/lib/api'
-import { copy } from '@/lib/clipboard'
+import type { Key as KeyInput } from '@/contracts.gen'
+import { NO_BROWSER, useRemote } from '@/hooks/useRemote'
+import { useStored } from '@/hooks/useStored'
 import { cn } from '@/lib/utils'
 import { type Key, t } from '@/lib/i18n'
 
-const RETRY_MS = 1000
-// Why the server closed the view, by the code it gave. Only a server with no browser is final.
-const NO_BROWSER = 'no_browser'
 const FAILURES: Record<string, Key> = { [NO_BROWSER]: 'view.none', browser_busy: 'view.held' }
-// How big the picture comes, against the page: smaller arrives sooner.
-const SCALES = [1, 0.75, 0.5]
-const SCALE = 'wolf.view.scale'
-
-function kept(): number {
-  try {
-    const scale = Number(localStorage.getItem(SCALE))
-    return SCALES.includes(scale) ? scale : 1
-  } catch {
-    return 1
-  }
-}
 const BUTTONS = ['left', 'middle', 'right'] as const
 const small =
   'grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:size-9'
@@ -32,8 +17,6 @@ const small =
 /** Alt 1, Control 2, Meta 4, Shift 8, added up, as the browser on the other side counts them. */
 const modifiers = (event: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) =>
   (event.altKey ? 1 : 0) + (event.ctrlKey ? 2 : 0) + (event.metaKey ? 4 : 0) + (event.shiftKey ? 8 : 0)
-
-const copied = (said: BrowserState | BrowserClipboard): said is BrowserClipboard => said.type === 'clipboard'
 
 type Edit = NonNullable<KeyInput['commands']>[number]
 const EDITS: Record<string, Edit> = { a: 'selectAll', c: 'copy', x: 'cut', y: 'redo' }
@@ -70,74 +53,17 @@ export function BrowserView({
   signingIn?: boolean
   onSigningIn?: () => void
 }) {
-  const [state, setState] = useState<BrowserState>()
   // The picture is drawn on a board, whole or not at all: nothing shows while one arrives.
   const board = useRef<HTMLCanvasElement>(null)
-  // How wide the picture is for its height: the shape the board keeps in the room it gets.
-  const [shape, setShape] = useState<number>()
-  // What the server said when it would not show the browser.
-  const [failed, setFailed] = useState<string>()
-  // Asking again is a new connection.
-  const [attempt, setAttempt] = useState(0)
+  const room = useRef<HTMLDivElement>(null)
   // The person asked for the hand. It is theirs only while the browser is free.
   const [wanted, setWanted] = useState(false)
   const [address, setAddress] = useState<string>()
-  const [scale, setScale] = useState(kept)
-  const socket = useRef<WebSocket>(undefined)
+  // In the hand of the person the page takes the size of its room, so it is read at its own.
+  const [fits, setFits] = useStored('wolf.view.fit', true)
+  const { state, shape, failed, again, send } = useRemote(board, room, wanted && fits)
   const moved = useRef(0)
 
-  useEffect(() => {
-    let retry: ReturnType<typeof setTimeout>
-    let left = false
-    let pen: CanvasRenderingContext2D | null | undefined
-    const draw = async (sent: Blob) => {
-      const picture = await createImageBitmap(sent)
-      const on = board.current
-      if (on && !left) {
-        if (on.width !== picture.width || on.height !== picture.height) {
-          on.width = picture.width
-          on.height = picture.height
-          setShape(picture.width / picture.height)
-        }
-        pen ??= on.getContext('2d', { alpha: false })
-        pen?.drawImage(picture, 0, 0)
-      }
-      picture.close()
-    }
-    const connect = () => {
-      const opened = api.browser()
-      socket.current = opened
-      // A new connection starts on the whole picture: say again what this viewer asked for.
-      opened.onopen = () => kept() < 1 && opened.send(JSON.stringify({ type: 'scale', scale: kept() }))
-      opened.onmessage = (message) => {
-        if (typeof message.data === 'string') {
-          const said = JSON.parse(message.data) as BrowserState | BrowserClipboard
-          if (copied(said)) void copy(said.text)
-          else setState(said)
-          return
-        }
-        // Drawn, or not a picture at all: either way the next one may come. One at a time,
-        // so a slow link shows the page as it is and not a queue of how it was.
-        const seen = () => opened.readyState === WebSocket.OPEN && opened.send(JSON.stringify({ type: 'seen' }))
-        void draw(message.data as Blob).then(seen, seen)
-      }
-      opened.onclose = (event) => {
-        // 4404: this deployment opens no browser, or it would not start: not asked again by itself.
-        if (event.code === 4404) setFailed(event.reason || NO_BROWSER)
-        else if (!left) retry = setTimeout(connect, RETRY_MS)
-      }
-    }
-    connect()
-    return () => {
-      left = true
-      clearTimeout(retry)
-      socket.current?.close()
-    }
-  }, [attempt])
-
-  const send = useCallback((input: BrowserInput) => {
-    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(input))
-  }, [])
   const free = Boolean(state?.control)
   useEffect(() => {
     if (!signIn || !free) return
@@ -147,22 +73,8 @@ export function BrowserView({
     onSigningIn?.()
   }, [signIn, free, send, onSigningIn])
   const hand = wanted && free
-  const size = (next: number) => {
-    setScale(next)
-    try {
-      localStorage.setItem(SCALE, String(next))
-    } catch {
-      // A browser that keeps nothing still does as told until it is closed.
-    }
-    send({ type: 'scale', scale: next })
-  }
   const tab = state?.tabs.find(({ id }) => id === state.tab)
   const empty = state?.tab === ''
-  const again = () => {
-    setFailed(undefined)
-    setAttempt((count) => count + 1)
-  }
-
   /** Where on the page the pointer is, from 0 to 1 across its picture. */
   const place = (event: { clientX: number; clientY: number; currentTarget: Element }) => {
     const box = event.currentTarget.getBoundingClientRect()
@@ -267,18 +179,16 @@ export function BrowserView({
         <button className={small} aria-label={t('view.copy')} title={t('view.copy')} disabled={!hand} onClick={copySelected}>
           <Icon name="content_copy" className="text-[1.125rem]!" />
         </button>
-        <Select value={String(scale)} onValueChange={(next) => size(Number(next))}>
-          <SelectTrigger aria-label={t('view.scale')} title={t('view.scale')} className="h-7! min-w-0 gap-1 px-2 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper" align="end">
-            {SCALES.map((one) => (
-              <SelectItem key={one} value={String(one)}>
-                {one * 100} %
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <button
+          className={cn(small, fits && 'bg-accent text-foreground')}
+          aria-label={t('view.fit')}
+          title={t('view.fit')}
+          aria-pressed={fits}
+          disabled={!hand}
+          onClick={() => setFits((held) => !held)}
+        >
+          <Icon name="fit_screen" className="text-[1.125rem]!" />
+        </button>
         <Button
           size="sm"
           variant={hand ? 'default' : 'outline'}
@@ -305,6 +215,7 @@ export function BrowserView({
         )}
       </p>
       <div
+        ref={room}
         // Takes the keys once the picture was pressed.
         tabIndex={hand ? 0 : -1}
         // A room that knows its own size: the board is as wide as it and the shape allow.

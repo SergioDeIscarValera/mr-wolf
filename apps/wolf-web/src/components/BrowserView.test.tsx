@@ -10,6 +10,7 @@ type Socket = {
   readyState: number
   send: ReturnType<typeof vi.fn>
   close: ReturnType<typeof vi.fn>
+  onopen?: () => void
   onmessage?: (message: { data: string | Blob }) => void
   onclose?: (event: { code: number; reason?: string }) => void
 }
@@ -40,6 +41,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 test('it shows the tab of the server and only watches until the person takes control', async () => {
@@ -158,12 +161,45 @@ test('asked to sign in, it waits for the agent to let go, then takes the hand an
   expect(screen.getByText(/Open for you to sign in/)).toBeTruthy()
 })
 
-test('the size of the picture this viewer chose is asked for again by every connection', () => {
-  localStorage.setItem('wolf.view.scale', '0.5')
+test('it says how much room the picture has, and asks for the page to fit it once it is in hand', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(700)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
   render(<BrowserView />)
-  ;(socket as unknown as { onopen: () => void }).onopen()
-  expect(sent()).toEqual([{ type: 'scale', scale: 0.5 }])
-  localStorage.clear()
+  act(() => socket.onopen?.())
+  const room = { type: 'room', width: 700, height: 400, density: 1 }
+  expect(sent().at(-1)).toEqual({ ...room, fit: false })
+  tell()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  expect(sent().at(-1)).toEqual({ ...room, fit: true })
+  // Not wanted so, it is not asked for again: this browser remembers.
+  await userEvent.click(screen.getByRole('button', { name: 'Fit the page to this view' }))
+  expect(sent().at(-1)).toEqual({ ...room, fit: false })
+  cleanup()
+  render(<BrowserView />)
+  tell()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  expect(sent().at(-1)).toEqual({ ...room, fit: false })
+})
+
+test('with nobody looking nothing is asked for, and a view the server let go comes back when they do', () => {
+  vi.useFakeTimers()
+  const hidden = vi.spyOn(document, 'hidden', 'get')
+  const turn = (away: boolean) => {
+    hidden.mockReturnValue(away)
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  }
+  render(<BrowserView />)
+  tell()
+  turn(true)
+  turn(false)
+  expect(sent()).toEqual([{ type: 'look', on: false }, { type: 'look', on: true }])
+
+  turn(true)
+  act(() => socket.onclose?.({ code: 4408 }))
+  act(() => void vi.advanceTimersByTime(60_000))
+  expect(api.browser).toHaveBeenCalledTimes(1)
+  turn(false)
+  expect(api.browser).toHaveBeenCalledTimes(2)
 })
 
 test('a shortcut edits the page with Command as with Control, and what is copied comes to this clipboard', async () => {
