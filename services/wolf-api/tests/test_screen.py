@@ -1903,3 +1903,31 @@ async def test_screen_what_moves_on_the_health_of_the_machine_moves_in_steps(
             })()"""
         )
         assert [easing for easing in moving if not easing.startswith("steps(")] == []
+
+
+async def test_screen_the_number_of_a_tile_stays_on_one_line_and_whole(tmp_path: Path) -> None:
+    async with staged(tmp_path) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Analytics')")
+        await screen.until("document.querySelectorAll('main li > p[aria-label]').length === 6")
+        # Past the run of the number up to its value, which would write over the one put here.
+        await asyncio.sleep(1.2)
+        # Where the tiles are narrowest: beside the sidebar, and in two columns on a phone.
+        for width in (320, 768, 1280):
+            await screen.page.call(
+                "Emulation.setDeviceMetricsOverride",
+                width=width,
+                height=800,
+                deviceScaleFactor=1,
+                mobile=False,
+            )
+            shown = await screen.js(
+                """[...document.querySelectorAll('main li > p[aria-label]')].map((number) => {
+                  number.textContent = '128h 28m';
+                  const line = parseFloat(getComputedStyle(number).lineHeight);
+                  const whole = number.scrollWidth <= number.clientWidth;
+                  return whole && number.clientHeight < 1.5 * line;
+                })"""
+            )
+            assert shown == [True] * 6, width
