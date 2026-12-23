@@ -52,7 +52,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.swarm')} width={width} height={TOP + height + AXIS} className="block overflow-visible" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.swarm')} width={width} height={TOP + height + AXIS} className="rise block overflow-visible" onPointerLeave={hide}>
               {MARKS.filter((mark) => mark <= longest * 1.2).map((mark) => (
                 <g key={mark} transform={`translate(${x(mark)},0)`}>
                   <line y1={TOP} y2={TOP + height} stroke="var(--border)" />
@@ -72,7 +72,6 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
                     fillOpacity={lit ? (lit === dot ? 1 : 0.35) : 0.9}
                     stroke={dot.outcome === 'completed' ? 'var(--card)' : 'var(--destructive)'}
                     strokeWidth={dot.outcome === 'completed' ? 1 : 2}
-                    className="rise"
                   />
                 </g>
               ))}

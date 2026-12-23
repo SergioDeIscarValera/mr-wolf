@@ -278,11 +278,16 @@ class Stage:
 
 @asynccontextmanager
 async def staged(
-    root: Path, engine: FakeEngine | None = None, browser: str = "server"
+    root: Path,
+    engine: FakeEngine | None = None,
+    browser: str = "server",
+    data: Path | None = None,
 ) -> AsyncIterator[Stage]:
     (root / "projects" / "car").mkdir(parents=True)
     engine = engine or FakeEngine(*[USAGE] * 50)
-    settings = Settings(projects_root=root / "projects", browsers={browser: "x"}, web_dist=DIST)
+    settings = Settings(
+        projects_root=root / "projects", browsers={browser: "x"}, web_dist=DIST, data_dir=data
+    )
     guarded = GuardedEngine(engine, UsageGuard(limits=LIMITS))
     # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,
     # and the profiles of every run would pile up in it. The home is the same for both.
@@ -1843,3 +1848,58 @@ async def test_screen_a_film_played_under_a_finger_leaves_the_message_unfocused(
         await screen.js("document.querySelector('video').play().then(() => true)")
         await screen.js("(document.querySelector('video').pause(), true)")
         assert not await screen.js(writing)
+
+
+async def test_screen_a_chart_is_drawn_where_it_is_scrolled_to_and_kept_for_the_next_visit(
+    tmp_path: Path,
+) -> None:
+    # Only what is written down is counted.
+    async with staged(tmp_path, data=tmp_path / "data") as stage:
+        await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        swarm = "by('section', 'The swarm')"
+        await screen.press("by('nav button', 'Analytics')")
+        await screen.until(f"!!{swarm}")
+        # Its card holds its place, with nothing drawn in it.
+        assert await screen.js(f"{swarm}.getBoundingClientRect().height > 300")
+        assert not await screen.js(f"{swarm}.querySelector('svg[role=img]')")
+        await screen.js(f"{swarm}.scrollIntoView()")
+        drawn = await screen.until(f"{swarm}.querySelector('svg[role=img]')?.clientWidth")
+        assert drawn == await screen.js(
+            f"{swarm}.querySelector('svg[role=img]').closest('[data-chart]').clientWidth"
+        )
+        await screen.press("by('nav button', 'Health')")
+        await screen.until("!!by('section', 'Processes')")
+        # Back on them, the numbers of before are there within two frames of the press.
+        assert await screen.js(
+            """new Promise((done) => {
+              by('nav button', 'Analytics').click();
+              const shown = () => done(!!by('section', 'Token city'));
+              requestAnimationFrame(() => requestAnimationFrame(shown));
+            })"""
+        )
+
+
+async def test_screen_what_moves_on_the_health_of_the_machine_moves_in_steps(
+    tmp_path: Path,
+) -> None:
+    # A dot that fades smoothly has the browser draw sixty times a second for as long as it is
+    # looked at, and nothing on the screen says so.
+    async with staged(tmp_path) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Health')")
+        await screen.until("document.querySelectorAll('main [role=meter]').length > 3")
+        moving = await screen.until(
+            """(() => {
+              const effects = document.getAnimations().map(({ effect }) => effect)
+              const loops = effects.filter((one) => one.getTiming().iterations === Infinity)
+              const slides = effects.filter((one) => one.target.closest('main [role=meter]'))
+              return loops.length && slides.length && [
+                ...loops.map((one) => one.getKeyframes()[0].easing),
+                ...slides.map((one) => one.getTiming().easing),
+              ]
+            })()"""
+        )
+        assert [easing for easing in moving if not easing.startswith("steps(")] == []

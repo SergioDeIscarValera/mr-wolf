@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AnalyticsView } from '@/components/analytics/AnalyticsView'
@@ -24,9 +24,28 @@ const ANALYTICS: Analytics = {
   pulls: [{ session: 's1', project: 'car', at: NOW - HOUR, url: 'https://github.com/o/car/pull/7' }],
 }
 
+/** Scrolls to the part of the page the element is in, on a screen 800 wide. */
+let scrollTo: (region: HTMLElement) => void
+
 afterEach(cleanup)
 
 beforeEach(() => {
+  const places = new Map<Element, (entries: object[]) => void>()
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe: (place: Element) => void
+      constructor(seen: (entries: object[]) => void) {
+        this.observe = (place) => places.set(place, seen)
+      }
+      disconnect() {}
+    },
+  )
+  scrollTo = (region) =>
+    act(() => {
+      for (const [place, seen] of places)
+        if (region.contains(place)) seen([{ isIntersecting: true, boundingClientRect: { width: 800 } }])
+    })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.spyOn(api, 'analytics').mockResolvedValue(ANALYTICS)
 })
@@ -39,10 +58,17 @@ test('every chart stands under its title card, with the headline numbers above t
   expect(screen.getByText('90% read from the cache')).toBeTruthy()
 })
 
+test('a chart is drawn once it is scrolled to, at the width its card has', async () => {
+  render(<AnalyticsView />)
+  scrollTo(await screen.findByRole('region', { name: 'The swarm' }))
+  expect(screen.getAllByRole('img').map((chart) => [chart.getAttribute('aria-label'), chart.getAttribute('width')])).toEqual([['The swarm', '800']])
+})
+
 test('a chart shows its numbers as a table, and the range narrows every one of them', async () => {
   const user = userEvent.setup()
   render(<AnalyticsView />)
-  const swarm = await screen.findByRole('region', { name: 'The swarm' })
+  scrollTo(await screen.findByRole('region', { name: 'The swarm' }))
+  const swarm = screen.getByRole('region', { name: 'The swarm' })
   await user.click(within(swarm).getByRole('button', { name: 'Show The swarm as a table' }))
   expect(within(swarm).getByText('car')).toBeTruthy()
   expect(within(swarm).getByText('van')).toBeTruthy()

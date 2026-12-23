@@ -13,6 +13,7 @@ import { UsageBar } from '@/components/UsageBar'
 import type { SessionChange, SessionInfo } from '@/contracts.gen'
 import { useChoice } from '@/hooks/useChoice'
 import { useAddress } from '@/hooks/useAddress'
+import { readAnalytics } from '@/hooks/useAnalytics'
 import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
 import { reachMachine } from '@/hooks/useMachine'
@@ -25,7 +26,11 @@ import { t } from '@/lib/i18n'
 import { loadedTerminal, preloadTerminal } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
 
-const AnalyticsView = late(() => import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView))
+const AnalyticsView = late(() => {
+  // What it draws is asked for beside the code that draws it, not once that is here.
+  void readAnalytics().catch(() => {})
+  return import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView)
+})
 const HealthView = late(() => import('@/components/health/HealthView').then((module) => module.HealthView))
 const BrowserView = late(() => import('@/components/BrowserView').then((module) => module.BrowserView))
 
