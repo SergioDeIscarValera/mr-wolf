@@ -70,8 +70,9 @@ What the trial on a real server found, with Brave from a snap on Ubuntu:
 - The DevTools port only opens on a profile that is not the usual one, so the
   browser Mr. Wolf opens has its own, and the extension is signed in to there
   once.
-- Behind a locked screen a browser draws no stream of frames, but it answers a
-  request for a picture some twenty times a second. The view asks.
+- Behind a locked screen a browser draws no frame by itself. The same browser
+  started on no screen draws them all, needs nobody logged in to the desktop,
+  and keeps its extension, its profile and its logins.
 
 - [x] A session holds one browser by its device, and no tool reaches another
 - [x] A session picks its browser: the one of the server, or the one of the
