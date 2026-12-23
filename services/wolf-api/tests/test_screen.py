@@ -1025,6 +1025,64 @@ async def test_screen_a_hand_on_the_browser_drags_selects_writes_and_stops_when_
         await remote.page.close()
 
 
+# What a page asks for with windows of its own, which are in no picture.
+ASKS = """document.documentElement.innerHTML = `<body style="margin:0;font:24px sans-serif">
+  <button id=asks style="position:absolute;left:40px;top:40px;width:200px;height:40px"
+    onclick="this.textContent = prompt('Who solves problems?', 'Wolf')">Ask</button>
+  <select id=list style="position:absolute;left:40px;top:120px;width:200px;height:40px"
+    onchange="asks.textContent = this.value"><option>Black</option>
+    <optgroup label="Lots of"><option>Cream</option><option>Sugar</option></optgroup></select>
+  </body>`; 'ready'"""
+
+
+async def test_screen_what_a_page_asks_and_its_lists_are_answered_over_its_picture(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await stage.go("health")
+        remote = Screen(await stage.remote.attach((await stage.remote.tabs())[0]["id"]))
+        await remote.until("location.pathname === '/health' && document.readyState === 'complete'")
+        await remote.js(f"(() => {{ {ASKS.rsplit(';', 1)[0]} }})()")
+        await screen.until(f"{PICTURE}.getBoundingClientRect().width > 0")
+        await remote.until("innerWidth < 1000")
+        await asyncio.sleep(0.5)
+        left, top = await screen.js(f"(({{ x, y }}) => [x, y])({PICTURE}.getBoundingClientRect())")
+
+        # A dialog comes at once, and holds the page until the person answers it.
+        await screen.press_at(left + 100, top + 60)
+        pressed = time.monotonic()
+        await screen.until("!!document.querySelector('[role=alertdialog] input')")
+        assert time.monotonic() - pressed < 1
+        await screen.page.call("Input.insertText", text="Winston")
+        await screen.enter()
+        await remote.until("asks.textContent === 'Winston'")
+        await screen.until("!document.querySelector('[role=alertdialog]')")
+
+        # A list opens under where it is on the picture, and the page hears what was picked.
+        await screen.press_at(left + 100, top + 140)
+        option = "[...document.querySelectorAll('[role=option]')].at(-1)"
+        await screen.until(f"{option}?.textContent === 'Sugar'")
+        await asyncio.sleep(0.3)
+        box = "document.querySelector('[role=listbox]').getBoundingClientRect()"
+        x, y = await screen.js(f"(({{ x, y }}) => [x, y])({box})")
+        assert abs(x - left - 40) < 12 and 0 <= y - top - 160 < 24
+        await screen.press(option)
+        await remote.until("asks.textContent === 'Sugar'")
+        # The keys go on to the page, to the list pressed.
+        await screen.until("!document.querySelector('[role=listbox]')")
+        up = {"key": "ArrowUp", "code": "ArrowUp", "windowsVirtualKeyCode": 38}
+        await screen.page.call("Input.dispatchKeyEvent", type="rawKeyDown", **up)
+        await screen.page.call("Input.dispatchKeyEvent", type="keyUp", **up)
+        await remote.until("asks.textContent === 'Cream'")
+        await remote.page.close()
+
+
 # A field that fills the page of the server browser, with something written in it.
 FIELD = """document.body.innerHTML = '<textarea id=field style="width:100vw;height:100vh;'
   + 'font:32px sans-serif">The Bonnie situation</textarea>'; 'ready'"""
