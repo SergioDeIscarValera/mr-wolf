@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Icon } from '@/components/Icon'
+import { PageDialog, PageList } from '@/components/PageAsks'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -41,7 +42,7 @@ export function BrowserView({
   const [typing, setTyping] = useState(false)
   // In the hand of the person the page takes the size of its room, so it is read at its own.
   const [fits, setFits] = useStored('wolf.view.fit', true)
-  const { state, shape, failed, again, send } = useRemote(board, room, wanted && fits)
+  const { state, shape, list, close, failed, again, send } = useRemote(board, room, wanted && fits)
 
   const free = Boolean(state?.control)
   useEffect(() => {
@@ -52,19 +53,24 @@ export function BrowserView({
     onSigningIn?.()
   }, [signIn, free, send, onSigningIn])
   const hand = wanted && free
-  const { page, field, focus, keys, copy } = useHand(hand, send, board)
+  // Until it is answered the page does nothing else.
+  const dialog = state?.dialog
+  const drives = hand && !dialog
+  const { page, field, focus, keys, copy } = useHand(drives, send, board)
   const tab = state?.tabs.find(({ id }) => id === state.tab)
   const empty = state?.tab === ''
+  // All the room it can take without changing shape, so a press maps straight onto it.
+  const size = shape ? { width: `min(100cqw, 100cqh * ${shape})`, aspectRatio: shape } : undefined
   return (
     <section aria-label={t('view.label')} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <header className="flex shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1.5">
-        <button className={small} aria-label={t('view.back')} title={t('view.back')} disabled={!hand} onClick={() => send({ type: 'go', to: 'back' })}>
+        <button className={small} aria-label={t('view.back')} title={t('view.back')} disabled={!drives} onClick={() => send({ type: 'go', to: 'back' })}>
           <Icon name="arrow_back" className="text-[1.125rem]!" />
         </button>
-        <button className={small} aria-label={t('view.forward')} title={t('view.forward')} disabled={!hand} onClick={() => send({ type: 'go', to: 'forward' })}>
+        <button className={small} aria-label={t('view.forward')} title={t('view.forward')} disabled={!drives} onClick={() => send({ type: 'go', to: 'forward' })}>
           <Icon name="arrow_forward" className="text-[1.125rem]!" />
         </button>
-        <button className={small} aria-label={t('view.reload')} title={t('view.reload')} disabled={!hand} onClick={() => send({ type: 'go', to: 'reload' })}>
+        <button className={small} aria-label={t('view.reload')} title={t('view.reload')} disabled={!drives} onClick={() => send({ type: 'go', to: 'reload' })}>
           <Icon name="refresh" className="text-[1.125rem]!" />
         </button>
         <form
@@ -80,7 +86,7 @@ export function BrowserView({
             className="h-7 w-full rounded-md border border-input bg-transparent px-2 font-mono text-base outline-none focus:border-ring/60 disabled:opacity-60 md:text-xs"
             // What the person is writing, or where the tab is.
             value={address ?? tab?.url ?? ''}
-            disabled={!hand}
+            disabled={!drives}
             onChange={(event) => setAddress(event.target.value)}
             onBlur={() => setAddress(undefined)}
           />
@@ -183,9 +189,8 @@ export function BrowserView({
           ref={board}
           role="img"
           aria-label={tab?.title || t('view.label')}
-          // All the room it can take without changing shape, so a press maps straight onto it.
-          style={shape ? { width: `min(100cqw, 100cqh * ${shape})`, aspectRatio: shape } : undefined}
-          className={cn('touch-none select-none', hand ? 'cursor-default' : 'cursor-not-allowed', (!shape || empty) && 'hidden')}
+          style={size}
+          className={cn('[grid-area:1/1] touch-none select-none', hand ? 'cursor-default' : 'cursor-not-allowed', (!shape || empty) && 'hidden')}
           {...page}
           onContextMenu={(event) => event.preventDefault()}
         />
@@ -202,6 +207,24 @@ export function BrowserView({
             spellCheck={false}
             className="pointer-events-none absolute top-0 left-0 size-px resize-none overflow-hidden text-base opacity-0 outline-none"
             {...keys}
+          />
+        )}
+        {drives && list && (
+          <div style={size} className="pointer-events-none relative [grid-area:1/1]">
+            <PageList
+              list={list}
+              onPick={(option) => send({ type: 'pick', option })}
+              onClose={close}
+              // The keys go back to the page.
+              onClosed={focus}
+            />
+          </div>
+        )}
+        {dialog && (
+          <PageDialog
+            key={`${state.tab} ${dialog.kind} ${dialog.message}`}
+            dialog={dialog}
+            onAnswer={(accept, text) => send({ type: 'answer', accept, text })}
           />
         )}
         {empty ? (

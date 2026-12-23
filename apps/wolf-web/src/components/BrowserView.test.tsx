@@ -184,6 +184,60 @@ test('what a keyboard writes without a key for it reaches the page: AltGr, an ac
   ])
 })
 
+test('what a page asks stands over its picture until it is answered, by whoever watches', async () => {
+  render(<BrowserView />)
+  tell({ control: false, dialog: { kind: 'prompt', message: 'Who solves problems?', text: 'Wolf' } })
+  const asked = screen.getByRole('alertdialog', { name: 'The page says' })
+  expect(asked.textContent).toContain('Who solves problems?')
+  const answer = screen.getByLabelText('Who solves problems?')
+  expect(document.activeElement).toBe(answer)
+  // What it comes with is written over, as in any browser.
+  await userEvent.keyboard('Wolfe{Enter}')
+  expect(sent()).toEqual([{ type: 'answer', accept: true, text: 'Wolfe' }])
+
+  tell({ dialog: { kind: 'beforeunload' } })
+  expect(screen.getByRole('alertdialog', { name: 'Leave this page?' })).toBeTruthy()
+  socket.send.mockClear()
+  await userEvent.click(screen.getByRole('button', { name: 'Stay' }))
+  // Once: it is no way of saying yes too.
+  expect(sent()).toEqual([{ type: 'answer', accept: false, text: '' }])
+
+  // A page that only says something has nothing to refuse.
+  tell({ dialog: { kind: 'alert', message: 'Solved.' } })
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+  tell()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('a list pressed on the page opens where it is, and what is picked is sent by its place', async () => {
+  render(<BrowserView />)
+  tell()
+  await picture()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  const offered = {
+    type: 'list',
+    options: [{ label: 'Black' }, { label: 'Cream', group: 'Lots of' }, { label: 'Sugar', group: 'Lots of' }, { label: 'None', disabled: true }],
+    chosen: 0,
+    ...{ x: 0.1, y: 0.2, width: 0.3, height: 0.05 },
+  }
+  const list = () => act(() => socket.onmessage?.({ data: JSON.stringify(offered) }))
+  list()
+  const trigger = screen.getByLabelText('List of the page')
+  expect([trigger.style.left, trigger.style.top, trigger.style.width]).toEqual(['10%', '20%', '30%'])
+  expect(screen.getAllByRole('option').map((option) => option.dataset.state === 'checked')).toEqual([true, false, false, false])
+  expect(screen.getAllByText('Lots of')).toHaveLength(1)
+  await userEvent.click(screen.getByRole('option', { name: 'Sugar' }))
+  expect(sent()).toEqual([{ type: 'pick', option: 2 }])
+  expect(screen.queryByRole('option')).toBeNull()
+  // The keys are the page's again.
+  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Write into the page')))
+
+  // Left as it was, nothing is said to the page.
+  list()
+  await userEvent.keyboard('{Escape}')
+  expect([sent().length, screen.queryByRole('option')]).toEqual([1, null])
+})
+
 test('while the agent works on it the person can only watch, and gets it back when it is free', async () => {
   render(<BrowserView />)
   tell()
