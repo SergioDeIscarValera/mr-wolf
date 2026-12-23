@@ -6,6 +6,7 @@ type Edit = NonNullable<Key['commands']>[number]
 interface Place {
   clientX: number
   clientY: number
+  timeStamp: number
 }
 
 const BUTTONS: Button[] = ['left', 'middle', 'right']
@@ -57,6 +58,8 @@ export function useHand(on: boolean, send: (input: BrowserInput) => void, board:
   const finger = useRef<{ id: number; x: number; y: number; does: 'nothing' | 'scrolls' | 'holds'; holds?: ReturnType<typeof setTimeout> }>(undefined)
   // Whether a press of the pointer was sent and not let go of yet.
   const pressed = useRef(false)
+  // The keys held on the page, by what lets go of each.
+  const holding = useRef(new Map<string, Key>())
   const written = useRef(FILLER)
   useEffect(() => {
     const asked = waiting.current
@@ -92,8 +95,8 @@ export function useHand(on: boolean, send: (input: BrowserInput) => void, board:
   const press = (at: Place, button: Button, held = 0) => {
     const { at: when, x, y, button: before, clicks } = last.current
     const near = Math.hypot(at.clientX - x, at.clientY - y) < NEAR
-    const again = button === before && near && performance.now() - when < AGAIN_MS
-    last.current = { at: performance.now(), x: at.clientX, y: at.clientY, button, clicks: again ? clicks + 1 : 1 }
+    const again = button === before && near && at.timeStamp - when < AGAIN_MS
+    last.current = { at: at.timeStamp, x: at.clientX, y: at.clientY, button, clicks: again ? clicks + 1 : 1 }
     pressed.current = true
     now({ type: 'pointer', kind: 'down', ...place(at), button, clicks: last.current.clicks, modifiers: held })
   }
@@ -138,17 +141,18 @@ export function useHand(on: boolean, send: (input: BrowserInput) => void, board:
   const key = (kind: 'down' | 'up') => (event: KeyboardEvent) => {
     // What is being composed, an accent for one, is sent once it is written.
     if (!on || event.nativeEvent.isComposing || event.keyCode === 229 || event.key === 'Dead') return
+    // One pressed somewhere else, as the Enter that sent an address, is not the page's to hear of.
+    if (kind === 'up' && !holding.current.delete(event.code || event.key)) return
     // Pasting is the browser's own gesture here: its text is sent whole by `onPaste`.
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') return
     event.preventDefault()
     const text = event.key === 'Enter' ? '\r' : writes(event) ? event.key : ''
     const commands = kind === 'down' && !text ? edits(event) : []
+    const same = { type: 'key', key: event.key, code: event.code, key_code: event.keyCode } as const
+    if (kind === 'down') holding.current.set(event.code || event.key, { ...same, kind: 'up' })
     now({
-      type: 'key',
+      ...same,
       kind,
-      key: event.key,
-      code: event.code,
-      key_code: event.keyCode,
       text: kind === 'down' ? text : '',
       // Those that made the character are not held for anything else.
       modifiers: writes(event) ? modifiers(event) & 8 : modifiers(event),
@@ -157,7 +161,7 @@ export function useHand(on: boolean, send: (input: BrowserInput) => void, board:
   }
   const touched = (event: PointerEvent<HTMLCanvasElement>) => {
     if (finger.current) return
-    const at = { clientX: event.clientX, clientY: event.clientY }
+    const at = { clientX: event.clientX, clientY: event.clientY, timeStamp: event.timeStamp }
     const does = { id: event.pointerId, x: at.clientX, y: at.clientY, does: 'nothing' as const }
     const holds = setTimeout(() => {
       finger.current = { ...does, does: 'holds' }
@@ -229,6 +233,11 @@ export function useHand(on: boolean, send: (input: BrowserInput) => void, board:
     keys: {
       onKeyDown: key('down'),
       onKeyUp: key('up'),
+      // Whoever goes elsewhere with a key down lets go of it there.
+      onBlur: () => {
+        holding.current.forEach((lets) => now(lets))
+        holding.current.clear()
+      },
       onPaste: (event: ClipboardEvent) => {
         if (!on) return
         event.preventDefault()
