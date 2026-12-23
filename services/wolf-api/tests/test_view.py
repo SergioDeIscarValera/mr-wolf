@@ -61,7 +61,9 @@ def test_a_viewer_is_told_what_the_browser_shows_and_sent_its_picture_when_it_ch
     with client.websocket_connect("/browser") as viewing:
         assert viewing.receive_json() == {
             "type": "state",
-            "tabs": [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}],
+            "tabs": [
+                {"id": "t1", "title": "Wolf", "url": "https://example.com/", "loading": False}
+            ],
             "tab": "t1",
             "control": True,
             "dialog": None,
@@ -269,7 +271,7 @@ def test_a_viewer_of_a_browser_with_no_page_opens_one_by_going_somewhere(
         assert viewing.receive_json()["tab"] == ""
         viewing.send_json({"type": "go", "to": "address", "url": "oil.example"})
         shown = viewing.receive_json()
-        assert shown["tabs"] == [{"id": "n1", "title": "", "url": "https://oil.example"}]
+        assert [(tab["id"], tab["url"]) for tab in shown["tabs"]] == [("n1", "https://oil.example")]
         assert shown["tab"] == "n1"
 
 

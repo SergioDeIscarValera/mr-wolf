@@ -123,6 +123,7 @@ class BrowserTab(Message):
     id: str
     title: str = ""
     url: str = ""
+    loading: bool = False
 
 
 class BrowserDialog(Message):
@@ -175,6 +176,13 @@ class BrowserList(Message):
     height: float
 
 
+class BrowserCursor(Message):
+    """The shape of the pointer where the viewer has it on the page, by its name in CSS."""
+
+    type: Literal["cursor"] = "cursor"
+    shape: str
+
+
 class BrowserStatus(Message):
     """Whether the Claude extension of the browser of this machine is signed in, which an agent
     needs to drive it. Unknown until that browser was opened once."""
@@ -187,6 +195,12 @@ class BrowserStatus(Message):
 class ShowTab(Message):
     type: Literal["tab"] = "tab"
     id: str
+
+
+class OpenTab(Message):
+    """Opens an empty tab and shows it."""
+
+    type: Literal["open"] = "open"
 
 
 class CloseTab(Message):
@@ -269,11 +283,12 @@ class TypeText(Message):
 
 
 class Go(Message):
-    """Where the tab shown goes: an address, or back, forward or again along its history."""
+    """Where the tab shown goes: an address, words to search for, or back, forward or again
+    along its history; or no further, when it is told to `stop` loading."""
 
     type: Literal["go"] = "go"
     url: str = ""
-    to: Literal["address", "back", "forward", "reload"] = "address"
+    to: Literal["address", "back", "forward", "reload", "stop"] = "address"
 
 
 class Answer(Message):
@@ -300,6 +315,7 @@ class SignIn(Message):
 
 type BrowserInput = Annotated[
     ShowTab
+    | OpenTab
     | CloseTab
     | Room
     | Look
@@ -686,6 +702,7 @@ def schema() -> dict[str, Any]:
         BrowserState,
         BrowserClipboard,
         BrowserList,
+        BrowserCursor,
         BrowserStatus,
         TerminalWritten,
         Options,
