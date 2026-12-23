@@ -5,6 +5,7 @@ import base64
 import json
 import os
 import socket
+from collections import Counter
 from collections.abc import Sequence
 from http import HTTPStatus
 from pathlib import Path
@@ -41,7 +42,7 @@ class FakeBrowser:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.stopped = False
         self.silent = False
-        # Answers a call for a picture with no picture in it: what no browser should.
+        # Sends pictures with no picture in them: what no browser should.
         self.blind = False
         self.pages = [{"id": "t1", "title": "Wolf", "url": "https://example.com/"}]
         # What each page looks like now, by its id.
@@ -50,9 +51,14 @@ class FakeBrowser:
         self.selected = ""
         # Whether its Claude extension holds a sign-in, as its worker says. None: it has none.
         self.signed_in: bool | None = True
-        # Whether its pages answer nothing a hand does on them, as one busy with something else.
+        # The pages behind another one, which are not drawn; and whether they answer nothing a
+        # hand does on them, as a page busy with something else.
+        self.behind: set[str] = set()
         self.busy = False
         self._workers: set[ServerConnection] = set()
+        # Who is sent the pictures of a page, and how many of them the browser waits to hear of.
+        self._drawing: dict[ServerConnection, asyncio.Task[None]] = {}
+        self._owed: Counter[ServerConnection] = Counter()
         self._server: Server | None = None
         self._port = 0
         self._profile: Path | None = None
@@ -93,17 +99,44 @@ class FakeBrowser:
             self.pages.insert(0, {"id": tab, "title": "", "url": params["url"]})
             return {"targetId": tab}
         if method == "Page.captureScreenshot":
-            if self.blind:
-                return {}
             return {"data": base64.b64encode(self.pictures.get(page, b"")).decode()}
         if method == "Runtime.evaluate":
             return {"result": {"type": "string", "value": self.selected}}
-        if method == "Page.getLayoutMetrics":
-            seen = {"clientWidth": 1000, "clientHeight": 500, "pageX": 0, "pageY": 240}
-            # A screen with five dots to every four pixels of the page.
-            dots = {"clientWidth": 1250, "clientHeight": 625}
-            return {"cssVisualViewport": seen, "visualViewport": dots}
         return {}
+
+    async def _draw(self, connection: ServerConnection, page: str) -> None:
+        """Sends the picture of a page as it is and each time it changes. As a real one does, it
+        skips the ones that come while it waits to hear of those before."""
+        drawn = None
+        if page in self.behind:
+            unseen = {"method": "Page.screencastVisibilityChanged", "params": {"visible": False}}
+            await connection.send(json.dumps(unseen))
+        while True:
+            picture = self.pictures.get(page, b"")
+            if picture != drawn and (drawn is None or page not in self.behind):
+                drawn = picture
+                if self._owed[connection] < 2:
+                    self._owed[connection] += 1
+                    await connection.send(json.dumps(self._frame(picture)))
+            await asyncio.sleep(0.005)
+
+    def _frame(self, picture: bytes) -> dict[str, Any]:
+        shown = {"deviceWidth": 1000, "deviceHeight": 500}
+        params: dict[str, Any] = {"sessionId": 1, "metadata": shown}
+        if not self.blind:
+            params["data"] = base64.b64encode(picture).decode()
+        return {"method": "Page.screencastFrame", "params": params}
+
+    def _stream(self, connection: ServerConnection, page: str, method: str) -> None:
+        if method == "Page.screencastFrameAck":
+            self._owed[connection] -= 1
+        if method == "Page.startScreencast":
+            self._drawing[connection] = asyncio.create_task(self._draw(connection, page))
+        # As in a real one, a page that changes size after its pictures started may send none.
+        mutes = ("Page.stopScreencast", "Emulation.setDeviceMetricsOverride", "gone")
+        if method in mutes and connection in self._drawing:
+            self._drawing.pop(connection).cancel()
+            del self._owed[connection]
 
     def _then(self, page: str, method: str) -> dict[str, Any] | None:
         """What it says unasked once a call is answered."""
@@ -138,6 +171,7 @@ class FakeBrowser:
                 # asked of the extension is not done on any page.
                 if page != "w1":
                     self.calls.append((call["method"], call.get("params", {})))
+                self._stream(connection, page, call["method"])
                 if self.busy and call["method"].startswith("Input."):
                     continue
                 await connection.send(json.dumps({"id": call["id"], "result": result}))
@@ -147,6 +181,7 @@ class FakeBrowser:
                     self._leave()
         finally:
             self._workers.discard(connection)
+            self._stream(connection, page, "gone")
 
     def _leave(self) -> None:
         self.returncode = 0
