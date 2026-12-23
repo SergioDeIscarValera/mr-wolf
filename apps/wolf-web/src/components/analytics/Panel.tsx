@@ -1,5 +1,6 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useCallback, useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { Room } from '@/hooks/useWidth'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -8,20 +9,15 @@ export interface Table {
   rows: (string | number)[][]
 }
 
-interface Props {
+interface Titled {
   chapter: number
   title: string
-  /** The same numbers as the chart, readable without a pointer or without colour. */
-  table: Table
-  className?: string
   children: ReactNode
 }
 
-/** A chart under a title card, with its numbers as a table one press away. */
-export function Panel({ chapter, title, table, className, children }: Props) {
-  const [tabled, setTabled] = useState(false)
+function Card({ chapter, title, aside, children }: Titled & { aside?: ReactNode }) {
   return (
-    <section aria-label={title} className={cn('relative min-w-0 rounded-xl border bg-card p-4 sm:p-5', className)}>
+    <section aria-label={title} className="relative min-w-0 rounded-xl border bg-card p-4 sm:p-5">
       <header className="mb-3 flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="font-mono text-[0.625rem] tracking-[0.3em] text-destructive uppercase">
@@ -29,6 +25,48 @@ export function Panel({ chapter, title, table, className, children }: Props) {
           </p>
           <h3 className="title-card mt-1 text-lg sm:text-xl">{title}</h3>
         </div>
+        {aside}
+      </header>
+      {children}
+    </section>
+  )
+}
+
+/**
+ * A chart drawn the first time it is scrolled to. Until then its card holds its place, so a page of
+ * them opens at the cost of the ones on screen, and each comes in where a person sees it do so.
+ */
+export function Reveal({ chapter, title, children }: Titled) {
+  const [width, setWidth] = useState(0)
+  const place = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return
+    const observer = new IntersectionObserver(([{ isIntersecting, boundingClientRect }]) => {
+      if (isIntersecting) setWidth(Math.round(boundingClientRect.width))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  if (width) return <Room value={width}>{children}</Room>
+  return (
+    <Card chapter={chapter} title={title}>
+      <div ref={place} className="h-96" />
+    </Card>
+  )
+}
+
+interface Props extends Titled {
+  /** The same numbers as the chart, readable without a pointer or without colour. */
+  table: Table
+}
+
+/** A chart under a title card, with its numbers as a table one press away. */
+export function Panel({ chapter, title, table, children }: Props) {
+  const [tabled, setTabled] = useState(false)
+  return (
+    <Card
+      chapter={chapter}
+      title={title}
+      aside={
         <button
           aria-pressed={tabled}
           title={t(tabled ? 'analytics.chart' : 'analytics.table')}
@@ -38,9 +76,10 @@ export function Panel({ chapter, title, table, className, children }: Props) {
         >
           <Icon name={tabled ? 'monitoring' : 'table'} className="text-[1.125rem]!" />
         </button>
-      </header>
+      }
+    >
       {tabled ? <Tabled {...table} /> : children}
-    </section>
+    </Card>
   )
 }
 

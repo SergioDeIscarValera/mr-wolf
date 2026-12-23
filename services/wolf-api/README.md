@@ -35,7 +35,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
 | `WS /sessions/{id}/terminal` | The terminal of a session: what its shell says as bytes, and back what is typed as bytes, its size and a command to leave at its prompt as text |
 | `GET /browser/status` | Whether the Claude extension of the browser of this machine is signed in, as last seen, and whether the browser is open for a person to sign in |
-| `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys and where to go |
+| `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys, where to go, and the answer to a dialog or a list |
 | `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does, and `browser` when the browser of this machine signs in or out or opens for a person to sign in |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /analytics` | What the agents of this deployment did and spent, as tables by hour: see [Analytics](#analytics) |
@@ -66,7 +66,12 @@ how long the agent has worked is counted from it.
   of the sessions the SDK started inside the projects root. A person's own use of the same
   account, from the CLI or elsewhere, is not counted.
 - **Commits** of the last year of every project that is a git repository, Mr. Wolf's told
-  apart by its `Co-authored-by` trailer. A history is read again only once a ref moves.
+  apart by its `Co-authored-by` trailer. A history is listed again only once a ref moves,
+  and each commit is weighed once.
+
+What was counted of the transcripts and the commits is kept in `spending.json` and
+`commits.json` in the data directory, so a restart reads none of it again. All three files
+are made again from what there is when one is deleted or cannot be read.
 
 ## The machine
 
@@ -79,6 +84,8 @@ take it skips the ones it missed.
   environment of their own. What runs in the terminal of a session is the session's too.
   The rest of what the deployment started, its browser and itself, is the deployment's.
 - **CPU** is counted in cores, as `top` does: 1.0 is one core busy for the whole second.
+- **Sleeping processes** that are neither a session's nor the deployment's are asked again
+  every five seconds, not at every reading: one that wakes up is listed that late at most.
 - **The control group** is where the kernel ends a process once the deployment holds more
   memory than its limit: the reading gives what it holds, the limit, and the share at which
   idle engines are let go.
@@ -126,7 +133,11 @@ take it skips the ones it missed.
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
 | `runs` | What makes a job happen: a new session for each run that is due |
 | `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
+| `cdp` | `Cdp`: one connection of the DevTools protocol, to the browser or to one of its pages |
 | `view` | The browser in a chat: its picture going out when it changes, a hand on it coming in |
+| `pages` | `Pages`: what the pages say by themselves, that they load and what they ask |
+| `under` | What is under the pointer on a page: its shape there, and a list, shown to the viewer instead of opened |
+| `picture` | `Pictures`: the picture of a page as its browser draws it, no faster than it is looked at |
 | `terminal` | `Terminals`: the shell of each session, on a terminal of its own |
 | `console` | The terminal in a chat: what its shell says going out, what is typed coming in |
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
@@ -216,15 +227,46 @@ The profile is its own because a browser only opens that port away from its
 usual profile. So the Claude extension is installed and signed in to once in
 this one. The port takes no password: it listens on this machine only.
 
-It needs the desktop of somebody logged in. A locked screen is no obstacle.
+It opens on no screen (`--ozone-platform=headless`), as a window of 1440 by 900
+that only its viewers see. On the screen of the machine it would draw nothing
+while that is locked: pages that wait for a frame, as many do, would stand
+still for the agent too. It is not the headless mode of the browser: it says
+the same of itself to a page, and runs its extensions. Its tabs behind the one
+in front rest, as in the browser of anybody.
 
-`WS /browser` shows it. Watching opens it and keeps it open. The picture of
-the tab shown is taken ten times a second and sent only when it differs from
-the last one sent; a stream of frames is not used because a browser behind a
-locked screen draws none, while it still answers a request for a picture.
+`WS /browser` shows it. Watching opens it and keeps it open. The browser sends
+the picture of the tab shown each time the page changes and none while it
+stands still, so a page at rest costs nothing to watch. One picture travels at
+a time, the last there is: thirty a second at most while the hand of the
+viewer is on the page, light ones if it keeps moving and a sharp one once it
+stops, and ten when it moves by itself. The browser skips what comes while it
+waits, the last picture too, so the stream is started again when the page
+settles. No picture is bigger than the room the viewer says it has, and with
+`fit` the page takes the size of that room while it is theirs to drive.
+A viewer who says they do not look, a tab hidden or a phone locked, is sent
+nothing, and after ten minutes of it no longer keeps the browser open. A page
+behind another tab is not drawn: it is looked at twice a second instead.
 What the viewer does on the picture, pointer and keys, is done on the page,
 but only while no session is at work on the browser: it is the agent's until
 its turn ends or it stops to ask. Looking at another tab is always allowed.
+It is done in order and without waiting for the page to answer: a busy one
+holds nobody.
+
+Tabs are listed in the order they were opened, each saying whether it loads.
+One that opens because of what the viewer pressed, a window to sign in for
+one, is shown to them.
+What is typed as an address goes where any browser takes it: words to a search,
+a machine nearby over `http`, anything else over `https`. The shape of the
+pointer is asked of the page ten times a second at most, while it moves.
+
+A page also opens windows of its own, which are in no picture. A dialog,
+`alert`, `confirm`, `prompt` or the question before leaving, holds the page
+until it is answered, the agent on it too, and takes an answer only from a
+connection that was there before it. So each page is listened to from when it
+opens, its viewers are told what it asks, and any of them may answer, whoever
+has the browser. The options of a list are read when it is pressed, and picked
+for the viewer: it never opens. One in a frame of another site is pressed as
+anything else, and what it opens is not seen.
 
 Started on the DevTools port, it tells every page it is driven, and some sites
 turn it away for that: claude.ai asks it to prove it is a person and never

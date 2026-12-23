@@ -91,12 +91,11 @@ export const Tiles = memo(function Tiles({ data, days }: { data: Analytics; days
 })
 
 function TileCard({ label, value, shown, detail, days }: Tile) {
-  const counted = useCounted(value)
   return (
-    <li className="relative overflow-hidden rounded-xl border bg-card px-4 pt-3 pb-12">
+    <li className="@container relative overflow-hidden rounded-xl border bg-card px-4 pt-3 pb-12">
       <p className="font-mono text-[0.625rem] tracking-[0.2em] text-muted-foreground uppercase">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-[1.75rem]" aria-label={shown(value)}>
-        {shown(counted)}
+      <p className="mt-1 text-[min(1.75rem,20cqw)] leading-9 font-semibold tracking-tight whitespace-nowrap text-foreground" aria-label={shown(value)}>
+        <Counted value={value} shown={shown} />
       </p>
       <p className="mt-0.5 truncate text-xs text-muted-foreground" title={detail}>
         {detail}
@@ -116,17 +115,20 @@ function Spark({ days }: { days: number[] }) {
   const line: Point[] = days.map((value, index) => [x(index), y(value)])
   const floor: Point[] = days.map((_, index) => [x(index), SPARK.height])
   return (
-    <svg aria-hidden viewBox={`0 0 ${SPARK.width} ${SPARK.height}`} preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-10 w-full">
-      <path d={band(line, floor)} fill="var(--primary)" opacity="0.12" />
-      <path d={smooth(line)} fill="none" stroke="var(--primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" className="draw" pathLength={1} />
-    </svg>
+    <div className="draw absolute inset-x-0 bottom-0 h-10">
+      <svg aria-hidden viewBox={`0 0 ${SPARK.width} ${SPARK.height}`} preserveAspectRatio="none" className="size-full">
+        <path d={band(line, floor)} fill="var(--primary)" opacity="0.12" />
+        <path d={smooth(line)} fill="none" stroke="var(--primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
   )
 }
 
 const COUNT_MS = 900
 
-/** The number running up to its value when it first shows or changes, as a meter settles. */
-function useCounted(target: number): number {
+/** The number running up to its value when it first shows or changes, as a meter settles. It is drawn
+ * each frame, so it is all that is. */
+function Counted({ value: target, shown: written }: Pick<Tile, 'value' | 'shown'>) {
   const [still] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [shown, setShown] = useState(target)
   const from = useRef(0)
@@ -142,5 +144,5 @@ function useCounted(target: number): number {
     from.current = target
     return () => cancelAnimationFrame(frame)
   }, [target, still])
-  return still ? target : shown
+  return written(still ? target : shown)
 }

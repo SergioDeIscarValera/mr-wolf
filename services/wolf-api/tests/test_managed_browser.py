@@ -9,6 +9,7 @@ from websockets.exceptions import ConnectionClosedError
 
 from wolf_api import browser as module
 from wolf_api.browser import ManagedBrowser
+from wolf_api.cdp import Cdp
 from wolf_api.errors import ApiError
 from wolf_api.fake import FakeBrowser
 
@@ -120,16 +121,17 @@ async def test_a_lock_left_by_a_browser_that_is_gone_does_not_hold_the_profile(
     await browser.close()
 
 
-async def test_it_starts_on_a_port_of_its_choosing_and_with_no_page_of_its_own(
+async def test_it_starts_on_a_port_of_its_choosing_on_no_screen_and_with_no_page_of_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(module, "_screen", dict)
+    monkeypatch.setattr(module, "_keyring", dict)
     said = tmp_path / "said"
     record = f"import sys; open({str(said)!r}, 'w').write('\\n'.join(sys.argv[1:]))"
     started = await module.start([sys.executable, "-c", record], tmp_path / "browser")
     await started.wait()
     given = said.read_text().splitlines()
     assert "--remote-debugging-port=0" in given and "--no-startup-window" in given
+    assert "--ozone-platform=headless" in given
     # Any address given to it opens a page: in a browser already on the profile, one more.
     assert [one for one in given if not one.startswith("--")] == []
 
@@ -275,7 +277,8 @@ async def test_it_is_asked_to_close_and_then_made_to(fake: FakeBrowser, tmp_path
     await browser.open()
     await browser.close()
     # What it was asked by whoever listens to it is no part of closing it.
-    asked = [method for method, _ in fake.calls if method != "Target.setDiscoverTargets"]
+    listening = ("Target.setDiscoverTargets", "Page.enable")
+    asked = [method for method, _ in fake.calls if method not in listening]
     assert asked == ["Browser.close"] and fake.stopped
     assert not browser.running
     # Wanted again, it starts again.
@@ -315,6 +318,21 @@ async def test_a_browser_that_never_answers_is_stopped_and_said_to_have_failed(
     assert fake.stopped and not browser.running
 
 
+@pytest.mark.parametrize("then", ["exec sleep 9", "exit 1"], ids=["stays", "leaves"])
+async def test_why_a_browser_did_not_start_is_in_the_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, then: str
+) -> None:
+    monkeypatch.setattr(module, "STARTS_WITHIN", 0.6)
+    # More than a pipe holds, before the reason: one nobody reads stops the browser there.
+    says = f"head -c 200000 /dev/zero | tr '\\0' . >&2; echo no port for you >&2; {then}"
+    browser = ManagedBrowser(["sh", "-c", says], tmp_path / "browser")
+    with pytest.raises(ApiError, match="did not start"):
+        await browser.open()
+    (record,) = [one for one in caplog.records if one.levelname == "ERROR"]
+    assert record.getMessage().endswith("no port for you")
+    assert len(record.getMessage()) < module.SAID + 100
+
+
 class Cut:
     """A connection that ends without a goodbye, as when the browser is killed."""
 
@@ -333,7 +351,7 @@ class Cut:
 
 
 async def test_a_connection_cut_short_is_the_browser_leaving_and_nothing_more() -> None:
-    page = module.Cdp(Cut())  # type: ignore[arg-type]
+    page = Cdp(Cut())  # type: ignore[arg-type]
 
     with pytest.raises(ApiError, match="left"):
         await page.call("Page.enable")
@@ -346,7 +364,7 @@ async def test_asking_a_tab_that_closed_says_the_browser_left() -> None:
         async def send(self, _: str) -> None:
             raise ConnectionClosedError(None, None)
 
-    page = module.Cdp(Closed())  # type: ignore[arg-type]
+    page = Cdp(Closed())  # type: ignore[arg-type]
 
     with pytest.raises(ApiError, match="left"):
         await page.call("Page.enable")

@@ -5,7 +5,9 @@ from wolf_contracts.api import (
     BROWSER_INPUT,
     TERMINAL_INPUT,
     Analytics,
+    Answer,
     BrowserClipboard,
+    BrowserDialog,
     BrowserState,
     BrowserTab,
     CloseTab,
@@ -13,11 +15,12 @@ from wolf_contracts.api import (
     JobChange,
     Key,
     MachineReading,
+    OpenTab,
     Pointer,
     ProjectChange,
     ProjectRequest,
     Rewound,
-    Scale,
+    Room,
     Seen,
     SessionChange,
     SessionInfo,
@@ -134,9 +137,9 @@ def test_a_session_names_the_one_browser_it_may_drive_or_none() -> None:
 
 
 def test_a_viewer_is_told_what_the_browser_shows_and_says_what_to_do_with_it() -> None:
-    state = BrowserState(
-        tabs=[BrowserTab(id="t1", title="Wolf")], tab="t1", width=1280, height=800, control=False
-    )
+    tab = BrowserTab(id="t1", title="Wolf")
+    asks = BrowserDialog(kind="prompt", message="Who?", text="Wolf")
+    state = BrowserState(tabs=[tab], tab="t1", control=False, dialog=asks)
     assert BrowserState.model_validate_json(state.model_dump_json()) == state
     click = BROWSER_INPUT.validate_python({"type": "pointer", "kind": "down", "x": 0.5, "y": 0.25})
     assert click == Pointer(kind="down", x=0.5, y=0.25)
@@ -148,14 +151,18 @@ def test_a_viewer_is_told_what_the_browser_shows_and_says_what_to_do_with_it() -
         BROWSER_INPUT.validate_python({"type": "pointer", "kind": "move", "x": 1.2, "y": 0})
     assert BROWSER_INPUT.validate_python({"type": "close", "id": "t1"}) == CloseTab(id="t1")
     assert BROWSER_INPUT.validate_python({"type": "seen"}) == Seen()
-    assert BROWSER_INPUT.validate_python({"type": "sign_in"}) == SignIn()
-    # A picture is never bigger than the page, nor too small to read.
-    assert BROWSER_INPUT.validate_python({"type": "scale", "scale": 0.5}) == Scale(scale=0.5)
+    assert BROWSER_INPUT.validate_python({"type": "answer", "accept": True}) == Answer(accept=True)
     with pytest.raises(ValidationError):
-        BROWSER_INPUT.validate_python({"type": "scale", "scale": 0.1})
-    assert {"BrowserState", "BrowserClipboard", "BrowserInput", "Pointer"} <= schema()[
-        "$defs"
-    ].keys()
+        BROWSER_INPUT.validate_python({"type": "pick", "option": -1})
+    assert BROWSER_INPUT.validate_python({"type": "sign_in"}) == SignIn()
+    # A room with no size is no room: a hidden view has none to say.
+    room = {"type": "room", "width": 700, "height": 400}
+    assert BROWSER_INPUT.validate_python(room) == Room(width=700, height=400)
+    with pytest.raises(ValidationError):
+        BROWSER_INPUT.validate_python(room | {"width": 0})
+    assert BROWSER_INPUT.validate_python({"type": "open"}) == OpenTab()
+    said = {"BrowserState", "BrowserClipboard", "BrowserList", "BrowserCursor"}
+    assert said | {"BrowserInput"} <= schema()["$defs"].keys()
 
 
 def test_a_key_carries_what_it_edits_and_only_what_a_page_knows_how_to() -> None:
@@ -167,10 +174,7 @@ def test_a_key_carries_what_it_edits_and_only_what_a_page_knows_how_to() -> None
         BROWSER_INPUT.validate_python(copy | {"commands": ["deleteEverything"]})
     told = BrowserClipboard(text="The Bonnie situation").model_dump_json()
     assert '"type":"clipboard"' in told
-    assert (
-        '"type":"state"'
-        in BrowserState(tabs=[], tab="", width=0, height=0, control=False).model_dump_json()
-    )
+    assert '"type":"state"' in BrowserState(tabs=[], tab="", control=False).model_dump_json()
 
 
 def test_a_terminal_is_sized_and_given_one_line_to_leave_at_its_prompt() -> None:

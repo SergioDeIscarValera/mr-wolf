@@ -3,7 +3,6 @@ import arrow_forward from '@material-symbols/svg-400/outlined/arrow_forward.svg?
 import right_panel_close from '@material-symbols/svg-400/outlined/right_panel_close.svg?raw'
 import right_panel_open from '@material-symbols/svg-400/outlined/right_panel_open.svg?raw'
 import refresh from '@material-symbols/svg-400/outlined/refresh.svg?raw'
-import tab_close from '@material-symbols/svg-400/outlined/tab_close.svg?raw'
 import tab_close_right from '@material-symbols/svg-400/outlined/tab_close_right.svg?raw'
 import terminal from '@material-symbols/svg-400/outlined/terminal.svg?raw'
 import touch_app from '@material-symbols/svg-400/outlined/touch_app.svg?raw'
@@ -24,12 +23,14 @@ import delete_ from '@material-symbols/svg-400/outlined/delete.svg?raw'
 import draft from '@material-symbols/svg-400/outlined/draft.svg?raw'
 import edit from '@material-symbols/svg-400/outlined/edit.svg?raw'
 import error from '@material-symbols/svg-400/outlined/error.svg?raw'
+import fit_screen from '@material-symbols/svg-400/outlined/fit_screen.svg?raw'
 import folder from '@material-symbols/svg-400/outlined/folder.svg?raw'
 import forum from '@material-symbols/svg-400/outlined/forum.svg?raw'
 import help from '@material-symbols/svg-400/outlined/help.svg?raw'
 import inventory_2 from '@material-symbols/svg-400/outlined/inventory_2.svg?raw'
 import keep from '@material-symbols/svg-400/outlined/keep.svg?raw'
 import keep_fill from '@material-symbols/svg-400/outlined/keep-fill.svg?raw'
+import keyboard from '@material-symbols/svg-400/outlined/keyboard.svg?raw'
 import keyboard_arrow_down from '@material-symbols/svg-400/outlined/keyboard_arrow_down.svg?raw'
 import keyboard_arrow_up from '@material-symbols/svg-400/outlined/keyboard_arrow_up.svg?raw'
 import language from '@material-symbols/svg-400/outlined/language.svg?raw'
@@ -70,7 +71,7 @@ import warning from '@material-symbols/svg-400/outlined/warning.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, chat_dashed, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, developer_board, draft, edit, error, folder, forum, forward_to_inbox, hard_drive, help, inventory_2, keep, keep_fill, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, memory, menu, monitor_heart, monitoring, more_horiz, pause, play_arrow, query_stats, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, settings_ethernet, shield, shield_question, smart_toy, sort, speed, stop, stop_circle, tab_close, tab_close_right, table, terminal, thermostat, touch_app, tune, unarchive, visibility, warning }
+const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, chat_dashed, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, developer_board, draft, edit, error, fit_screen, folder, forum, forward_to_inbox, hard_drive, help, inventory_2, keep, keep_fill, keyboard, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, memory, menu, monitor_heart, monitoring, more_horiz, pause, play_arrow, query_stats, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, settings_ethernet, shield, shield_question, smart_toy, sort, speed, stop, stop_circle, tab_close_right, table, terminal, thermostat, touch_app, tune, unarchive, visibility, warning }
 
 export type SymbolName = keyof typeof SYMBOLS
 

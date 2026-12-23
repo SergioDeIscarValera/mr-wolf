@@ -66,6 +66,13 @@
   --font-display: 'Alfa Slab One', 'Inter Variable', serif;
 }
 
+/* What moves all the time a screen is looked at moves in a few steps: smoothly, the browser draws the
+   page sixty times a second for a dot, which costs as much as the rest of what the screen does. */
+@theme {
+  --animate-pulse: pulse 2s steps(4) infinite;
+  --ease-notched: steps(6);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -113,10 +120,11 @@
   }
 }
 
-/* Charts come in as a film reel does: lines drawn along their length, shapes rising from their base. */
+/* Charts come in as a film reel does: lines drawn from left to right, shapes rising from their base. A
+   chart of many marks moves as one, on its own element: moving each has the page drawn whole every frame. */
 @keyframes draw {
   from {
-    stroke-dashoffset: 1;
+    transform: none;
   }
 }
 @keyframes rise {
@@ -130,8 +138,18 @@
     transform: scaleY(0);
   }
 }
+/* What lifts off the lines is a sheet of the colour of the card: it slides without anything drawn again. */
+/* The element is placed, relative or absolute, for the sheet to lie on it. */
 .draw {
-  stroke-dasharray: 1;
+  overflow: hidden;
+}
+.draw::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--card);
+  pointer-events: none;
+  transform: translateX(100%);
   animation: draw 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 .rise {
@@ -151,7 +169,7 @@
   transform-origin: top;
 }
 @media (prefers-reduced-motion: reduce) {
-  .draw,
+  .draw::after,
   .rise,
   .rise-up,
   .rise-down {

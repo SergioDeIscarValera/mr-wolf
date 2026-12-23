@@ -6,6 +6,8 @@ reader. A file the machine lacks reads as nothing, never as an error.
 
 import contextlib
 from dataclasses import dataclass
+from functools import lru_cache
+from itertools import takewhile
 from pathlib import Path
 
 ROOT = Path("/")
@@ -35,7 +37,10 @@ class Counters:
 
 def text(path: Path) -> str:
     try:
-        return path.read_text(errors="replace")
+        # Without the buffer and the decoder a file is opened with, which cost more than
+        # these few lines do.
+        with path.open("rb", buffering=0) as file:
+            return file.read().decode(errors="replace")
     except OSError:
         return ""
 
@@ -46,35 +51,36 @@ def _ticks(fields: list[str]) -> Ticks:
     return Ticks(busy=sum(spent) - spent[3] - spent[4], total=sum(spent))
 
 
-def _physical(root: Path, kind: str) -> set[str]:
-    """Network cards and disks backed by a device: no loopback, bridge, loop or mapper twice."""
-    return {
-        entry.name for entry in (root / "sys/class" / kind).glob("*") if (entry / "device").exists()
-    }
+@lru_cache(maxsize=512)
+def _physical(root: Path, kind: str, name: str) -> bool:
+    """Whether a network card or a disk is backed by a device: no loopback, bridge, loop or
+    mapper twice. Asked once: what is given a name keeps it."""
+    return (root / "sys/class" / kind / name / "device").exists()
 
 
 def _traffic(root: Path) -> tuple[int, int]:
-    cards, received, sent = _physical(root, "net"), 0, 0
+    received = sent = 0
     for line in text(root / "proc/net/dev").splitlines()[2:]:
         name, _, rest = line.partition(":")
-        if name.strip() in cards:
+        if _physical(root, "net", name.strip()):
             fields = rest.split()
             received, sent = received + int(fields[0]), sent + int(fields[8])
     return received, sent
 
 
 def _disks(root: Path) -> tuple[int, int]:
-    disks, read, written = _physical(root, "block"), 0, 0
+    read = written = 0
     for line in text(root / "proc/diskstats").splitlines():
         fields = line.split()
-        if len(fields) > 9 and fields[2] in disks:
+        if len(fields) > 9 and _physical(root, "block", fields[2]):
             read, written = read + int(fields[5]) * SECTOR, written + int(fields[9]) * SECTOR
     return read, written
 
 
 def counters(root: Path = ROOT) -> Counters:
-    lines = [line.split() for line in text(root / "proc/stat").splitlines()]
-    cpu = [_ticks(fields[1:]) for fields in lines if fields and fields[0].startswith("cpu")]
+    # They come first; what follows counts every interrupt, by the thousand.
+    lines = takewhile(lambda line: line.startswith("cpu"), text(root / "proc/stat").splitlines())
+    cpu = [_ticks(line.split()[1:]) for line in lines]
     received, sent = _traffic(root)
     read, written = _disks(root)
     return Counters(

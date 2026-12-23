@@ -30,6 +30,8 @@ interface Props {
   jobs: number
   board?: Board
   onBoard: (board: Board) => void
+  /** The pointer or the focus is on a board that comes late: it is about to be asked for. */
+  onReach: (board: Exclude<Board, 'jobs'>) => void
   onSelect: (id: string) => void
   onOpen: (project: string) => void
   onClose: (id: string) => void
@@ -46,7 +48,7 @@ interface Props {
 
 /** The projects, each with the sessions working in it: where a job is found or started. */
 export function Sidebar({ open, folded, projects, sessions, selected, onSelect, onOpen, onClose, ...on }: Props) {
-  const { jobs, board, onBoard } = on
+  const { jobs, board, onBoard, onReach } = on
   const [filter, setFilter] = useState('')
   const [making, setMaking] = useState(false)
   // A project shows its sessions unless it was folded, and hides an empty list unless unfolded.
@@ -134,8 +136,14 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
       </label>
 
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        <BoardRow current={board === 'health'} icon="monitor_heart" label={t('health.title')} onClick={() => onBoard('health')} />
-        <BoardRow current={board === 'analytics'} icon="query_stats" label={t('analytics.title')} onClick={() => onBoard('analytics')} />
+        <BoardRow current={board === 'health'} icon="monitor_heart" label={t('health.title')} onReach={() => onReach('health')} onClick={() => onBoard('health')} />
+        <BoardRow
+          current={board === 'analytics'}
+          icon="query_stats"
+          label={t('analytics.title')}
+          onReach={() => onReach('analytics')}
+          onClick={() => onBoard('analytics')}
+        />
         <BoardRow
           current={board === 'jobs'}
           icon="schedule"
@@ -255,16 +263,19 @@ interface BoardRowProps {
   label: string
   aria?: string
   count?: number
+  onReach?: () => void
   onClick: () => void
 }
 
-function BoardRow({ current, icon, label, aria, count, onClick }: BoardRowProps) {
+function BoardRow({ current, icon, label, aria, count, onReach, onClick }: BoardRowProps) {
   return (
     <li className={cn('flex items-center rounded-md hover:bg-accent focus-within:bg-accent', current && 'bg-accent')}>
       <button
         aria-current={current}
         aria-label={aria}
         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left outline-none pointer-coarse:py-2.5"
+        onPointerEnter={onReach}
+        onFocus={onReach}
         onClick={onClick}
       >
         <Icon name={icon} className="text-[1.125rem]! text-muted-foreground" />

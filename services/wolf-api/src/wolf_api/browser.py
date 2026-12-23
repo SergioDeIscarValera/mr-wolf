@@ -7,6 +7,7 @@ and nothing but the API talks to it.
 
 import asyncio
 import contextlib
+import html
 import json
 import logging
 import os
@@ -15,29 +16,35 @@ import socket
 import time
 import urllib.request
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
-from itertools import count
 from pathlib import Path
 from typing import Any, Protocol
 
-from websockets.asyncio.client import ClientConnection, connect
-from websockets.exceptions import ConnectionClosed, WebSocketException
-
+from wolf_api.cdp import Cdp
 from wolf_api.errors import ApiError
+from wolf_api.pages import Pages
 
 log = logging.getLogger(__name__)
-# Kept drawing while its window is hidden or the screen locked: nobody sits in front of it.
+# On no screen: on the one of the machine it draws nothing while that is locked or off.
 # With no page of its own: one is opened when somebody goes somewhere.
 FLAGS = (
     "--no-first-run",
     "--no-default-browser-check",
     "--no-startup-window",
-    "--disable-backgrounding-occluded-windows",
-    "--disable-renderer-backgrounding",
-    "--disable-background-timer-throttling",
+    "--ozone-platform=headless",
+    "--ozone-override-screen-size=1440,900",
+    "--window-size=1440,900",
+    # There is no graphics card off the screen: what a page draws in 3D is drawn without one.
+    "--enable-unsafe-swiftshader",
+    # A message box of its own, as for an extension that is gone, waits for an answer before
+    # anything else, the port too, and nobody sees it to give one.
+    "--noerrdialogs",
 )
-# What a service started before anybody logged in does not know about the screen.
-DISPLAY = ("WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+# What a service started before anybody logged in does not know: where the keyring is, which
+# holds the key to the cookies of the profile.
+KEYRING = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
 STARTS_WITHIN = 30
+# How much of what it says on its error output is kept, in bytes: the end of it.
+SAID = 2000
 # Pages with nothing on them, as an earlier start or a restored session leaves them.
 EMPTY = ("about:blank", "chrome://newtab/")
 # What a browser leaves in its profile: the port it was given, and who holds the profile.
@@ -72,9 +79,11 @@ SAYS_SIGNED_IN = f"""(() => {{
 
 class Running(Protocol):
     """A browser that was started: whether it is still there, and how to make it go. Whether
-    it was started not saying it is driven, as for a person to sign in, is `undeclared`."""
+    it was started not saying it is driven, as for a person to sign in, is `undeclared`. The
+    last it `said` on its error output is why it did not start, when it does not."""
 
     undeclared: bool
+    said: bytes
 
     @property
     def returncode(self) -> int | None: ...
@@ -85,65 +94,6 @@ class Running(Protocol):
 
 
 type Starter = Callable[[Sequence[str], Path], Awaitable[Running]]
-
-
-class Cdp:
-    """One connection of the DevTools protocol: each call is answered by its id. What the other
-    end says unasked goes to `heard`, and `gone` is set once it is not there any more."""
-
-    def __init__(self, link: ClientConnection) -> None:
-        self._link, self._ids = link, count(1)
-        self._waiting: dict[int, asyncio.Future[dict[str, Any]]] = {}
-        self.heard: Callable[[str, dict[str, Any]], None] = lambda _method, _params: None
-        self.gone = asyncio.Event()
-        self._reading = asyncio.create_task(self._read())
-
-    @classmethod
-    async def open(cls, url: str) -> Cdp:
-        try:
-            return cls(await connect(url, max_size=None))
-        except WebSocketException as error:
-            # A tab that closed between being listed and being asked for.
-            raise ApiError(502, "browser_failed", "The browser left.") from error
-
-    async def call(self, method: str, **params: Any) -> dict[str, Any]:
-        number = next(self._ids)
-        answer: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
-        self._waiting[number] = answer
-        try:
-            await self._link.send(json.dumps({"id": number, "method": method, "params": params}))
-        except ConnectionClosed as error:
-            del self._waiting[number]
-            raise ApiError(502, "browser_failed", "The browser left.") from error
-        return await answer
-
-    async def close(self) -> None:
-        self._reading.cancel()
-        await self._link.close()
-
-    async def _read(self) -> None:
-        try:
-            async for raw in self._link:
-                message = json.loads(raw)
-                if "method" in message:
-                    self.heard(message["method"], message.get("params", {}))
-                    continue
-                answer = self._waiting.pop(message.get("id", 0), None)
-                if answer is None or answer.done():
-                    continue
-                if "error" in message:
-                    answer.set_exception(ApiError(502, "browser_failed", str(message["error"])))
-                else:
-                    answer.set_result(message.get("result", {}))
-        except ConnectionClosed:
-            # Cut without a goodbye, as when the browser is killed: the same as gone.
-            pass
-        finally:
-            self.gone.set()
-            # The tab or the browser is gone: nobody is left waiting for an answer.
-            for answer in self._waiting.values():
-                if not answer.done():
-                    answer.set_exception(ApiError(502, "browser_failed", "The browser left."))
 
 
 def _alive(pid: int) -> bool:
@@ -183,21 +133,28 @@ def _port(profile: Path) -> int:
         return 0
 
 
-def _screen() -> dict[str, str]:
-    """Where the screen of the person logged in is, as their session manager knows it."""
+def _keyring() -> dict[str, str]:
+    """Where the keyring of the user is, as their session manager knows it."""
     try:
         shown = os.popen("systemctl --user show-environment 2>/dev/null").read()  # noqa: S605, S607
     except OSError:
         return {}
     pairs = (line.split("=", 1) for line in shown.splitlines() if "=" in line)
-    return {name: value for name, value in pairs if name in DISPLAY}
+    return {name: value for name, value in pairs if name in KEYRING}
 
 
 class _Group:
     """The processes of a browser, which are many: they share a group and go together."""
 
     def __init__(self, process: asyncio.subprocess.Process, undeclared: bool) -> None:
-        self._process, self.undeclared = process, undeclared
+        self._process, self.undeclared, self.said = process, undeclared, b""
+        self._hearing = asyncio.create_task(self._hear())
+
+    async def _hear(self) -> None:
+        """Reads all it says for as long as it runs, or the pipe fills and it stops there."""
+        assert self._process.stderr is not None
+        while said := await self._process.stderr.read(4096):
+            self.said = (self.said + said)[-SAID:]
 
     @property
     def returncode(self) -> int | None:
@@ -217,7 +174,7 @@ class _Left:
     profile."""
 
     def __init__(self, profile: Path, pid: int) -> None:
-        self._profile, self._pid = profile, pid
+        self._profile, self._pid, self.said = profile, pid, b""
         self.undeclared = _undeclared(pid)
 
     @property
@@ -237,19 +194,17 @@ class _Left:
 
 
 async def start(command: Sequence[str], profile: Path) -> Running:
-    env = os.environ | _screen()
-    wayland = ["--ozone-platform=wayland"] if env.get("WAYLAND_DISPLAY") else []
+    env = os.environ | _keyring()
     await asyncio.to_thread(profile.mkdir, mode=0o700, parents=True, exist_ok=True)
     process = await asyncio.create_subprocess_exec(
         *command,
         f"--user-data-dir={profile}",
         # A port of its choosing, written down in the profile.
         "--remote-debugging-port=0",
-        *wayland,
         *FLAGS,
         env=env,
         stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
         start_new_session=True,
     )
     return _Group(process, UNDECLARED in command)
@@ -276,8 +231,10 @@ class ManagedBrowser:
         self.changed: Callable[[], None] = lambda: None
         self._listening: asyncio.Task[None] | None = None
         self._opening = asyncio.Lock()
-        # Who is looking at it or driving it by hand, and when somebody last needed it.
-        self._holders = 0
+        # What to call to tell each who looks at it or drives it by hand that its pages said
+        # something, and when somebody last needed it.
+        self._holders: list[Callable[[], None]] = []
+        self.pages = Pages(self._tell)
         self._used = time.monotonic()
 
     @property
@@ -355,6 +312,7 @@ class ManagedBrowser:
                     return
             await asyncio.sleep(0.3)
         await self.close()
+        log.error("the browser did not start: %s", process.said.decode(errors="replace").strip())
         raise ApiError(502, "browser_failed", "The browser of this machine did not start.")
 
     def _opened(self, process: Running) -> None:
@@ -367,13 +325,23 @@ class ManagedBrowser:
     async def tabs(self) -> list[dict[str, Any]]:
         """Its pages, the one last brought forward first."""
         targets: list[dict[str, Any]] = await self._get("/json")
-        return [target for target in targets if target.get("type") == "page"]
+        # It writes the titles as for a page of its own: `Slim&#39;s`.
+        return [
+            target | {"title": html.unescape(target["title"])}
+            for target in targets
+            if target.get("type") == "page"
+        ]
 
     async def attach(self, tab: str) -> Cdp:
         for target in await self.tabs():
             if target["id"] == tab:
                 return await Cdp.open(target["webSocketDebuggerUrl"])
         raise ApiError(404, "tab_not_found", "That tab is not open any more.")
+
+    async def bring(self, tab: str) -> None:
+        """Brings one of its pages to the front, also one that answers nothing."""
+        async with self._door() as door:
+            await door.call("Target.activateTarget", targetId=tab)
 
     async def shut(self, tab: str) -> None:
         """Closes one of its pages, the last one too: it stays open with none."""
@@ -396,14 +364,19 @@ class ManagedBrowser:
                 await self.shut(page["id"])
 
     @contextlib.contextmanager
-    def held(self) -> Iterator[None]:
-        """While somebody watches it, it stays open."""
-        self._holders += 1
+    def held(self, told: Callable[[], None] = lambda: None) -> Iterator[None]:
+        """While somebody watches it, it stays open, and they are `told` when its pages say
+        something."""
+        self._holders.append(told)
         try:
             yield
         finally:
-            self._holders -= 1
+            self._holders.remove(told)
             self._used = time.monotonic()
+
+    def _tell(self) -> None:
+        for told in self._holders:
+            told()
 
     async def close(self) -> None:
         signing_in, process, self._process = self.signing_in, self._process, None
@@ -437,44 +410,49 @@ class ManagedBrowser:
                 await self.close()
 
     async def _listen(self) -> None:
-        """Hears each start of the worker of its Claude extension, which says whether it is
-        signed in then and whenever that changes. Ends with the browser."""
-        workers: asyncio.Queue[str] = asyncio.Queue()
+        """Hears each of its pages from when it opens, and each start of the worker of its
+        Claude extension, which says whether it is signed in then and whenever that changes.
+        Ends with the browser."""
+        found: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
 
         def started(method: str, params: dict[str, Any]) -> None:
             target = params.get("targetInfo", {})
-            ours = target.get("type") == "service_worker" and target["url"].startswith(EXTENSION)
+            ours = target.get("type") == "page" or target.get("url", "").startswith(EXTENSION)
             if method == "Target.targetCreated" and ours:
-                workers.put_nowait(target["targetId"])
+                found.put_nowait(target)
 
         with contextlib.suppress(ApiError, OSError):
-            async with self._door() as door:
+            async with self._door() as door, asyncio.TaskGroup() as hearing:
                 door.heard = started
                 # A browser that leaves by itself ends the listening, as a closed one does.
                 ending = asyncio.create_task(door.gone.wait())
-                ending.add_done_callback(lambda _: workers.put_nowait(""))
-                only = [{"type": "service_worker"}]
+                ending.add_done_callback(lambda _: found.put_nowait({}))
+                only = [{"type": "service_worker"}, {"type": "page"}]
                 await door.call("Target.setDiscoverTargets", discover=True, filter=only)
-                while target := await workers.get():
-                    # A worker gone before it was listened to: the next one says it.
-                    with contextlib.suppress(ApiError):
-                        await self._hear(target)
+                while target := await found.get():
+                    link = f"ws://127.0.0.1:{self._port}/devtools/page/{target['targetId']}"
+                    page = target["type"] == "page"
+                    hearing.create_task(
+                        self.pages.listen(target["targetId"], link) if page else self._hear(link)
+                    )
 
-    async def _hear(self, target: str) -> None:
+    async def _hear(self, link: str) -> None:
         """Listens to one worker of the extension until it is gone."""
-        worker = await Cdp.open(f"ws://127.0.0.1:{self._port}/devtools/page/{target}")
 
         def said(method: str, params: dict[str, Any]) -> None:
             if method == "Runtime.bindingCalled" and params.get("name") == BINDING:
                 self._heard(params.get("payload") == "true")
 
-        worker.heard = said
-        try:
-            await worker.call("Runtime.addBinding", name=BINDING)
-            await worker.call("Runtime.evaluate", expression=SAYS_SIGNED_IN)
-            await worker.gone.wait()
-        finally:
-            await worker.close()
+        # A worker gone before it was listened to: the next one says it.
+        with contextlib.suppress(ApiError, OSError):
+            worker = await Cdp.open(link)
+            worker.heard = said
+            try:
+                await worker.call("Runtime.addBinding", name=BINDING)
+                await worker.call("Runtime.evaluate", expression=SAYS_SIGNED_IN)
+                await worker.gone.wait()
+            finally:
+                await worker.close()
 
     def _heard(self, signed_in: bool) -> None:
         self._drop_pending_sign_out()

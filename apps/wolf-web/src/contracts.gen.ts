@@ -74,7 +74,8 @@ export type Command =
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "BrowserInput".
  */
-export type BrowserInput = ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn;
+export type BrowserInput =
+  ShowTab | OpenTab | CloseTab | Room | Look | Seen | Pointer | Wheel | Key | TypeText | Go | Answer | Pick | SignIn;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TerminalInput".
@@ -224,6 +225,53 @@ export interface BrowserClipboard {
   text: string;
 }
 /**
+ * The shape of the pointer where the viewer has it on the page, by its name in CSS.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserCursor".
+ */
+export interface BrowserCursor {
+  type?: "cursor";
+  shape: string;
+}
+/**
+ * What a page asks with a window of its own, and stands still until it is answered: to
+ * read something, to say yes or no, to write something, or whether to leave it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserDialog".
+ */
+export interface BrowserDialog {
+  kind: "alert" | "confirm" | "prompt" | "beforeunload";
+  message?: string;
+  text?: string;
+}
+/**
+ * The list the viewer pressed on the page, for them to pick from: its browser would open
+ * it in a window that is in no picture. Where it is goes from 0 to 1 across the picture.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "BrowserList".
+ */
+export interface BrowserList {
+  type?: "list";
+  options: ListOption[];
+  chosen: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "ListOption".
+ */
+export interface ListOption {
+  label: string;
+  group?: string;
+  disabled?: boolean;
+}
+/**
  * What a viewer of the browser is told beside its picture, which comes as bytes.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -233,9 +281,8 @@ export interface BrowserState {
   type?: "state";
   tabs: BrowserTab[];
   tab: string;
-  width: number;
-  height: number;
   control: boolean;
+  dialog?: BrowserDialog | null;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -245,6 +292,7 @@ export interface BrowserTab {
   id: string;
   title?: string;
   url?: string;
+  loading?: boolean;
 }
 /**
  * Whether the Claude extension of the browser of this machine is signed in, which an agent
@@ -1012,6 +1060,17 @@ export interface PermissionAnswer {
   reason?: string | null;
 }
 /**
+ * The answer to what the page asks in its `BrowserDialog`. `text` is for a `prompt`.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Answer".
+ */
+export interface Answer {
+  type?: "answer";
+  accept: boolean;
+  text?: string;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "CloseTab".
  */
@@ -1020,7 +1079,8 @@ export interface CloseTab {
   id: string;
 }
 /**
- * Where the tab shown goes: an address, or back, forward or again along its history.
+ * Where the tab shown goes: an address, words to search for, or back, forward or again
+ * along its history; or no further, when it is told to `stop` loading.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Go".
@@ -1028,7 +1088,7 @@ export interface CloseTab {
 export interface Go {
   type?: "go";
   url?: string;
-  to?: "address" | "back" | "forward" | "reload";
+  to?: "address" | "back" | "forward" | "reload" | "stop";
 }
 /**
  * A key as the keyboard of the viewer names it. `text` is what it types, if anything.
@@ -1047,7 +1107,38 @@ export interface Key {
   commands?: ("selectAll" | "undo" | "redo" | "cut" | "copy")[];
 }
 /**
- * The pointer over the picture. `x` and `y` go from 0 to 1 across it.
+ * Whether the viewer looks at the picture: not while their tab is hidden or their phone
+ * locked, and nothing is sent then.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Look".
+ */
+export interface Look {
+  type?: "look";
+  on: boolean;
+}
+/**
+ * Opens an empty tab and shows it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "OpenTab".
+ */
+export interface OpenTab {
+  type?: "open";
+}
+/**
+ * The option picked from the `BrowserList` the viewer was sent last, by its place.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Pick".
+ */
+export interface Pick {
+  type?: "pick";
+  option: number;
+}
+/**
+ * The pointer over the picture. `x` and `y` go from 0 to 1 across it. `button` is the one
+ * pressed or let go, or the one held while it moves: a page drags with nothing less.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Pointer".
@@ -1057,18 +1148,24 @@ export interface Pointer {
   kind: "move" | "down" | "up";
   x: number;
   y: number;
-  button?: "left" | "middle" | "right";
+  button?: "none" | "left" | "middle" | "right";
   clicks?: number;
+  modifiers?: number;
 }
 /**
- * How big the picture comes, against the page: smaller arrives sooner.
+ * The room the viewer has for the picture, in the pixels of their page, each of them
+ * `density` dots of their screen: no bigger picture is sent. With `fit`, the page takes the
+ * size of the room while the viewer may drive it, so it is read at its own size.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
- * via the `definition` "Scale".
+ * via the `definition` "Room".
  */
-export interface Scale {
-  type?: "scale";
-  scale: number;
+export interface Room {
+  type?: "room";
+  width: number;
+  height: number;
+  density?: number;
+  fit?: boolean;
 }
 /**
  * The viewer drew the picture it was sent: the next one may come. One at a time, so a

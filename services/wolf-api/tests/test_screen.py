@@ -17,6 +17,7 @@ import statistics
 import struct
 import subprocess
 import tempfile
+import time
 import zlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -32,7 +33,8 @@ from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
-from wolf_api.browser import Cdp, ManagedBrowser
+from wolf_api.browser import ManagedBrowser
+from wolf_api.cdp import Cdp
 from wolf_api.settings import Settings
 from wolf_api.site import Site
 from wolf_api.terminal import Terminals
@@ -266,15 +268,26 @@ class Stage:
         await self.screen.page.call("Input.insertText", text=str(self.http.base_url.join(path)))
         await self.screen.enter()
         await self.screen.until(f"{PICTURE} && {PICTURE}.width > 0")
+        # Its place is there from before the tab is.
+        for _ in range(200):
+            if await self.remote.tabs():
+                return
+            await asyncio.sleep(0.05)
+        raise AssertionError("no tab was opened")
 
 
 @asynccontextmanager
 async def staged(
-    root: Path, engine: FakeEngine | None = None, browser: str = "server"
+    root: Path,
+    engine: FakeEngine | None = None,
+    browser: str = "server",
+    data: Path | None = None,
 ) -> AsyncIterator[Stage]:
     (root / "projects" / "car").mkdir(parents=True)
     engine = engine or FakeEngine(*[USAGE] * 50)
-    settings = Settings(projects_root=root / "projects", browsers={browser: "x"}, web_dist=DIST)
+    settings = Settings(
+        projects_root=root / "projects", browsers={browser: "x"}, web_dist=DIST, data_dir=data
+    )
     guarded = GuardedEngine(engine, UsageGuard(limits=LIMITS))
     # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,
     # and the profiles of every run would pile up in it. The home is the same for both.
@@ -882,9 +895,9 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
             f"{PICTURE}.parentElement.getBoundingClientRect())"
         )
         waits: list[float] = []
-        for scale in ("100 %", "75 %", "50 %"):
-            await screen.press("by('button', 'Size of the picture')")
-            await screen.press(f"by('[role=option]', '{scale}')")
+        for fits in (True, False):
+            if not fits:
+                await screen.press("by('button', 'Fit the page to this view')")
             await remote.call(
                 "Runtime.evaluate", expression="document.body.style.background = 'white'"
             )
@@ -898,9 +911,9 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
             wide = (
                 page["cssVisualViewport"]["clientWidth"] / page["cssVisualViewport"]["clientHeight"]
             )
-            assert abs(seen["width"] / seen["height"] - wide) < 0.03, (scale, seen)
+            assert abs(seen["width"] / seen["height"] - wide) < 0.03, (fits, seen)
             fits = min(seen["room"][0] - seen["width"], seen["room"][1] - seen["height"])
-            assert 0 <= fits <= 1.5, (scale, seen)
+            assert 0 <= fits <= 1.5, (fits, seen)
 
             # A press on the mark, where the picture shows it, lands on the mark.
             await screen.js("probe.frames = probe.blank = 0")
@@ -911,13 +924,13 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
             pressed = await remote.call(
                 "Runtime.evaluate", expression="JSON.stringify(window.pressed.splice(0))"
             )
-            assert json.loads(pressed["result"]["value"]) == [True], scale
+            assert json.loads(pressed["result"]["value"]) == [True], fits
             waits.append(await screen.js("probe.greenAt - probe.pressedAt"))
 
             # While the page moves the picture is never missing, not for one frame.
             await asyncio.sleep(2)
             drawn = await screen.js("[probe.frames, probe.blank]")
-            assert drawn[0] > 60 and drawn[1] == 0, (scale, drawn)
+            assert drawn[0] > 60 and drawn[1] == 0, (fits, drawn)
 
         print(
             f"\npress to picture: {statistics.median(waits):.0f} ms, at worst {max(waits):.0f} ms"
@@ -927,8 +940,12 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
         # Tabs left behind are closed from here.
         for _ in range(3):
             await remote.call("Target.createTarget", url="about:blank")
-        await screen.until("!!by('button', 'Close the other tabs')")
+        await screen.until("document.querySelectorAll('[aria-label=Tabs] [role=tab]').length === 4")
         assert len(await stage.remote.tabs()) == 4
+        for place in (2, 0):
+            tab = f"document.querySelectorAll('[aria-label=Tabs] [role=tab]')[{place}]"
+            await screen.press(tab)
+            await screen.until(f"{tab}?.ariaSelected === 'true'")
         await screen.press("by('button', 'Close the other tabs')")
         for _ in range(100):
             if len(await stage.remote.tabs()) == 1:
@@ -936,6 +953,149 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
             await asyncio.sleep(0.05)
         assert len(await stage.remote.tabs()) == 1
         await remote.close()
+
+
+# A page to put a hand on: a line of text, a slider, a field, and more below than fits.
+HANDS = """document.documentElement.innerHTML = `<body style="margin:0;font:24px sans-serif">
+  <p id=line style="margin:0;position:absolute;left:40px;top:40px">The Bonnie situation is real</p>
+  <input id=slide type=range value=0 min=0 max=100
+    style="margin:0;position:absolute;left:40px;top:120px;width:300px">
+  <textarea id=field style="position:absolute;left:40px;top:200px;width:300px;height:80px">
+  </textarea><div style="height:9000px;width:10px"></div></body>`; field.value = ''; 'ready'"""
+
+
+async def test_screen_a_hand_on_the_browser_drags_selects_writes_and_stops_when_it_stops(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await stage.go("health")
+        remote = Screen(await stage.remote.attach((await stage.remote.tabs())[0]["id"]))
+        await remote.until("location.pathname === '/health' && document.readyState === 'complete'")
+        await remote.js(f"(() => {{ {HANDS.rsplit(';', 1)[0]} }})()")
+        # The page has the size of its room: a point of one is the same point of the other.
+        await screen.until(f"{PICTURE}.getBoundingClientRect().width > 0")
+        await remote.until("innerWidth < 1000")
+        await asyncio.sleep(0.5)
+        left, top = await screen.js(f"(({{ x, y }}) => [x, y])({PICTURE}.getBoundingClientRect())")
+
+        async def mouse(kind: str, x: float, y: float, clicks: int = 0, held: str = "none") -> None:
+            at = {"x": left + x, "y": top + y, "button": held, "clickCount": clicks}
+            await screen.page.call("Input.dispatchMouseEvent", type=kind, **at)
+
+        async def drag(*points: tuple[float, float]) -> None:
+            await mouse("mouseMoved", *points[0])
+            await mouse("mousePressed", *points[0], 1, "left")
+            for point in points[1:]:
+                await mouse("mouseMoved", *point, 0, "left")
+                await asyncio.sleep(0.03)
+            await mouse("mouseReleased", *points[-1], 1, "left")
+
+        await drag((90, 55), (150, 56), (200, 56), (250, 56))
+        assert "onnie" in await remote.until("String(getSelection())")
+        await drag((48, 128), (150, 128), (250, 128), (330, 128))
+        await remote.until("+slide.value > 80")
+        # Let go outside the picture, it is let go.
+        await drag((330, 128), (200, 128), (200, -60))
+        await mouse("mouseMoved", 60, 128)
+        await asyncio.sleep(0.2)
+        assert await remote.js("+slide.value") > 30
+
+        for clicks in (1, 2):
+            await mouse("mousePressed", 110, 55, clicks, "left")
+            await mouse("mouseReleased", 110, 55, clicks, "left")
+        await remote.until("String(getSelection()).trim() === 'Bonnie'")
+
+        # What a keyboard writes by another way than one key each: AltGr, and an accent.
+        await mouse("mousePressed", 100, 230, 1, "left")
+        await mouse("mouseReleased", 100, 230, 1, "left")
+        await remote.until("document.activeElement === field")
+        key = {"key": "@", "code": "Digit2", "windowsVirtualKeyCode": 50, "modifiers": 0}
+        await screen.page.call("Input.dispatchKeyEvent", type="keyDown", text="@", **key)
+        await screen.page.call("Input.dispatchKeyEvent", type="keyUp", **key)
+        await screen.page.call(
+            "Input.imeSetComposition", text="\u00b4", selectionStart=1, selectionEnd=1
+        )
+        await screen.page.call("Input.insertText", text="á")
+        await remote.until("field.value === '@á'")
+
+        # The page stops when the hand does: nothing it asked for waits in a queue.
+        for _ in range(120):
+            await screen.page.call(
+                "Input.dispatchMouseEvent", type="mouseWheel", x=left + 300, y=top + 350, deltaX=0,
+                deltaY=60,
+            )  # fmt: skip
+        stopped = time.monotonic()
+        await remote.until("scrollY > 5000")
+        await remote.js(
+            """new Promise((still) => { let was = -1; const look = setInterval(() => {
+              if (was === scrollY) { clearInterval(look); still(true) } was = scrollY }, 250) })"""
+        )
+        assert time.monotonic() - stopped < 1.5
+        await remote.page.close()
+
+
+# What a page asks for with windows of its own, which are in no picture.
+ASKS = """document.documentElement.innerHTML = `<body style="margin:0;font:24px sans-serif">
+  <button id=asks style="position:absolute;left:40px;top:40px;width:200px;height:40px"
+    onclick="this.textContent = prompt('Who solves problems?', 'Wolf')">Ask</button>
+  <select id=list style="position:absolute;left:40px;top:120px;width:200px;height:40px"
+    onchange="asks.textContent = this.value"><option>Black</option>
+    <optgroup label="Lots of"><option>Cream</option><option>Sugar</option></optgroup></select>
+  </body>`; 'ready'"""
+
+
+async def test_screen_what_a_page_asks_and_its_lists_are_answered_over_its_picture(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        await stage.session()
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.press("by('button', 'Watch the browser')")
+        await stage.go("health")
+        remote = Screen(await stage.remote.attach((await stage.remote.tabs())[0]["id"]))
+        await remote.until("location.pathname === '/health' && document.readyState === 'complete'")
+        await remote.js(f"(() => {{ {ASKS.rsplit(';', 1)[0]} }})()")
+        await screen.until(f"{PICTURE}.getBoundingClientRect().width > 0")
+        await remote.until("innerWidth < 1000")
+        await asyncio.sleep(0.5)
+        left, top = await screen.js(f"(({{ x, y }}) => [x, y])({PICTURE}.getBoundingClientRect())")
+
+        # A dialog comes at once, and holds the page until the person answers it.
+        await screen.press_at(left + 100, top + 60)
+        pressed = time.monotonic()
+        await screen.until("!!document.querySelector('[role=alertdialog] input')")
+        assert time.monotonic() - pressed < 1
+        await screen.page.call("Input.insertText", text="Winston")
+        await screen.enter()
+        await remote.until("asks.textContent === 'Winston'")
+        await screen.until("!document.querySelector('[role=alertdialog]')")
+
+        # A list opens under where it is on the picture, and the page hears what was picked.
+        await screen.press_at(left + 100, top + 140)
+        option = "[...document.querySelectorAll('[role=option]')].at(-1)"
+        await screen.until(f"{option}?.textContent === 'Sugar'")
+        await asyncio.sleep(0.3)
+        box = "document.querySelector('[role=listbox]').getBoundingClientRect()"
+        x, y = await screen.js(f"(({{ x, y }}) => [x, y])({box})")
+        assert abs(x - left - 40) < 12 and 0 <= y - top - 160 < 24
+        await screen.press(option)
+        await remote.until("asks.textContent === 'Sugar'")
+        # The keys go on to the page, to the list pressed, a moment after the list is gone.
+        await screen.until("document.activeElement.ariaLabel === 'Write into the page'")
+        up = {"key": "ArrowUp", "code": "ArrowUp", "windowsVirtualKeyCode": 38}
+        await screen.page.call("Input.dispatchKeyEvent", type="rawKeyDown", **up)
+        await screen.page.call("Input.dispatchKeyEvent", type="keyUp", **up)
+        await remote.until("asks.textContent === 'Cream'")
+        await remote.page.close()
 
 
 # A field that fills the page of the server browser, with something written in it.
@@ -1138,6 +1298,37 @@ async def test_screen_a_browser_signed_out_of_claude_asks_for_a_sign_in_that_onl
         await stage.say(session)
         assert await driven()
         await screen.until("!by('[role=status]', 'Open for you to sign in')")
+
+
+async def test_screen_the_browser_of_the_server_draws_its_pages_whatever_its_screen_does() -> None:
+    profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "own"
+    # As a deployment starts it, with none of the flags of these scenarios.
+    browser = ManagedBrowser(COMMAND, profile)
+    try:
+        await browser.open()
+        page = Screen(await browser.attach(await browser.visit("data:text/html,<h1>Wolf</h1>")))
+        frames = """new Promise((done) => {
+          let drawn = 0; const draw = () => { drawn++; requestAnimationFrame(draw) }; draw();
+          setTimeout(() => done(drawn), 1000) })"""
+        assert await page.js(frames) > 30
+        assert await page.js("!!document.createElement('canvas').getContext('webgl')")
+        assert await page.js("[screen.width, screen.height].join()") == "1440,900"
+        await page.page.close()
+    finally:
+        await browser.close()
+        shutil.rmtree(profile.parent, ignore_errors=True)
+
+
+async def test_screen_the_browser_of_the_server_opens_with_an_error_nobody_can_dismiss() -> None:
+    profile = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home())) / "own"
+    # An extension that is not there any more: a message box, on a screen nobody sees.
+    browser = ManagedBrowser([*COMMAND, f"--load-extension={profile / 'gone'}"], profile)
+    try:
+        await browser.open()
+        assert browser.running
+    finally:
+        await browser.close()
+        shutil.rmtree(profile.parent, ignore_errors=True)
 
 
 async def test_screen_a_browser_an_earlier_run_left_open_is_taken_over_with_its_tabs() -> None:
@@ -1657,3 +1848,86 @@ async def test_screen_a_film_played_under_a_finger_leaves_the_message_unfocused(
         await screen.js("document.querySelector('video').play().then(() => true)")
         await screen.js("(document.querySelector('video').pause(), true)")
         assert not await screen.js(writing)
+
+
+async def test_screen_a_chart_is_drawn_where_it_is_scrolled_to_and_kept_for_the_next_visit(
+    tmp_path: Path,
+) -> None:
+    # Only what is written down is counted.
+    async with staged(tmp_path, data=tmp_path / "data") as stage:
+        await stage.session(wire.Text(text="Ready."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        swarm = "by('section', 'The swarm')"
+        await screen.press("by('nav button', 'Analytics')")
+        await screen.until(f"!!{swarm}")
+        # Its card holds its place, with nothing drawn in it.
+        assert await screen.js(f"{swarm}.getBoundingClientRect().height > 300")
+        assert not await screen.js(f"{swarm}.querySelector('svg[role=img]')")
+        await screen.js(f"{swarm}.scrollIntoView()")
+        drawn = await screen.until(f"{swarm}.querySelector('svg[role=img]')?.clientWidth")
+        assert drawn == await screen.js(
+            f"{swarm}.querySelector('svg[role=img]').closest('[data-chart]').clientWidth"
+        )
+        await screen.press("by('nav button', 'Health')")
+        await screen.until("!!by('section', 'Processes')")
+        # Back on them, the numbers of before are there within two frames of the press.
+        assert await screen.js(
+            """new Promise((done) => {
+              by('nav button', 'Analytics').click();
+              const shown = () => done(!!by('section', 'Token city'));
+              requestAnimationFrame(() => requestAnimationFrame(shown));
+            })"""
+        )
+
+
+async def test_screen_what_moves_on_the_health_of_the_machine_moves_in_steps(
+    tmp_path: Path,
+) -> None:
+    # A dot that fades smoothly has the browser draw sixty times a second for as long as it is
+    # looked at, and nothing on the screen says so.
+    async with staged(tmp_path) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Health')")
+        await screen.until("document.querySelectorAll('main [role=meter]').length > 3")
+        moving = await screen.until(
+            """(() => {
+              const effects = document.getAnimations().map(({ effect }) => effect)
+              const loops = effects.filter((one) => one.getTiming().iterations === Infinity)
+              const slides = effects.filter((one) => one.target.closest('main [role=meter]'))
+              return loops.length && slides.length && [
+                ...loops.map((one) => one.getKeyframes()[0].easing),
+                ...slides.map((one) => one.getTiming().easing),
+              ]
+            })()"""
+        )
+        assert [easing for easing in moving if not easing.startswith("steps(")] == []
+
+
+async def test_screen_the_number_of_a_tile_stays_on_one_line_and_whole(tmp_path: Path) -> None:
+    async with staged(tmp_path) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Analytics')")
+        await screen.until("document.querySelectorAll('main li > p[aria-label]').length === 6")
+        # Past the run of the number up to its value, which would write over the one put here.
+        await asyncio.sleep(1.2)
+        # Where the tiles are narrowest: beside the sidebar, and in two columns on a phone.
+        for width in (320, 768, 1280):
+            await screen.page.call(
+                "Emulation.setDeviceMetricsOverride",
+                width=width,
+                height=800,
+                deviceScaleFactor=1,
+                mobile=False,
+            )
+            shown = await screen.js(
+                """[...document.querySelectorAll('main li > p[aria-label]')].map((number) => {
+                  number.textContent = '128h 28m';
+                  const line = parseFloat(getComputedStyle(number).lineHeight);
+                  const whole = number.scrollWidth <= number.clientWidth;
+                  return whole && number.clientHeight < 1.5 * line;
+                })"""
+            )
+            assert shown == [True] * 6, width

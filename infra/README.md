@@ -96,14 +96,15 @@ and closed after:
 
 1. Set `WOLF_BROWSER_COMMAND` to what starts it, `brave` or `chromium`. Name
    it in `WOLF_BROWSERS` with any id for now, `server=pending`, set
-   `WOLF_BROWSER` to that name and run `./wolf up`. The desktop of the machine
-   must have somebody logged in; a locked screen is fine.
+   `WOLF_BROWSER` to that name and run `./wolf up`. It opens on no screen of
+   the machine: it is seen from the panel of a session, and nowhere else.
 2. In a session that holds that browser, open its panel, from the top right
    of the chat, and there the browser: take control.
    It is a browser on a profile of its own, empty, with no tab: write an
    address to open one.
 3. In it, install the Claude extension and sign in to the same account as
-   Claude Code. This is done once.
+   Claude Code. This is done once. Do not load it with `--load-extension` from
+   the profile of another browser: its folder goes with its next update.
 4. Ask the session to list the connected browsers. The new one is there with
    its device id: put it in `WOLF_BROWSERS` and run `./wolf up` again.
 
@@ -116,6 +117,9 @@ window to the one already open.
 
 A browser the API leaves open, as when it restarts in the middle of a turn, is
 taken over by the next run, with its tabs.
+
+When it does not start within 30 seconds the panel says so, and `./wolf logs`
+has the last the browser said, which is why.
 
 The extension loses its sign-in now and then, and its agent cannot use the web
 until it signs in again. The chat of a session that holds that browser says so
@@ -157,6 +161,9 @@ than `data/` in the checkout.
 - Whoever can log in to the web can drive the browser of the server, with
   whatever it is signed in to. Do not sign it in to anything a person with the
   password should not reach.
+- The browser of the server has no graphics card: a page in 3D is drawn by the
+  processor, slower, and with the lower guarantees Chromium gives that way of
+  drawing (`--enable-unsafe-swiftshader`).
 - A browser already open on the profile Mr. Wolf is given keeps it: the one
   Mr. Wolf starts hands over to it and cannot be shown. Close it.
 - Linux only: it needs systemd, and the container needs the host network of

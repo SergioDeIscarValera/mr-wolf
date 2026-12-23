@@ -123,6 +123,17 @@ class BrowserTab(Message):
     id: str
     title: str = ""
     url: str = ""
+    loading: bool = False
+
+
+class BrowserDialog(Message):
+    """What a page asks with a window of its own, and stands still until it is answered: to
+    read something, to say yes or no, to write something, or whether to leave it."""
+
+    kind: Literal["alert", "confirm", "prompt", "beforeunload"]
+    message: str = ""
+    # What a `prompt` comes with written already.
+    text: str = ""
 
 
 class BrowserState(Message):
@@ -130,12 +141,12 @@ class BrowserState(Message):
 
     type: Literal["state"] = "state"
     tabs: list[BrowserTab]
-    # The tab that is shown, and the size of its page in its own pixels.
+    # The tab that is shown.
     tab: str
-    width: int
-    height: int
     # Whether the viewer may drive it now: not while a session is at work on it.
     control: bool
+    # What the page of that tab asks, while it does. There is no picture of it meanwhile.
+    dialog: BrowserDialog | None = None
 
 
 class BrowserClipboard(Message):
@@ -143,6 +154,33 @@ class BrowserClipboard(Message):
 
     type: Literal["clipboard"] = "clipboard"
     text: str
+
+
+class ListOption(Message):
+    label: str
+    group: str = ""
+    disabled: bool = False
+
+
+class BrowserList(Message):
+    """The list the viewer pressed on the page, for them to pick from: its browser would open
+    it in a window that is in no picture. Where it is goes from 0 to 1 across the picture."""
+
+    type: Literal["list"] = "list"
+    options: list[ListOption]
+    # The place of the one it has now, -1 for none.
+    chosen: int
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class BrowserCursor(Message):
+    """The shape of the pointer where the viewer has it on the page, by its name in CSS."""
+
+    type: Literal["cursor"] = "cursor"
+    shape: str
 
 
 class BrowserStatus(Message):
@@ -159,16 +197,35 @@ class ShowTab(Message):
     id: str
 
 
+class OpenTab(Message):
+    """Opens an empty tab and shows it."""
+
+    type: Literal["open"] = "open"
+
+
 class CloseTab(Message):
     type: Literal["close"] = "close"
     id: str
 
 
-class Scale(Message):
-    """How big the picture comes, against the page: smaller arrives sooner."""
+class Room(Message):
+    """The room the viewer has for the picture, in the pixels of their page, each of them
+    `density` dots of their screen: no bigger picture is sent. With `fit`, the page takes the
+    size of the room while the viewer may drive it, so it is read at its own size."""
 
-    type: Literal["scale"] = "scale"
-    scale: float = Field(ge=0.25, le=1)
+    type: Literal["room"] = "room"
+    width: int = Field(ge=1, le=8192)
+    height: int = Field(ge=1, le=8192)
+    density: float = Field(default=1, ge=0.5, le=4)
+    fit: bool = False
+
+
+class Look(Message):
+    """Whether the viewer looks at the picture: not while their tab is hidden or their phone
+    locked, and nothing is sent then."""
+
+    type: Literal["look"] = "look"
+    on: bool
 
 
 class Seen(Message):
@@ -179,14 +236,17 @@ class Seen(Message):
 
 
 class Pointer(Message):
-    """The pointer over the picture. `x` and `y` go from 0 to 1 across it."""
+    """The pointer over the picture. `x` and `y` go from 0 to 1 across it. `button` is the one
+    pressed or let go, or the one held while it moves: a page drags with nothing less."""
 
     type: Literal["pointer"] = "pointer"
     kind: Literal["move", "down", "up"]
     x: float = Field(ge=0, le=1)
     y: float = Field(ge=0, le=1)
-    button: Literal["left", "middle", "right"] = "left"
-    clicks: int = 1
+    button: Literal["none", "left", "middle", "right"] = "none"
+    clicks: int = 0
+    # As in a `Key`.
+    modifiers: int = 0
 
 
 class Wheel(Message):
@@ -223,11 +283,27 @@ class TypeText(Message):
 
 
 class Go(Message):
-    """Where the tab shown goes: an address, or back, forward or again along its history."""
+    """Where the tab shown goes: an address, words to search for, or back, forward or again
+    along its history; or no further, when it is told to `stop` loading."""
 
     type: Literal["go"] = "go"
     url: str = ""
-    to: Literal["address", "back", "forward", "reload"] = "address"
+    to: Literal["address", "back", "forward", "reload", "stop"] = "address"
+
+
+class Answer(Message):
+    """The answer to what the page asks in its `BrowserDialog`. `text` is for a `prompt`."""
+
+    type: Literal["answer"] = "answer"
+    accept: bool
+    text: str = ""
+
+
+class Pick(Message):
+    """The option picked from the `BrowserList` the viewer was sent last, by its place."""
+
+    type: Literal["pick"] = "pick"
+    option: int = Field(ge=0)
 
 
 class SignIn(Message):
@@ -238,7 +314,20 @@ class SignIn(Message):
 
 
 type BrowserInput = Annotated[
-    ShowTab | CloseTab | Scale | Seen | Pointer | Wheel | Key | TypeText | Go | SignIn,
+    ShowTab
+    | OpenTab
+    | CloseTab
+    | Room
+    | Look
+    | Seen
+    | Pointer
+    | Wheel
+    | Key
+    | TypeText
+    | Go
+    | Answer
+    | Pick
+    | SignIn,
     Field(discriminator="type"),
 ]
 
@@ -612,6 +701,8 @@ def schema() -> dict[str, Any]:
         Change,
         BrowserState,
         BrowserClipboard,
+        BrowserList,
+        BrowserCursor,
         BrowserStatus,
         TerminalWritten,
         Options,

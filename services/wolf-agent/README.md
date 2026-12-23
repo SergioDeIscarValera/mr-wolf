@@ -26,6 +26,12 @@ login.
 `Engine.models()` lists the models the login offers, each with the efforts it
 accepts. It spends nothing.
 
+`Engine.spending(under)` says what the sessions of the SDK spent inside a
+directory, from the transcripts of the CLI: each is read once, and then only
+for what it added. Given a file, `ClaudeEngine(spending=...)` keeps the counts
+there, so a restart reads none of it again and they outlive the transcripts,
+which the CLI deletes after some weeks.
+
 `Engine.forget(cwd)` erases all the CLI wrote of the sessions of a directory:
 transcripts, memory, copies of changed files and scratch output. It is for a
 directory no session runs in any more.

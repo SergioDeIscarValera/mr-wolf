@@ -12,7 +12,7 @@ from pathlib import Path
 from wolf_api import memory
 from wolf_api.machine import devices, processes, system
 from wolf_api.machine.drm import DrmClients
-from wolf_api.machine.processes import NOBODY, TICKS_A_SECOND, Owner, Task
+from wolf_api.machine.processes import NOBODY, Listing, Owner, Task
 from wolf_api.machine.system import ROOT, Counters, Ticks
 from wolf_contracts.api import (
     CpuReading,
@@ -38,7 +38,6 @@ class _Before:
     at: float
     counters: Counters
     group: memory.Held | None
-    ticks: dict[tuple[int, int], int]
 
 
 def _share(now: Ticks, before: Ticks) -> float:
@@ -80,6 +79,9 @@ class Machine:
         self._gpus = devices.gpu_readers(root)
         self._systems = devices.file_systems(places)
         self._drm = DrmClients(clock, root)
+        self._listing = Listing(root)
+        # The processes that were somebody's at the last reading.
+        self._followed: set[int] = set()
         # The environment, the command and the user of a process do not change: read once.
         self._marks: dict[tuple[int, int], str | None] = {}
         self._described: dict[tuple[int, int], tuple[str, str]] = {}
@@ -94,23 +96,20 @@ class Machine:
 
     def _read(self, roots: Mapping[int, str]) -> MachineReading:
         at, root = self._clock(), self._root
-        counters, tasks = system.counters(root), processes.tasks(root)
+        counters = system.counters(root)
+        tasks, cpu = self._listing.read(at, self._followed)
         group = memory.held(self._group) if self._group else None
-        ticks = {task.key: task.ticks for task in tasks}
-        before = self._before or _Before(at, counters, group, ticks)
-        self._before = _Before(at, counters, group, ticks)
+        before = self._before or _Before(at, counters, group)
+        self._before = _Before(at, counters, group)
         seconds = max(at - before.at, 1e-3)
-        cpu = {
-            task.key: max(task.ticks - before.ticks.get(task.key, 0), 0) / TICKS_A_SECOND / seconds
-            for task in tasks
-        }
         owners = processes.owners(
             {task.pid: task.parent for task in tasks}, self._session_marks(tasks), roots, self._wolf
         )
-        load, held = (lambda task: cpu[task.key]), (lambda task: task.resident)
+        self._followed = {pid for pid, owner in owners.items() if owner != NOBODY}
+        load, held = (lambda task: cpu[task.pid]), (lambda task: task.resident)
         # Only the processes looked at closely are asked whether they hold a GPU.
         closely = {task.pid: task for task in _busiest(tasks, load, held)} | {
-            task.pid: task for task in tasks if owners[task.pid] != NOBODY
+            task.pid: task for task in tasks if task.pid in self._followed
         }
         gpu = self._drm.busy(closely.values(), seconds)
         listed = _busiest(tasks, load, held, lambda task: gpu.get(task.pid, 0.0))
@@ -131,7 +130,7 @@ class Machine:
             ),
             process_count=len(tasks),
             processes=[
-                self._load(task, cpu[task.key], gpu.get(task.pid), owners[task.pid])
+                self._load(task, cpu[task.pid], gpu.get(task.pid), owners[task.pid])
                 for task in listed
             ],
             sessions=self._sessions(tasks, cpu, gpu, owners),
@@ -214,7 +213,7 @@ class Machine:
     @staticmethod
     def _sessions(
         tasks: list[Task],
-        cpu: Mapping[tuple[int, int], float],
+        cpu: Mapping[int, float],
         gpu: Mapping[int, float],
         owners: Mapping[int, Owner],
     ) -> list[SessionLoad]:
@@ -226,10 +225,10 @@ class Machine:
             SessionLoad(
                 session=session,
                 processes=len(held),
-                cpu=sum(cpu[task.key] for task in held),
+                cpu=sum(cpu[task.pid] for task in held),
                 memory=sum(task.resident for task in held),
                 gpu=_gpu_of(held, gpu),
-                busiest=max(held, key=lambda task: (cpu[task.key], task.resident)).name,
+                busiest=max(held, key=lambda task: (cpu[task.pid], task.resident)).name,
             )
             for session, held in by_session.items()
         ]

@@ -12,7 +12,7 @@ export function Cores({ cpu }: Pick<MachineReading, 'cpu'>) {
         {cpu.cores.map((used, index) => (
           <div key={index} role="listitem" aria-label={t('health.core', { index: index + 1, share: share(used) })} className="h-full flex-1 overflow-hidden rounded-sm bg-muted">
             <div
-              className={cn('size-full rounded-sm transition-transform duration-700', level(used) === 'calm' ? 'bg-primary' : 'bg-warning')}
+              className={cn('size-full rounded-sm transition-transform duration-500 ease-notched', level(used) === 'calm' ? 'bg-primary' : 'bg-warning')}
               style={{ transform: `translateY(${(1 - Math.max(used, 0.02)) * 100}%)` }}
             />
           </div>

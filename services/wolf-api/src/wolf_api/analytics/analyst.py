@@ -30,7 +30,7 @@ class Analyst:
         self._ledger = Ledger(
             data / "sessions" if data else None, data / "analytics.json" if data else None
         )
-        self._commits = Commits(settings.coauthor)
+        self._commits = Commits(settings.coauthor, data / "commits.json" if data else None)
         self._fresh, self._clock = fresh, clock
         self._last: Analytics | None = None
         self._lock = asyncio.Lock()
