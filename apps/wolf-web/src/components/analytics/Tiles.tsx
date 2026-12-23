@@ -91,12 +91,11 @@ export const Tiles = memo(function Tiles({ data, days }: { data: Analytics; days
 })
 
 function TileCard({ label, value, shown, detail, days }: Tile) {
-  const counted = useCounted(value)
   return (
     <li className="relative overflow-hidden rounded-xl border bg-card px-4 pt-3 pb-12">
       <p className="font-mono text-[0.625rem] tracking-[0.2em] text-muted-foreground uppercase">{label}</p>
       <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-[1.75rem]" aria-label={shown(value)}>
-        {shown(counted)}
+        <Counted value={value} shown={shown} />
       </p>
       <p className="mt-0.5 truncate text-xs text-muted-foreground" title={detail}>
         {detail}
@@ -125,8 +124,9 @@ function Spark({ days }: { days: number[] }) {
 
 const COUNT_MS = 900
 
-/** The number running up to its value when it first shows or changes, as a meter settles. */
-function useCounted(target: number): number {
+/** The number running up to its value when it first shows or changes, as a meter settles. It is drawn
+ * each frame, so it is all that is. */
+function Counted({ value: target, shown: written }: Pick<Tile, 'value' | 'shown'>) {
   const [still] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [shown, setShown] = useState(target)
   const from = useRef(0)
@@ -142,5 +142,5 @@ function useCounted(target: number): number {
     from.current = target
     return () => cancelAnimationFrame(frame)
   }, [target, still])
-  return still ? target : shown
+  return written(still ? target : shown)
 }
