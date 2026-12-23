@@ -66,6 +66,13 @@
   --font-display: 'Alfa Slab One', 'Inter Variable', serif;
 }
 
+/* What moves all the time a screen is looked at moves in a few steps: smoothly, the browser draws the
+   page sixty times a second for a dot, which costs as much as the rest of what the screen does. */
+@theme {
+  --animate-pulse: pulse 2s steps(4) infinite;
+  --ease-notched: steps(6);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

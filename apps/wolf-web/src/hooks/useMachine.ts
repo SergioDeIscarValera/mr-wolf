@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import type { MachineReading } from '@/contracts.gen'
 import { api } from '@/lib/api'
+import { type Measures, measured } from '@/lib/health/measures'
 
 const RETRY_MS = 2000
 /** How far back, in seconds, the lines of the readings go. */
 export const WINDOW = 60
 
 export interface Watched {
-  /** The newest reading, and the ones of the last `WINDOW` seconds before it, oldest first. */
   reading?: MachineReading
-  history: MachineReading[]
+  /** What each reading of the last `WINDOW` seconds measured, the newest last. */
+  history: Measures[]
   connected: boolean
 }
 
@@ -31,7 +32,7 @@ export function useMachine(): Watched {
         const reading = JSON.parse(message.data as string) as MachineReading
         setWatched(({ history }) => ({
           reading,
-          history: [...history.filter(({ at }) => at > reading.at - WINDOW && at < reading.at), reading],
+          history: [...history.filter(({ at }) => at > reading.at - WINDOW && at < reading.at), measured(reading)],
           connected: true,
         }))
       }

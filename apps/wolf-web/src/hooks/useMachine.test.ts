@@ -8,7 +8,13 @@ type Socket = { onopen?: () => void; onmessage?: (message: { data: string }) => 
 let sockets: Socket[]
 
 const reading = (at: number) =>
-  ({ at, cpu: { used: at / 1000 }, processes: [], sessions: [] }) as unknown as MachineReading
+  ({
+    at,
+    cpu: { used: at / 1000, temperature: 61 },
+    memory: { total: 16, available: 4 },
+    gpus: [{ busy: 0.2, temperature: 40 }, { busy: null, temperature: 70 }],
+    traffic: { received: 2, sent: 1, read: 5, written: 3 },
+  }) as unknown as MachineReading
 
 function hide(hidden: boolean) {
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
@@ -28,13 +34,14 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-test('the readings of the last minute are kept, the newest last', () => {
+test('what the last minute measured is kept, the newest last', () => {
   const { result } = renderHook(() => useMachine())
   act(() => {
     for (const at of [100, 130, 161, 170]) sockets[0].onmessage?.({ data: JSON.stringify(reading(at)) })
   })
   expect(result.current.reading?.at).toBe(170)
   expect(result.current.history.map(({ at }) => at)).toEqual([130, 161, 170])
+  expect(result.current.history[2]).toEqual({ at: 170, cpu: 0.17, memory: 0.75, gpu: 0.2, heat: 70, network: 3, disk: 8 })
 })
 
 test('a page hidden stops the readings and shown again starts them', () => {
