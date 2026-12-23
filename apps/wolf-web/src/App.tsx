@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils'
 
 const AnalyticsView = late(() => import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView))
 const HealthView = late(() => import('@/components/health/HealthView').then((module) => module.HealthView))
+const BOARDS = { analytics: AnalyticsView, health: HealthView }
 const BrowserView = late(() => import('@/components/BrowserView').then((module) => module.BrowserView))
 
 // As wide as the chat and what stands beside it are shown together.
@@ -275,6 +276,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           selected={board ? undefined : selected}
           jobs={jobs.length}
           board={board}
+          onReach={(board) => BOARDS[board].warm()}
           onBoard={(shown) =>
             leaving(() => {
               moved()
