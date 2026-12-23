@@ -72,11 +72,15 @@ test('with control, what is done on the picture is sent as done on the page', as
   const page = screen.getByRole('img', { name: 'Wolf' })
   page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect
 
-  fireEvent.pointerDown(page, { clientX: 100, clientY: 25, button: 0, detail: 1 })
-  fireEvent.keyDown(page.parentElement!, { key: 'a', code: 'KeyA', keyCode: 65 })
-  fireEvent.keyDown(page.parentElement!, { key: 'Enter', code: 'Enter', keyCode: 13, shiftKey: true })
-  expect(sent()).toEqual([
-    { type: 'pointer', kind: 'down', x: 0.5, y: 0.25, button: 'left', clicks: 1 },
+  const at = { clientX: 100, clientY: 25, button: 0 }
+  fireEvent.pointerDown(page, { ...at, ctrlKey: true })
+  // The press took the keys to where they are written.
+  const field = screen.getByLabelText('Write into the page')
+  expect(document.activeElement).toBe(field)
+  fireEvent.keyDown(field, { key: 'a', code: 'KeyA', keyCode: 65 })
+  fireEvent.keyDown(field, { key: 'Enter', code: 'Enter', keyCode: 13, shiftKey: true })
+  expect(sent().filter(({ type }) => type !== 'room')).toEqual([
+    { type: 'pointer', kind: 'down', x: 0.5, y: 0.25, button: 'left', clicks: 1, modifiers: 2 },
     { type: 'key', kind: 'down', key: 'a', code: 'KeyA', key_code: 65, text: 'a', modifiers: 0 },
     { type: 'key', kind: 'down', key: 'Enter', code: 'Enter', key_code: 13, text: '\r', modifiers: 8 },
   ])
@@ -88,6 +92,95 @@ test('with control, what is done on the picture is sent as done on the page', as
   expect(sent()).toEqual([
     { type: 'go', to: 'address', url: 'example.org' },
     { type: 'go', to: 'reload' },
+  ])
+})
+
+test('a move says what is held, goes once a frame and never after what came later', async () => {
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => frames.push(draw))
+  render(<BrowserView />)
+  tell()
+  await picture()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  const page = screen.getByRole('img', { name: 'Wolf' })
+  page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect
+
+  // Two presses in the same place are a double one, whatever a pointer event says of itself.
+  for (const kind of ['pointerDown', 'pointerUp', 'pointerDown'] as const) fireEvent[kind](page, { clientX: 10, clientY: 10, button: 0 })
+  expect(sent().map((press) => (press as { clicks?: number }).clicks)).toEqual([1, 1, 2])
+
+  socket.send.mockClear()
+  for (const x of [20, 30, 40]) fireEvent.pointerMove(page, { clientX: x, clientY: 10, buttons: 1 })
+  expect([sent(), frames.length]).toEqual([[], 1])
+  // Let go before the frame came: the page is told where it was dragged to first, and off the picture too.
+  fireEvent.pointerUp(page, { clientX: 400, clientY: 10, button: 0 })
+  expect(sent()).toEqual([
+    { type: 'pointer', kind: 'move', x: 0.4, y: 0.1, button: 'left', modifiers: 0 },
+    { type: 'pointer', kind: 'up', x: 1, y: 0.1, button: 'left', clicks: 2, modifiers: 0 },
+  ])
+
+  socket.send.mockClear()
+  for (const deltaY of [1, 2]) fireEvent.wheel(page, { clientX: 10, clientY: 10, deltaY, deltaMode: 1 })
+  act(() => frames.at(-1)!(0))
+  // Lines, as some browsers count them, are not pixels.
+  expect(sent()).toEqual([{ type: 'wheel', x: 0.1, y: 0.1, dx: 0, dy: 120 }])
+})
+
+test('a finger presses with a tap, scrolls with a drag and holds what it stays on', async () => {
+  render(<BrowserView />)
+  tell()
+  await picture()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  const page = screen.getByRole('img', { name: 'Wolf' })
+  page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 250 }) as DOMRect
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+  const touch = (kind: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number, y: number) =>
+    fireEvent[kind](page, { clientX: x, clientY: y, pointerType: 'touch', pointerId: 1, button: 0 })
+  const kinds = () => sent().map((done) => (done as { kind?: string }).kind ?? done.type)
+
+  touch('pointerDown', 50, 50)
+  expect(sent()).toEqual([])
+  touch('pointerUp', 51, 50)
+  expect(kinds()).toEqual(['move', 'down', 'up'])
+
+  socket.send.mockClear()
+  touch('pointerDown', 50, 100)
+  touch('pointerMove', 50, 60)
+  touch('pointerUp', 50, 60)
+  // The picture is half as wide as the page: the page goes with the finger all the same.
+  expect(sent()).toMatchObject([{ type: 'wheel', dx: 0, dy: 80 }])
+
+  socket.send.mockClear()
+  touch('pointerDown', 50, 100)
+  act(() => void vi.advanceTimersByTime(500))
+  touch('pointerMove', 90, 100)
+  touch('pointerUp', 90, 100)
+  expect(kinds()).toEqual(['down', 'move', 'up'])
+})
+
+test('what a keyboard writes without a key for it reaches the page: AltGr, an accent, the one of a phone', async () => {
+  render(<BrowserView />)
+  tell()
+  await picture()
+  await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
+  fireEvent.pointerDown(screen.getByRole('img', { name: 'Wolf' }), { button: 0 })
+  const field = screen.getByLabelText('Write into the page') as HTMLTextAreaElement
+  socket.send.mockClear()
+  // On Windows AltGr is Control and Alt at once: it writes, and is no shortcut of the page.
+  fireEvent.keyDown(field, { key: '@', code: 'Digit2', keyCode: 50, ctrlKey: true, altKey: true, modifierAltGraph: true })
+  expect(sent()).toMatchObject([{ type: 'key', key: '@', text: '@', modifiers: 0 }])
+
+  socket.send.mockClear()
+  const write = (value: string) => fireEvent.input(field, { target: { value } })
+  fireEvent.keyDown(field, { key: 'Dead', keyCode: 229 })
+  write(`${field.value}á`)
+  write(`${field.value}Bonnie`)
+  write(field.value.slice(0, -1))
+  expect(sent()).toMatchObject([
+    { type: 'text', text: 'á' },
+    { type: 'text', text: 'Bonnie' },
+    { type: 'key', kind: 'down', key: 'Backspace' },
+    { type: 'key', kind: 'up', key: 'Backspace' },
   ])
 })
 
@@ -208,7 +301,7 @@ test('a shortcut edits the page with Command as with Control, and what is copied
   tell()
   await picture()
   await userEvent.click(screen.getByRole('button', { name: 'Take control' }))
-  const room = screen.getByRole('img', { name: 'Wolf' }).parentElement!
+  const room = screen.getByLabelText('Write into the page')
   fireEvent.keyDown(room, { key: 'a', code: 'KeyA', keyCode: 65, metaKey: true })
   fireEvent.keyDown(room, { key: 'Z', code: 'KeyZ', keyCode: 90, ctrlKey: true, shiftKey: true })
   fireEvent.keyDown(room, { key: 'c', code: 'KeyC', keyCode: 67, ctrlKey: true })
