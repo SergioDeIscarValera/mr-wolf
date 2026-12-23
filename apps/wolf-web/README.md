@@ -39,6 +39,7 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/options.ts` | The names a reader sees for a model and an effort |
 | `src/lib/i18n.ts` | Every word the screen says, in English and Spanish, and `t` to say them in the language of the browser |
 | `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer while the page is looked at and after a turn; the options, once |
+| `src/hooks/useRemote.ts`, `src/hooks/useHand.ts` | The browser of the server: its picture and what it says, and the hand of the person on it |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
 | `src/hooks/useWhole.ts` | A tool call and its result with all they said, read when one is opened |
 | `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
@@ -80,6 +81,18 @@ a finger. A project the hand never placed goes after the placed ones, by name.
 The choice and the places are kept in this browser (`localStorage`,
 `wolf.sidebar.order`), and follow a project renamed.
 
+## The browser of the server
+
+`BrowserView` shows it and hands it over. `useRemote` holds the socket: it says
+how much room the picture has and whether anybody looks at it, draws one
+picture at a time and says when it did. `useHand` turns what a person does on
+the picture into what is done on the page: moves and the wheel once a frame,
+presses and keys at once and in order. A finger taps, scrolls by dragging, and
+holds what it stays on, to drag it. The keys go to a field out of sight, so
+AltGr, accents, other alphabets and the keyboard of a phone write as anywhere.
+`BrowserTabs` is the strip of tabs; `PageAsks` has the two things a page shows
+in windows that are in no picture, its dialogs and its lists.
+
 ## Cost
 
 A transcript grows one frame at a time, so the screen is built to pay for one
@@ -117,6 +130,10 @@ visit loads is the chat and the list of sessions.
   opened by its address alone: the file answers it.
 - The login is asked for when a call is refused, so a page left open notices
   an ended session on its next refresh, up to 30 seconds later.
+- The picture of the browser has one dot for each pixel of the page: on a
+  screen with more it is as sharp as that. Of the windows a page opens, only
+  its dialogs and lists are shown: a date is typed, not picked, a file cannot
+  be chosen, and a list in a frame of another site is not seen.
 - The image needs the network of the host, which Docker only gives on Linux.
 - A session is set, in its chat, to a level or to a model and an effort, and
   changes from its next turn: never under a running one. The last setting made
