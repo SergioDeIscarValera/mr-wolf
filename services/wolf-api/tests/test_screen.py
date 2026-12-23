@@ -882,9 +882,9 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
             f"{PICTURE}.parentElement.getBoundingClientRect())"
         )
         waits: list[float] = []
-        for scale in ("100 %", "75 %", "50 %"):
-            await screen.press("by('button', 'Size of the picture')")
-            await screen.press(f"by('[role=option]', '{scale}')")
+        for fits in (True, False):
+            if not fits:
+                await screen.press("by('button', 'Fit the page to this view')")
             await remote.call(
                 "Runtime.evaluate", expression="document.body.style.background = 'white'"
             )
@@ -898,9 +898,9 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
             wide = (
                 page["cssVisualViewport"]["clientWidth"] / page["cssVisualViewport"]["clientHeight"]
             )
-            assert abs(seen["width"] / seen["height"] - wide) < 0.03, (scale, seen)
+            assert abs(seen["width"] / seen["height"] - wide) < 0.03, (fits, seen)
             fits = min(seen["room"][0] - seen["width"], seen["room"][1] - seen["height"])
-            assert 0 <= fits <= 1.5, (scale, seen)
+            assert 0 <= fits <= 1.5, (fits, seen)
 
             # A press on the mark, where the picture shows it, lands on the mark.
             await screen.js("probe.frames = probe.blank = 0")
@@ -911,13 +911,13 @@ async def test_screen_the_browser_is_seen_whole_and_steady_and_pressed_where_it_
             pressed = await remote.call(
                 "Runtime.evaluate", expression="JSON.stringify(window.pressed.splice(0))"
             )
-            assert json.loads(pressed["result"]["value"]) == [True], scale
+            assert json.loads(pressed["result"]["value"]) == [True], fits
             waits.append(await screen.js("probe.greenAt - probe.pressedAt"))
 
             # While the page moves the picture is never missing, not for one frame.
             await asyncio.sleep(2)
             drawn = await screen.js("[probe.frames, probe.blank]")
-            assert drawn[0] > 60 and drawn[1] == 0, (scale, drawn)
+            assert drawn[0] > 60 and drawn[1] == 0, (fits, drawn)
 
         print(
             f"\npress to picture: {statistics.median(waits):.0f} ms, at worst {max(waits):.0f} ms"
