@@ -27,3 +27,13 @@ export function ticks(top: number, count = 4): number[] {
 }
 
 export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
+
+/** Keeps, of marks given in order, those at least `least` past the one kept before. */
+export function spaced<T>(place: (mark: T) => number, least: number): (mark: T) => boolean {
+  let kept = -Infinity
+  return (mark) => {
+    if (place(mark) - kept < least) return false
+    kept = place(mark)
+    return true
+  }
+}
