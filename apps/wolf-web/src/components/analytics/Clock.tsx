@@ -32,6 +32,7 @@ interface Cell {
 
 /** Midnight at the top, as on a clock face, and the hours going round to the right. */
 const angle = (hour: number) => -0.75 * Math.PI + (hour / 24) * Math.PI * 2
+const nameOf = ({ day, hour }: Cell) => `${day}:${hour}`
 const clock = (hour: number) => `${String(hour).padStart(2, '0')}h`
 
 /**
@@ -41,7 +42,7 @@ const clock = (hour: number) => `${String(hour).padStart(2, '0')}h`
  */
 export const Clock = memo(function Clock({ data, now }: { data: Analytics; now: number }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<Cell>()
+  const { held, drawing } = useHover()
   const { names, pieces, at, height, peak, tint, table } = useMemo(() => {
     const { calls, replies } = week(data)
     const names = weekdays()
@@ -78,7 +79,7 @@ export const Clock = memo(function Clock({ data, now }: { data: Analytics; now: 
     }))
     return { names, pieces, at, height, peak, tint, table }
   }, [data, width])
-  const lit = held?.item
+  const lit = held && pieces.find(({ cell }) => nameOf(cell) === held.mark)?.cell
   const shown = lit ?? peak
   const clockNow = new Date(now * 1000)
   const [today, hourNow] = [weekday(clockNow), clockNow.getHours() + clockNow.getMinutes() / 60]
@@ -89,11 +90,11 @@ export const Clock = memo(function Clock({ data, now }: { data: Analytics; now: 
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.clock')} width={width} height={height} className="block" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.clock')} width={width} height={height} className="block overflow-visible" {...drawing}>
               {pieces.map(({ cell, faces }) => {
                 const current = cell.day === today && cell.hour === Math.floor(hourNow)
                 return (
-                  <g key={`${cell.day}:${cell.hour}`} onPointerMove={(event) => show(cell, event)} opacity={lit && lit !== cell ? 0.55 : 1} className="rise-up">
+                  <g key={nameOf(cell)} data-mark={nameOf(cell)} opacity={lit && lit !== cell ? 0.55 : 1} className="rise-up">
                     {faces.walls.map((wall, index) => (
                       <polygon key={index} points={wall} style={{ fill: shade(tint(cell), index === 3 ? 40 : 60) }} />
                     ))}

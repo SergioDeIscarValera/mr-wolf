@@ -13,6 +13,8 @@ const LANE = 64
 const LABEL = 112
 const AXIS = 22
 const HOUR = 3600
+const FLAG = 8
+const nameOf = ({ project, hour, wolf }: CommitTally) => `${project}-${hour}-${wolf}`
 const WOLF = 'var(--primary)'
 const PERSON = 'var(--foreground)'
 // One tremor: up as far as the lines added, down as far as the lines removed, dying away.
@@ -34,7 +36,7 @@ const TREMOR: [number, 'up' | 'down', number][] = [
  */
 export const Seismograph = memo(function Seismograph({ data }: { data: Analytics }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<CommitTally>()
+  const { held, drawing } = useHover()
   const projects = ranked(totalBy(data.commits, ({ project }) => project, ({ commits }) => commits))
   const pulled = ranked(totalBy(data.pulls, ({ project }) => project, () => 1)).filter((project) => !projects.includes(project))
   const lanes = [...projects, ...pulled]
@@ -43,7 +45,7 @@ export const Seismograph = memo(function Seismograph({ data }: { data: Analytics
   const last = Math.max(...times) + HOUR
   const narrow = width < 520
   const label = narrow ? 0 : LABEL
-  const x = linear([first, last], [label, Math.max(label + 1, width - 2)])
+  const x = linear([first, last], [label, Math.max(label + 1, width - FLAG)])
   const peak = Math.max(1, ...data.commits.flatMap(({ added, removed }) => [added, removed]))
   const reach = sqrt([0, peak], [0, LANE / 2 - 6])
   const lane = (project: string) => lanes.indexOf(project) * (LANE + (narrow ? 14 : 0)) + (narrow ? 14 : 0) + LANE / 2
@@ -59,6 +61,7 @@ export const Seismograph = memo(function Seismograph({ data }: { data: Analytics
       .toSorted((one, other) => one.hour - other.hour)
       .map(({ hour, project, wolf, commits, added, removed }) => [moment(hour), project, t(wolf ? 'analytics.by.wolf' : 'analytics.by.person'), commits, added, removed]),
   }
+  const shaken = held && data.commits.find((tally) => nameOf(tally) === held.mark)
   return (
     <Panel chapter={6} title={t('analytics.seismograph')} table={table}>
       <Legend
@@ -75,7 +78,7 @@ export const Seismograph = memo(function Seismograph({ data }: { data: Analytics
         ) : (
           <Chart>
             <div className="draw relative">
-              <svg role="img" aria-label={t('analytics.seismograph')} width={width} height={height + AXIS} className="block" onPointerLeave={hide}>
+              <svg role="img" aria-label={t('analytics.seismograph')} width={width} height={height + AXIS} className="block" {...drawing}>
                 {days.map((at, index) =>
                   index % every ? null : (
                     <g key={at} transform={`translate(${x(Math.max(at, first))},0)`}>
@@ -96,11 +99,11 @@ export const Seismograph = memo(function Seismograph({ data }: { data: Analytics
                 ))}
                 {data.commits.map((tally) => {
                   const [at, mid] = [x(tally.hour + HOUR / 2), lane(tally.project)]
-                  const lit = held?.item === tally
+                  const lit = shaken === tally
                   return (
-                    <g key={`${tally.project}-${tally.hour}-${tally.wolf}`} onPointerMove={(event) => show(tally, event)}>
+                    <g key={nameOf(tally)} data-mark={nameOf(tally)}>
                       <rect x={at - 6} y={mid - LANE / 2} width={12} height={LANE} fill="transparent" />
-                      <polyline points={tremor(tally)} fill="none" stroke={tally.wolf ? WOLF : PERSON} strokeWidth={lit ? 2 : 1.25} strokeLinejoin="round" strokeOpacity={held && !lit ? 0.45 : 1} />
+                      <polyline points={tremor(tally)} fill="none" stroke={tally.wolf ? WOLF : PERSON} strokeWidth={lit ? 2 : 1.25} strokeLinejoin="round" strokeOpacity={shaken && !lit ? 0.45 : 1} />
                     </g>
                   )
                 })}
@@ -113,16 +116,16 @@ export const Seismograph = memo(function Seismograph({ data }: { data: Analytics
                 ))}
               </svg>
             </div>
-            {held && (
+            {shaken && held && (
               <Readout
                 at={held}
                 width={width}
-                title={moment(held.item.hour)}
+                title={moment(shaken.hour)}
                 lines={[
-                  { value: held.item.project, label: t(held.item.wolf ? 'analytics.by.wolf' : 'analytics.by.person'), colour: held.item.wolf ? WOLF : PERSON },
-                  { value: whole(held.item.commits), label: t('analytics.commits') },
-                  { value: `+${whole(held.item.added)}`, label: t('analytics.added') },
-                  { value: `−${whole(held.item.removed)}`, label: t('analytics.removed') },
+                  { value: shaken.project, label: t(shaken.wolf ? 'analytics.by.wolf' : 'analytics.by.person'), colour: shaken.wolf ? WOLF : PERSON },
+                  { value: whole(shaken.commits), label: t('analytics.commits') },
+                  { value: `+${whole(shaken.added)}`, label: t('analytics.added') },
+                  { value: `−${whole(shaken.removed)}`, label: t('analytics.removed') },
                 ]}
               />
             )}

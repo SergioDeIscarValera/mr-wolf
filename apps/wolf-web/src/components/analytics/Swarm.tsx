@@ -15,6 +15,7 @@ import { lasted } from '@/lib/time'
 const LEAST = 120
 const AXIS = 22
 const TOP = 36
+const nameOf = ({ session, at }: TurnRecord) => `${session}-${at}`
 const MARKS = [1, 10, 60, 600, 3600, 4 * 3600]
 
 /**
@@ -24,7 +25,7 @@ const MARKS = [1, 10, 60, 600, 3600, 4 * 3600]
  */
 export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; models: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<TurnRecord>()
+  const { held, drawing } = useHover()
   const { x, dots, height, middle, median, longest, longestTurn, table } = useMemo(() => {
     const longest = Math.max(60, ...data.turns.map(({ seconds }) => seconds))
     const x = log([1, longest * 1.2], [10, Math.max(11, width - 10)])
@@ -43,7 +44,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
     return { x, dots, height, middle, median, longest, longestTurn, table }
   }, [data.turns, width])
   const used = ranked(totalBy(data.turns, ({ model }) => model, () => 1))
-  const lit = held?.item
+  const lit = held && dots.find((dot) => nameOf(dot) === held.mark)
   return (
     <Panel chapter={9} title={t('analytics.swarm')} table={table}>
       <Legend items={used.map((model) => ({ label: modelName(model), colour: hueOf(models, model) }))} />
@@ -52,7 +53,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.swarm')} width={width} height={TOP + height + AXIS} className="rise block overflow-visible" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.swarm')} width={width} height={TOP + height + AXIS} className="rise block overflow-visible" {...drawing}>
               {MARKS.filter((mark) => mark <= longest * 1.2).map((mark) => (
                 <g key={mark} transform={`translate(${x(mark)},0)`}>
                   <line y1={TOP} y2={TOP + height} stroke="var(--border)" />
@@ -62,7 +63,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
                 </g>
               ))}
               {dots.map((dot) => (
-                <g key={`${dot.session}-${dot.at}`} onPointerMove={(event) => show(dot, event)}>
+                <g key={nameOf(dot)} data-mark={nameOf(dot)}>
                   <circle cx={dot.x} cy={middle + dot.y} r={dot.r + 4} fill="transparent" />
                   <circle
                     cx={dot.x}
@@ -82,7 +83,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
                     {t('analytics.median', { span: lasted(median) })}
                   </text>
                   <line x1={longestTurn.x} x2={longestTurn.x} y1={middle + longestTurn.y - longestTurn.r} y2={TOP - 4} stroke="var(--primary)" />
-                  <text x={longestTurn.x - 4} y={TOP - 6} textAnchor="end" className="fill-primary font-mono text-[0.625rem] font-semibold">
+                  <text x={longestTurn.x - 4} y={TOP - 6} textAnchor="end" className="fill-primary font-mono text-[0.625rem] font-semibold" style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}>
                     {t('analytics.longest', { span: lasted(longestTurn.seconds), project: longestTurn.project })}
                   </text>
                 </g>

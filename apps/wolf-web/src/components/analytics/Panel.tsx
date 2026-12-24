@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useState } from 'react'
+import { type ReactNode, useCallback, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Room } from '@/hooks/useWidth'
 import { t } from '@/lib/i18n'
@@ -33,24 +33,35 @@ function Card({ chapter, title, aside, children }: Titled & { aside?: ReactNode 
 }
 
 /**
- * A chart drawn the first time it is scrolled to. Until then its card holds its place, so a page of
- * them opens at the cost of the ones on screen, and each comes in where a person sees it do so.
+ * A chart drawn where it is scrolled to, and drawn again only while in sight: out of it, it keeps
+ * what it last showed. Until the first time its card holds its place, so a page of them costs what
+ * the ones on screen do, and each comes in where a person sees it do so.
  */
 export function Reveal({ chapter, title, children }: Titled) {
+  const [seen, setSeen] = useState(false)
   const [width, setWidth] = useState(0)
+  const [drawn, setDrawn] = useState<ReactNode>(null)
+  const room = useRef<HTMLDivElement>(null)
   const place = useCallback((element: HTMLDivElement | null) => {
     if (!element) return
-    const observer = new IntersectionObserver(([{ isIntersecting, boundingClientRect }]) => {
-      if (isIntersecting) setWidth(Math.round(boundingClientRect.width))
+    const observer = new IntersectionObserver(([{ isIntersecting }]) => {
+      setSeen(isIntersecting)
+      if (isIntersecting && room.current) setWidth(Math.round(room.current.getBoundingClientRect().width))
     })
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  if (width) return <Room value={width}>{children}</Room>
+  if (seen && drawn !== children) setDrawn(children)
   return (
-    <Card chapter={chapter} title={title}>
-      <div ref={place} className="h-96" />
-    </Card>
+    <div ref={place} className="min-w-0 *:h-full">
+      {width ? (
+        <Room value={width}>{drawn}</Room>
+      ) : (
+        <Card chapter={chapter} title={title}>
+          <div ref={room} className="h-96" />
+        </Card>
+      )}
+    </div>
   )
 }
 

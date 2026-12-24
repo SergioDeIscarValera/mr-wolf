@@ -21,7 +21,10 @@ const TOP = 24
  */
 export const River = memo(function River({ data, days, models }: { data: Analytics; days: number[]; models: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<number>()
+  const { held, drawing } = useHover(({ currentTarget, clientX }) => {
+    const across = (clientX - currentTarget.getBoundingClientRect().left) / width
+    return String(days[clamp(Math.round(across * (days.length - 1)), 0, days.length - 1)])
+  })
   const written = totalBy(data.tokens, ({ model }) => model, ({ tokens }) => tokens.output)
   const names = ranked(written).filter((model) => (written.get(model) ?? 0) > 0)
   const index = new Map(days.map((at, slot) => [at, slot]))
@@ -43,7 +46,7 @@ export const River = memo(function River({ data, days, models }: { data: Analyti
     head: [t('analytics.day'), ...names.map(modelName)],
     rows: days.map((at, slot) => [day(at), ...layers.map((layer) => layer[slot])]),
   }
-  const hovered = held?.item
+  const hovered = held && index.get(Number(held.mark))
   return (
     <Panel chapter={2} title={t('analytics.river')} table={table}>
       <Legend items={names.map((model) => ({ label: modelName(model), colour: hueOf(models, model) }))} />
@@ -58,11 +61,7 @@ export const River = memo(function River({ data, days, models }: { data: Analyti
               width={width}
               height={HEIGHT + AXIS}
               className="block"
-              onPointerMove={(event) => {
-                const left = event.currentTarget.getBoundingClientRect().left
-                show(clamp(Math.round(((event.clientX - left) / width) * (days.length - 1)), 0, days.length - 1), event)
-              }}
-              onPointerLeave={hide}
+              {...drawing}
             >
               <line x1={0} x2={width} y1={y(0)} y2={y(0)} stroke="var(--border)" />
               {names.map((model, layer) => {
@@ -81,7 +80,7 @@ export const River = memo(function River({ data, days, models }: { data: Analyti
               {hovered !== undefined && <line x1={x(hovered)} x2={x(hovered)} y1={0} y2={HEIGHT} stroke="var(--foreground)" strokeOpacity={0.6} />}
               {days.map((at, slot) =>
                 slot % every ? null : (
-                  <text key={at} x={x(slot)} y={HEIGHT + 14} textAnchor={slot === 0 ? 'start' : 'middle'} className="fill-muted-foreground text-[0.625rem]">
+                  <text key={at} x={x(slot)} y={HEIGHT + 14} textAnchor={slot === 0 ? 'start' : slot === days.length - 1 ? 'end' : 'middle'} className="fill-muted-foreground text-[0.625rem]">
                     {day(at)}
                   </text>
                 ),
