@@ -51,7 +51,7 @@ export function Readout({ at, width, title, lines }: { at?: { x: number; y: numb
   return (
     <div
       role="status"
-      className="pointer-events-none absolute z-10 min-w-36 rounded-md border bg-popover/95 px-2.5 py-2 text-xs shadow-lg shadow-black/40 backdrop-blur-sm"
+      className="pointer-events-none absolute z-10 min-w-36 rounded-md border bg-popover px-2.5 py-2 text-xs shadow-lg shadow-black/40"
       style={placed(at, width)}
     >
       <p className="mb-1 font-mono text-[0.625rem] tracking-wider text-muted-foreground uppercase">{title}</p>

@@ -13,13 +13,15 @@ const HEIGHT = 300
 const NODE = 10
 const LABELS = 112
 
+const nameOf = ({ source, from, to }: Ribbon) => JSON.stringify([source, from.column, from.key, to.key])
+
 /**
  * Every turn as a thread from the project it was asked in, through the model that ran it, to how
  * it ended. A thread keeps its project's colour all the way, so a project is followed by eye.
  */
 export const Currents = memo(function Currents({ data, projects }: { data: Analytics; projects: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, over, drawing } = useHover<Ribbon>()
+  const { held, drawing } = useHover()
   const projectOf = (project: string) => (projects.has(project) ? project : OTHERS)
   const paths = data.turns.map(({ project, model, outcome }) => [projectOf(project), model, outcome])
   const { nodes, ribbons } = alluvial(paths, HEIGHT)
@@ -41,7 +43,7 @@ export const Currents = memo(function Currents({ data, projects }: { data: Analy
       .filter(({ from }) => from.column === 1)
       .map(({ source, from, to, value }) => [name(0, source), name(1, from.key), name(2, to.key), value]),
   }
-  const lit = held?.item
+  const lit = held && ribbons.find((one) => nameOf(one) === held.mark)
   return (
     <Panel chapter={7} title={t('analytics.currents')} table={table}>
       <div ref={ref}>
@@ -50,16 +52,16 @@ export const Currents = memo(function Currents({ data, projects }: { data: Analy
         ) : (
           <Chart>
             <svg role="img" aria-label={t('analytics.currents')} width={width} height={HEIGHT + 4} className="block overflow-visible" {...drawing}>
-              {ribbons.map((one, index) => (
+              {ribbons.map((one) => (
                 <path
-                  key={index}
+                  key={nameOf(one)}
+                  data-mark={nameOf(one)}
                   d={ribbon(one)}
                   fill="none"
                   stroke={hueOf(projects, one.source)}
                   strokeWidth={Math.max(1, one.width)}
                   strokeOpacity={lit ? (lit.source === one.source ? 0.75 : 0.08) : 0.42}
                   className="transition-[stroke-opacity] duration-200"
-                  {...over(one)}
                 />
               ))}
               {nodes.map(({ column, key, y, height }) => {

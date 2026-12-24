@@ -1,4 +1,4 @@
-import { type MouseEvent, memo } from 'react'
+import { memo } from 'react'
 import type { Analytics } from '@/contracts.gen'
 import { Chart, Readout } from '@/components/analytics/Hover'
 import { Empty, Legend, Panel } from '@/components/analytics/Panel'
@@ -21,7 +21,10 @@ const TOP = 24
  */
 export const River = memo(function River({ data, days, models }: { data: Analytics; days: number[]; models: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, drawing } = useHover<number>()
+  const { held, drawing } = useHover(({ currentTarget, clientX }) => {
+    const across = (clientX - currentTarget.getBoundingClientRect().left) / width
+    return String(days[clamp(Math.round(across * (days.length - 1)), 0, days.length - 1)])
+  })
   const written = totalBy(data.tokens, ({ model }) => model, ({ tokens }) => tokens.output)
   const names = ranked(written).filter((model) => (written.get(model) ?? 0) > 0)
   const index = new Map(days.map((at, slot) => [at, slot]))
@@ -43,11 +46,7 @@ export const River = memo(function River({ data, days, models }: { data: Analyti
     head: [t('analytics.day'), ...names.map(modelName)],
     rows: days.map((at, slot) => [day(at), ...layers.map((layer) => layer[slot])]),
   }
-  const hovered = held?.item
-  const point = (event: MouseEvent<Element>) => {
-    const left = event.currentTarget.getBoundingClientRect().left
-    show(clamp(Math.round(((event.clientX - left) / width) * (days.length - 1)), 0, days.length - 1), event)
-  }
+  const hovered = held && index.get(Number(held.mark))
   return (
     <Panel chapter={2} title={t('analytics.river')} table={table}>
       <Legend items={names.map((model) => ({ label: modelName(model), colour: hueOf(models, model) }))} />
@@ -62,8 +61,6 @@ export const River = memo(function River({ data, days, models }: { data: Analyti
               width={width}
               height={HEIGHT + AXIS}
               className="block"
-              onPointerMove={point}
-              onClick={point}
               {...drawing}
             >
               <line x1={0} x2={width} y1={y(0)} y2={y(0)} stroke="var(--border)" />

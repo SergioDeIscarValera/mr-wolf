@@ -1,35 +1,34 @@
-import { type MouseEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
 
-interface Held<T> {
-  item: T
+interface Held {
+  mark: string
   chart: Element
   x: number
   y: number
 }
 
-const chartOf = (target: EventTarget | null) => (target instanceof Element ? target.closest('[data-chart]') : null)
+const nearest = (target: EventTarget | null, selector: string) => (target instanceof Element ? target.closest(selector) : null)
+const chartOf = (target: EventTarget | null) => nearest(target, '[data-chart]')
+const markOf = ({ target }: MouseEvent) => nearest(target, '[data-mark]')?.getAttribute('data-mark') ?? undefined
 
 /**
- * What the pointer is over, and where in the chart: the readout follows it. A mouse that leaves
- * takes it away; a finger always leaves, so what it pressed stays until it presses elsewhere.
+ * The mark the pointer is over, by the name in its `data-mark` or as `pick` tells it, and where in
+ * the chart: the readout follows it. A mouse that leaves takes it away; a finger always leaves, so
+ * what it pressed stays until it presses elsewhere. The drawing listens for all of its marks.
  */
-export function useHover<T>() {
-  const [held, setHeld] = useState<Held<T>>()
+export function useHover(pick: (event: MouseEvent<Element>) => string | undefined = markOf) {
+  const [held, setHeld] = useState<Held>()
   const before = useRef(held)
-  const show = useCallback((item: T, event: MouseEvent<Element>) => {
+  const point = (event: MouseEvent<Element>) => {
+    const mark = pick(event)
     const chart = chartOf(event.currentTarget)
-    if (!chart) return
+    if (mark === undefined || !chart) return
     const frame = chart.getBoundingClientRect()
-    setHeld({ item, chart, x: event.clientX - frame.left, y: event.clientY - frame.top })
-  }, [])
-  const over = useCallback(
-    (item: T) => {
-      const point = (event: MouseEvent<Element>) => show(item, event)
-      return { onPointerMove: point, onClick: point }
-    },
-    [show],
-  )
+    setHeld({ mark, chart, x: event.clientX - frame.left, y: event.clientY - frame.top })
+  }
   const drawing = {
+    onPointerMove: point,
+    onClick: point,
     onPointerDown: ({ target, pointerId }: PointerEvent) => {
       before.current = held
       // The mark a finger comes down on keeps it: let go of, it reads each one it slides over.
@@ -57,5 +56,5 @@ export function useHover<T>() {
       document.removeEventListener('pointerdown', dropForAnother, true)
     }
   }, [chart])
-  return { held, show, over, drawing }
+  return { held, drawing }
 }

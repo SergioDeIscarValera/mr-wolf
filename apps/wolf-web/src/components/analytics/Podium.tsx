@@ -33,7 +33,7 @@ interface Column {
  */
 export const Podium = memo(function Podium({ data, models }: { data: Analytics; models: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, over, drawing } = useHover<Column>()
+  const { held, drawing } = useHover()
   const totals = totalBy(data.tokens, ({ project }) => project, ({ tokens }) => tokenSum(tokens))
   const byProject = groupBy(data.tokens, ({ project }) => project)
   const commits = totalBy(data.commits, ({ project }) => project, ({ commits }) => commits)
@@ -75,7 +75,7 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
     head: [t('analytics.project'), t('analytics.tile.tokens'), t('analytics.commits'), t('analytics.tile.pulls')],
     rows: ranked(totals).map((project) => [project, totals.get(project) ?? 0, commits.get(project) ?? 0, pulls.get(project) ?? 0]),
   }
-  const lit = held?.item
+  const lit = held && shown.find(({ project }) => project === held.mark)
   return (
     <Panel chapter={3} title={t('analytics.podium')} table={table}>
       <Legend items={used.map((model) => ({ label: modelName(model), colour: hueOf(models, model) }))} />
@@ -91,7 +91,7 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
                 const [topX, topY] = at(x + 0.5, 0.5, tall)
                 const [baseX, baseY] = at(x, 1)
                 return (
-                  <g key={column.project} {...over(column)} opacity={lit && lit !== column ? 0.4 : 1} className="rise-up transition-opacity duration-150">
+                  <g key={column.project} data-mark={column.project} opacity={lit && lit !== column ? 0.4 : 1} className="rise-up transition-opacity duration-150">
                     {column.layers.map(({ model, under, share }) => {
                       const faces = prism(projection, x, 0, 1, 1, under * tall, share * tall)
                       const hue = hueOf(models, model)
