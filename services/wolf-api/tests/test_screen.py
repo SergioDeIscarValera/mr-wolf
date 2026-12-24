@@ -199,6 +199,8 @@ class Screen:
 
     async def phone(self, width: int = 390) -> None:
         """From here on the page is on a phone: narrow, and pressed with a finger."""
+        # The mouse of before is left where nothing scrolls under it.
+        await self.page.call("Input.dispatchMouseEvent", type="mouseMoved", x=0, y=0)
         await self.page.call("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
         await self.page.call(
             "Emulation.setDeviceMetricsOverride",
@@ -210,8 +212,22 @@ class Screen:
 
     async def tap(self, element: str) -> None:
         """A finger on the middle of what `element` finds, and off it."""
+        await self.slide(element)
+
+    async def slide(self, element: str, across: float = 0, down: float = 0) -> None:
+        """A finger on the middle of what `element` finds, taken `across` the screen or `down` it,
+        and off it."""
         x, y = await self.until(f"middle({element})")
-        for kind, points in (("touchStart", [{"x": x, "y": y}]), ("touchEnd", [])):
+        steps = 8 if across or down else 0
+        path = [
+            {"x": x + across * step / steps, "y": y + down * step / steps}
+            for step in range(1, steps + 1)
+        ]
+        for kind, points in (
+            ("touchStart", [{"x": x, "y": y}]),
+            *(("touchMove", [point]) for point in path),
+            ("touchEnd", []),
+        ):
             await self.page.call("Input.dispatchTouchEvent", type=kind, touchPoints=points)
 
 
@@ -1934,16 +1950,13 @@ async def test_screen_the_number_of_a_tile_stays_on_one_line_and_whole(tmp_path:
             assert shown == [True] * 6, width
 
 
-@pytest.mark.parametrize("days", [1, 30, 150])
-async def test_screen_what_a_chart_says_on_a_phone_stays_in_its_card_and_apart(
-    tmp_path: Path, days: int
-) -> None:
+def worked(root: Path, days: int) -> FakeEngine:
+    """An engine whose projects began `days` ago and spent the most today at midnight."""
     engine = FakeEngine(*[USAGE] * 50)
     midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-    # The most was spent where the city has the least room for its name: its right corner.
     engine.spends = [
         wire.Spend(
-            cwd=str(tmp_path / "projects" / project),
+            cwd=str(root / "projects" / project),
             hour=int((midnight - timedelta(days=ago)).timestamp()),
             model="claude-opus-5-5",
             replies=1,
@@ -1955,7 +1968,15 @@ async def test_screen_what_a_chart_says_on_a_phone_stays_in_its_card_and_apart(
             *((f"a-project-of-long-name-{number}", 0, 900_000) for number in range(5)),
         )
     ]
-    async with staged(tmp_path, engine) as stage:
+    return engine
+
+
+@pytest.mark.parametrize("days", [1, 30, 150])
+async def test_screen_what_a_chart_says_on_a_phone_stays_in_its_card_and_apart(
+    tmp_path: Path, days: int
+) -> None:
+    # The most was spent where the city has the least room for its name: its right corner.
+    async with staged(tmp_path, worked(tmp_path, days)) as stage:
         screen = stage.screen
         await screen.page.call("Page.navigate", url=str(stage.http.base_url))
         await screen.press("by('nav button', 'Analytics')")
@@ -1990,3 +2011,66 @@ async def test_screen_what_a_chart_says_on_a_phone_stays_in_its_card_and_apart(
                 }})()"""
             )
             assert misplaced == [], title
+
+
+async def test_screen_what_a_finger_presses_stays_to_be_read_until_it_presses_elsewhere(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path, worked(tmp_path, 30)) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Analytics')")
+        await screen.phone(360)
+
+        async def read(shown: str) -> str:
+            """What it says once the finger is long gone, whole on the screen."""
+            await screen.until(f"!!{shown}")
+            await asyncio.sleep(0.6)
+            says = await screen.js(
+                f"""(() => {{
+                  const box = {shown}?.getBoundingClientRect();
+                  return box && box.left >= 0 && box.right <= innerWidth && {shown}.innerText;
+                }})()"""
+            )
+            assert says, shown
+            return str(says)
+
+        limit = "document.querySelector('[data-slot=tooltip-content]')"
+        for window in ("5 hours", "Week"):
+            await screen.tap(f"by('[role=meter]', '{window}')")
+            assert "80%" in await read(limit)
+        title = "by('section', 'Token city').querySelector('h3')"
+        await screen.tap(title)
+        await screen.until(f"!{limit}")
+
+        for name, mark in {
+            "Token city": "g.rise-up",
+            "Token river": "path",
+            "The podium": "g.rise-up",
+            "The clock": "g.rise-up:nth-of-type(90)",
+        }.items():
+            card = f"by('section', '{name}')"
+            await screen.js(f"{card}.scrollIntoView()")
+            await screen.tap(f"{card}.querySelector('svg[role=img] {mark}')")
+            await read(f"{card}.querySelector('[role=status]')")
+            await screen.tap(f"{card}.querySelector('h3')")
+            await screen.until(f"!{card}.querySelector('[role=status]')")
+
+        await screen.tap("by('section', 'The podium').querySelector('svg[role=img] g.rise-up')")
+        river = "by('section', 'Token river')"
+        await screen.js(f"{river}.scrollIntoView()")
+        chart, readout = (
+            f"{river}.querySelector('{one}')" for one in ("svg[role=img]", "[role=status]")
+        )
+        await screen.slide(chart, across=40)
+        before = await read(readout)
+        # One at a time, whichever chart it is of.
+        assert await screen.js("document.querySelectorAll('section [role=status]').length") == 1
+        await screen.slide(chart, across=100)
+        after = await read(readout)
+        assert after != before
+        # The page is scrolled with a finger on the chart, away from what it reads.
+        top = await screen.js("document.querySelector('main').scrollTop")
+        await screen.slide(chart, down=-120)
+        assert await screen.js("document.querySelector('main').scrollTop") > top
+        assert await read(readout) == after
