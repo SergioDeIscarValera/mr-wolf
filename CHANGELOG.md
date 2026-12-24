@@ -4,6 +4,19 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.19.3 (2026-12-24)
+
+Health calls a session closed only when it is.
+
+- **The tests of a session are that session's.** A session that runs a Wolf of
+  its own, as the tests of this project do, had its engines listed as closed
+  sessions, new ones on every run, and stopping them broke the work in
+  progress. They now count as the session that runs them, which cannot be
+  stopped while it works.
+- **Two deployments on one machine leave each other alone.** Each listed the
+  live sessions of the other as closed, with a button to stop them. Now each
+  shows only its own.
+
 ## v0.19.2 (2026-12-24)
 
 The API holds the memory it uses, not the most it ever used.
