@@ -88,12 +88,25 @@ def machine(root: Path, busy: int, idle: int, received: int) -> None:
         (40, NOBODY),
     ],
 )
-def test_a_process_is_whose_its_mark_or_its_nearest_marked_ancestor_says(
-    pid: int, owner: Owner
-) -> None:
+def test_a_process_is_whose_its_mark_or_its_marked_ancestor_says(pid: int, owner: Owner) -> None:
     parents = {WOLF: 1, 10: WOLF, 11: 10, 12: 11, 20: WOLF, 21: 20, 30: WOLF, 40: 1}
     found = owners(parents, {10: "s1"}, {20: "s2"}, WOLF)
     assert found[pid] == owner
+
+
+def test_the_sessions_of_a_wolf_that_a_session_runs_are_that_sessions() -> None:
+    # An engine of s1 (10) runs the tests of a wolf (11), whose own engine (12) carries the
+    # mark of a session only that wolf knows.
+    parents = {WOLF: 1, 10: WOLF, 11: 10, 12: 11, 13: 12}
+    marks = {10: "s1", 11: "s1", 12: "nested", 13: "nested"}
+    outside = owners(parents, marks, {}, WOLF)
+    assert outside == {WOLF: Owner(wolf=True)} | dict.fromkeys((10, 11, 12, 13), Owner("s1"))
+    # The wolf inside tells its sessions from itself, whoever runs it.
+    inside = owners(parents, marks, {}, 11)
+    assert inside[11] == Owner(wolf=True)
+    assert inside[12] == inside[13] == Owner("nested")
+    # Left behind by the wolf that started it, it is a closed session's again.
+    assert owners({12: 1, 13: 12}, marks, {}, WOLF)[13] == Owner("nested")
 
 
 def test_parents_that_loop_into_each_other_are_nobodys_and_end() -> None:
