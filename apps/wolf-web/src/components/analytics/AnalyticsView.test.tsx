@@ -76,3 +76,17 @@ test('a chart shows its numbers as a table, and the range narrows every one of t
   expect(within(swarm).queryByText('van')).toBeNull()
   expect(localStorage.getItem('wolf.analytics.range')).toBe('"week"')
 })
+
+test('the charts start with the work of the agents, not with the history a repository came with', async () => {
+  const cloned = { hour: hour(24 * 160), project: 'car', wolf: false, commits: 9, added: 900, removed: 0 }
+  vi.spyOn(api, 'analytics').mockResolvedValue({ ...ANALYTICS, commits: [...ANALYTICS.commits, cloned] })
+  const user = userEvent.setup()
+  render(<AnalyticsView />)
+  await user.click(await screen.findByRole('radio', { name: 'All' }))
+  scrollTo(screen.getByRole('region', { name: 'Token river' }))
+  const river = screen.getByRole('region', { name: 'Token river' })
+  await user.click(within(river).getByRole('button', { name: 'Show Token river as a table' }))
+  const days = within(river).getAllByRole('row').length - 1
+  expect(days).toBeGreaterThanOrEqual(20)
+  expect(days).toBeLessThanOrEqual(22)
+})

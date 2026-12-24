@@ -23,6 +23,7 @@ import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const EVERY = '\u0000every'
+const DAY = 24 * 3600
 
 /** Colours given once, over everything ever recorded: a model or a project keeps its hue whatever is sliced. */
 function colours({ tokens, turns, files }: Analytics) {
@@ -33,16 +34,21 @@ function colours({ tokens, turns, files }: Analytics) {
   }
 }
 
-/** Every moment the slice holds, for the days it spans. */
-function moments({ tokens, turns, tools, commits, pulls, files }: Analytics): number[] {
-  return [
+/**
+ * The days the agents worked in, never fewer than the two a line needs. Not those of the commits: a
+ * repository brings its whole history with it, from long before any agent touched it.
+ */
+function daysWorked({ tokens, turns, tools, pulls, files }: Analytics): number[] {
+  const moments = [
     ...tokens.map(({ hour }) => hour),
     ...turns.map(({ at }) => at),
     ...tools.map(({ hour }) => hour),
-    ...commits.map(({ hour }) => hour),
     ...pulls.map(({ at }) => at),
     ...files.map(({ hour }) => hour),
   ]
+  if (moments.length === 0) return []
+  const last = Math.max(...moments)
+  return daysBetween(Math.min(...moments, last - DAY), last)
 }
 
 /** What the agents of this deployment did and spent, as charts over one slice of time and projects. */
@@ -52,10 +58,7 @@ export function AnalyticsView() {
   const [project, setProject] = useState<string>()
   const palette = useMemo(() => analytics && colours(analytics), [analytics])
   const data = useMemo(() => analytics && sliced(analytics, { range, project }), [analytics, range, project])
-  const days = useMemo(() => {
-    const times = data ? moments(data) : []
-    return times.length ? daysBetween(Math.min(...times), Math.max(...times)) : []
-  }, [data])
+  const days = useMemo(() => (data ? daysWorked(data) : []), [data])
   const projects = useMemo(
     () => (analytics ? [...new Set([...analytics.turns, ...analytics.commits].map(({ project }) => project))].sort() : []),
     [analytics],
