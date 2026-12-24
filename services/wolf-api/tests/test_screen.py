@@ -2056,7 +2056,11 @@ async def test_screen_what_a_finger_presses_stays_to_be_read_until_it_presses_el
             await screen.tap(f"{card}.querySelector('h3')")
             await screen.until(f"!{card}.querySelector('[role=status]')")
 
-        await screen.tap("by('section', 'The podium').querySelector('svg[role=img] g.rise-up')")
+        column = "by('section', 'The podium').querySelector('svg[role=img] g.rise-up')"
+        await screen.tap(column)
+        # What is read stands out from the rest, which sinks.
+        others = await screen.js(f"{column}.nextElementSibling.getAttribute('opacity')")
+        assert float(await screen.js(f"{column}.getAttribute('opacity')")) > float(others)
         river = "by('section', 'Token river')"
         await screen.js(f"{river}.scrollIntoView()")
         chart, readout = (
