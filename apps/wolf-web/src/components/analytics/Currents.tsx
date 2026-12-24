@@ -19,7 +19,7 @@ const LABELS = 112
  */
 export const Currents = memo(function Currents({ data, projects }: { data: Analytics; projects: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<Ribbon>()
+  const { held, over, drawing } = useHover<Ribbon>()
   const projectOf = (project: string) => (projects.has(project) ? project : OTHERS)
   const paths = data.turns.map(({ project, model, outcome }) => [projectOf(project), model, outcome])
   const { nodes, ribbons } = alluvial(paths, HEIGHT)
@@ -49,7 +49,7 @@ export const Currents = memo(function Currents({ data, projects }: { data: Analy
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.currents')} width={width} height={HEIGHT + 4} className="block overflow-visible" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.currents')} width={width} height={HEIGHT + 4} className="block overflow-visible" {...drawing}>
               {ribbons.map((one, index) => (
                 <path
                   key={index}
@@ -59,7 +59,7 @@ export const Currents = memo(function Currents({ data, projects }: { data: Analy
                   strokeWidth={Math.max(1, one.width)}
                   strokeOpacity={lit ? (lit.source === one.source ? 0.75 : 0.08) : 0.42}
                   className="transition-[stroke-opacity] duration-200"
-                  onPointerMove={(event) => show(one, event)}
+                  {...over(one)}
                 />
               ))}
               {nodes.map(({ column, key, y, height }) => {

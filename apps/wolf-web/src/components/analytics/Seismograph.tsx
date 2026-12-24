@@ -35,7 +35,7 @@ const TREMOR: [number, 'up' | 'down', number][] = [
  */
 export const Seismograph = memo(function Seismograph({ data }: { data: Analytics }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<CommitTally>()
+  const { held, over, drawing } = useHover<CommitTally>()
   const projects = ranked(totalBy(data.commits, ({ project }) => project, ({ commits }) => commits))
   const pulled = ranked(totalBy(data.pulls, ({ project }) => project, () => 1)).filter((project) => !projects.includes(project))
   const lanes = [...projects, ...pulled]
@@ -76,7 +76,7 @@ export const Seismograph = memo(function Seismograph({ data }: { data: Analytics
         ) : (
           <Chart>
             <div className="draw relative">
-              <svg role="img" aria-label={t('analytics.seismograph')} width={width} height={height + AXIS} className="block" onPointerLeave={hide}>
+              <svg role="img" aria-label={t('analytics.seismograph')} width={width} height={height + AXIS} className="block" {...drawing}>
                 {days.map((at, index) =>
                   index % every ? null : (
                     <g key={at} transform={`translate(${x(Math.max(at, first))},0)`}>
@@ -99,7 +99,7 @@ export const Seismograph = memo(function Seismograph({ data }: { data: Analytics
                   const [at, mid] = [x(tally.hour + HOUR / 2), lane(tally.project)]
                   const lit = held?.item === tally
                   return (
-                    <g key={`${tally.project}-${tally.hour}-${tally.wolf}`} onPointerMove={(event) => show(tally, event)}>
+                    <g key={`${tally.project}-${tally.hour}-${tally.wolf}`} {...over(tally)}>
                       <rect x={at - 6} y={mid - LANE / 2} width={12} height={LANE} fill="transparent" />
                       <polyline points={tremor(tally)} fill="none" stroke={tally.wolf ? WOLF : PERSON} strokeWidth={lit ? 2 : 1.25} strokeLinejoin="round" strokeOpacity={held && !lit ? 0.45 : 1} />
                     </g>

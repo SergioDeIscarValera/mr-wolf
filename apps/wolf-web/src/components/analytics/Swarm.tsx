@@ -24,7 +24,7 @@ const MARKS = [1, 10, 60, 600, 3600, 4 * 3600]
  */
 export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; models: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<TurnRecord>()
+  const { held, over, drawing } = useHover<TurnRecord>()
   const { x, dots, height, middle, median, longest, longestTurn, table } = useMemo(() => {
     const longest = Math.max(60, ...data.turns.map(({ seconds }) => seconds))
     const x = log([1, longest * 1.2], [10, Math.max(11, width - 10)])
@@ -52,7 +52,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.swarm')} width={width} height={TOP + height + AXIS} className="rise block overflow-visible" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.swarm')} width={width} height={TOP + height + AXIS} className="rise block overflow-visible" {...drawing}>
               {MARKS.filter((mark) => mark <= longest * 1.2).map((mark) => (
                 <g key={mark} transform={`translate(${x(mark)},0)`}>
                   <line y1={TOP} y2={TOP + height} stroke="var(--border)" />
@@ -62,7 +62,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
                 </g>
               ))}
               {dots.map((dot) => (
-                <g key={`${dot.session}-${dot.at}`} onPointerMove={(event) => show(dot, event)}>
+                <g key={`${dot.session}-${dot.at}`} {...over(dot)}>
                   <circle cx={dot.x} cy={middle + dot.y} r={dot.r + 4} fill="transparent" />
                   <circle
                     cx={dot.x}

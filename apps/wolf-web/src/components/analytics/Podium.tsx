@@ -33,7 +33,7 @@ interface Column {
  */
 export const Podium = memo(function Podium({ data, models }: { data: Analytics; models: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<Column>()
+  const { held, over, drawing } = useHover<Column>()
   const totals = totalBy(data.tokens, ({ project }) => project, ({ tokens }) => tokenSum(tokens))
   const byProject = groupBy(data.tokens, ({ project }) => project)
   const commits = totalBy(data.commits, ({ project }) => project, ({ commits }) => commits)
@@ -84,14 +84,14 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.podium')} width={width} height={height} className="block overflow-visible" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.podium')} width={width} height={height} className="block overflow-visible" {...drawing}>
               {shown.map((column, index) => {
                 const x = index * step
                 const tall = rise(column.total)
                 const [topX, topY] = at(x + 0.5, 0.5, tall)
                 const [baseX, baseY] = at(x, 1)
                 return (
-                  <g key={column.project} onPointerMove={(event) => show(column, event)} opacity={lit && lit !== column ? 0.4 : 1} className="rise-up transition-opacity duration-150">
+                  <g key={column.project} {...over(column)} opacity={lit && lit !== column ? 0.4 : 1} className="rise-up transition-opacity duration-150">
                     {column.layers.map(({ model, under, share }) => {
                       const faces = prism(projection, x, 0, 1, 1, under * tall, share * tall)
                       const hue = hueOf(models, model)

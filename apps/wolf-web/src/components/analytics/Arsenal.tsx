@@ -50,7 +50,7 @@ const failRate = ({ calls, errors }: Spot) => (calls ? errors / calls : 0)
  */
 export const Arsenal = memo(function Arsenal({ data }: { data: Analytics }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<Spot>()
+  const { held, over, drawing } = useHover<Spot>()
   const tree = branches(data.tools)
   const total = tree.reduce((sum, { calls }) => sum + calls, 0)
   const failed = tree.reduce((sum, { errors }) => sum + errors, 0)
@@ -86,7 +86,7 @@ export const Arsenal = memo(function Arsenal({ data }: { data: Analytics }) {
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.arsenal')} width={width} height={height} className="block" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.arsenal')} width={width} height={height} className="block" {...drawing}>
               {pieces.map(({ key, spot, inner, outer, start, end }) => {
                 const on = !lit || (lit.family === spot.family && (!lit.tool || !spot.tool || lit.tool === spot.tool))
                 const hue = spot.tool ? `color-mix(in oklch, ${hueOf(spot.family)} 78%, var(--card))` : hueOf(spot.family)
@@ -94,7 +94,7 @@ export const Arsenal = memo(function Arsenal({ data }: { data: Analytics }) {
                 const rate = spot.tool ? failRate(spot) : 0
                 const cap = rate > 0 ? wedge(projection, 0, 0, inner, outer, end - (end - start) * rate, end, BODY, FAILING) : undefined
                 return (
-                  <g key={key} onPointerMove={(event) => show(spot, event)} opacity={on ? 1 : 0.3} className="rise-up transition-opacity duration-200">
+                  <g key={key} {...over(spot)} opacity={on ? 1 : 0.3} className="rise-up transition-opacity duration-200">
                     {body.walls.map((wall, index) => (
                       <polygon key={index} points={wall} style={{ fill: shade(hue, index === 3 ? 35 : 55) }} />
                     ))}

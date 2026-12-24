@@ -29,7 +29,7 @@ const clock = (hour: number) => `${String(hour).padStart(2, '0')}h`
  */
 export const City = memo(function City({ data, days, models }: { data: Analytics; days: number[]; models: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<Block>()
+  const { held, over, drawing } = useHover<Block>()
   const scene = useMemo(() => {
     const blocks = city(data, days)
     const span = Math.max(1, days.length)
@@ -61,7 +61,7 @@ export const City = memo(function City({ data, days, models }: { data: Analytics
           <polyline key={hour} points={`${at(0, hour).join(',')} ${at(span, hour).join(',')}`} fill="none" stroke="var(--border)" strokeOpacity={0.7} />
         ))}
         {[...towers].map(([block, faces]) => (
-          <g key={`${block.day}:${block.hour}`} onPointerMove={(event) => show(block, event)} className="rise-up">
+          <g key={`${block.day}:${block.hour}`} {...over(block)} className="rise-up">
             <Tower faces={faces} hue={hueOf(models, block.model)} />
           </g>
         ))}
@@ -90,7 +90,7 @@ export const City = memo(function City({ data, days, models }: { data: Analytics
       rows: blocks.toSorted((one, other) => one.at - other.at).map((block) => [day(block.at), clock(block.hour), block.tokens, block.calls, modelName(block.model)]),
     }
     return { blocks, towers, drawing, table, height: ROOM.above + above + room.height * scale + ROOM.below }
-  }, [data, days, models, width, show])
+  }, [data, days, models, width, over])
   const used = ranked(totalBy(data.tokens, ({ model }) => model, ({ tokens }) => tokens.output))
   const lit = held?.item
   const litFaces = lit && scene.towers.get(lit)
@@ -102,7 +102,7 @@ export const City = memo(function City({ data, days, models }: { data: Analytics
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.city')} width={width} height={scene.height} className="block overflow-visible" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.city')} width={width} height={scene.height} className="block overflow-visible" {...drawing}>
               {scene.drawing}
               {lit && litFaces && (
                 <Spotlight width={width} height={scene.height}>
