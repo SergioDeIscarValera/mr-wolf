@@ -24,8 +24,8 @@ const ANALYTICS: Analytics = {
   pulls: [{ session: 's1', project: 'car', at: NOW - HOUR, url: 'https://github.com/o/car/pull/7' }],
 }
 
-/** Scrolls to the part of the page the element is in, on a screen 800 wide. */
-let scrollTo: (region: HTMLElement) => void
+/** Scrolls to the chart of that title and to no other, on a screen 800 wide. */
+let scrollTo: (title: string) => Promise<void>
 
 afterEach(cleanup)
 
@@ -41,11 +41,13 @@ beforeEach(() => {
       disconnect() {}
     },
   )
-  scrollTo = (region) =>
+  scrollTo = async (title) => {
+    const chart = await screen.findByRole('region', { name: title })
     act(() => {
-      for (const [place, seen] of places)
-        if (region.contains(place)) seen([{ isIntersecting: true, boundingClientRect: { width: 800 } }])
+      for (const [place, seen] of places) seen([{ isIntersecting: place.contains(chart) }])
     })
+  }
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 800 } as DOMRect)
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.spyOn(api, 'analytics').mockResolvedValue(ANALYTICS)
 })
@@ -60,14 +62,14 @@ test('every chart stands under its title card, with the headline numbers above t
 
 test('a chart is drawn once it is scrolled to, at the width its card has', async () => {
   render(<AnalyticsView />)
-  scrollTo(await screen.findByRole('region', { name: 'The swarm' }))
+  await scrollTo('The swarm')
   expect(screen.getAllByRole('img').map((chart) => [chart.getAttribute('aria-label'), chart.getAttribute('width')])).toEqual([['The swarm', '800']])
 })
 
 test('a chart shows its numbers as a table, and the range narrows every one of them', async () => {
   const user = userEvent.setup()
   render(<AnalyticsView />)
-  scrollTo(await screen.findByRole('region', { name: 'The swarm' }))
+  await scrollTo('The swarm')
   const swarm = screen.getByRole('region', { name: 'The swarm' })
   await user.click(within(swarm).getByRole('button', { name: 'Show The swarm as a table' }))
   expect(within(swarm).getByText('car')).toBeTruthy()
@@ -83,10 +85,23 @@ test('the charts start with the work of the agents, not with the history a repos
   const user = userEvent.setup()
   render(<AnalyticsView />)
   await user.click(await screen.findByRole('radio', { name: 'All' }))
-  scrollTo(screen.getByRole('region', { name: 'Token river' }))
+  await scrollTo('Token river')
   const river = screen.getByRole('region', { name: 'Token river' })
   await user.click(within(river).getByRole('button', { name: 'Show Token river as a table' }))
   const days = within(river).getAllByRole('row').length - 1
   expect(days).toBeGreaterThanOrEqual(20)
   expect(days).toBeLessThanOrEqual(22)
+})
+
+test('a chart out of sight waits to be drawn again until it is scrolled back to', async () => {
+  const user = userEvent.setup()
+  render(<AnalyticsView />)
+  await scrollTo('The swarm')
+  const swarm = screen.getByRole('region', { name: 'The swarm' })
+  await user.click(within(swarm).getByRole('button', { name: 'Show The swarm as a table' }))
+  await scrollTo('Token city')
+  await user.click(screen.getByRole('radio', { name: '7 days' }))
+  expect(within(swarm).getByText('van')).toBeTruthy()
+  await scrollTo('The swarm')
+  expect(within(swarm).queryByText('van')).toBeNull()
 })
