@@ -22,6 +22,7 @@ import zlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -1931,3 +1932,61 @@ async def test_screen_the_number_of_a_tile_stays_on_one_line_and_whole(tmp_path:
                 })"""
             )
             assert shown == [True] * 6, width
+
+
+@pytest.mark.parametrize("days", [1, 30, 150])
+async def test_screen_what_a_chart_says_on_a_phone_stays_in_its_card_and_apart(
+    tmp_path: Path, days: int
+) -> None:
+    engine = FakeEngine(*[USAGE] * 50)
+    midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    # The most was spent where the city has the least room for its name: its right corner.
+    engine.spends = [
+        wire.Spend(
+            cwd=str(tmp_path / "projects" / project),
+            hour=int((midnight - timedelta(days=ago)).timestamp()),
+            model="claude-opus-5-5",
+            replies=1,
+            tokens=wire.Tokens(input=0, output=output, cache_read=0, cache_write=0),
+        )
+        for project, ago, output in (
+            ("car", days - 1, 1_000_000),
+            ("car", 0, 168_500_000),
+            *((f"a-project-of-long-name-{number}", 0, 900_000) for number in range(5)),
+        )
+    ]
+    async with staged(tmp_path, engine) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Analytics')")
+        await screen.press("by('[role=radio]', 'All')")
+        await screen.phone(360)
+        # What stands in relief has its names over it: those only have to be whole.
+        for title, flat in {
+            "Token city": True,
+            "Token river": True,
+            "The podium": False,
+            "The clock": False,
+        }.items():
+            card = f"by('section', '{title}')"
+            await screen.until(f"!!{card}")
+            await screen.js(f"{card}.scrollIntoView()")
+            await screen.until(f"{card}.querySelectorAll('svg[role=img] text').length > 1")
+            misplaced = await screen.js(
+                f"""(() => {{
+                  const chart = {card}.querySelector('svg[role=img]');
+                  const clips = getComputedStyle(chart).overflow !== 'visible';
+                  const room = (clips ? chart : {card}).getBoundingClientRect();
+                  const top = chart.getBoundingClientRect().top;
+                  const said = [...{card}.querySelectorAll('svg[role=img] text')]
+                    .map((one) => [one.textContent, one.getBoundingClientRect()]);
+                  const apart = (one, other) => one.right <= other.left || other.right <= one.left
+                    || one.bottom <= other.top || other.bottom <= one.top;
+                  return said.filter(([, box], index) =>
+                    box.left < room.left || box.right > room.right || box.top < top
+                    || {json.dumps(flat)}
+                      && said.slice(index + 1).some(([, other]) => !apart(box, other)),
+                  ).map(([text]) => text);
+                }})()"""
+            )
+            assert misplaced == [], title

@@ -8,14 +8,18 @@ import { type Block, city } from '@/lib/analytics/city'
 import { compact, day, weekday, whole } from '@/lib/analytics/format'
 import { type Faces, floor, footprint, iso, prism, shade } from '@/lib/analytics/iso'
 import { hueOf, modelName } from '@/lib/analytics/palette'
-import { sqrt } from '@/lib/analytics/scale'
+import { clamp, spaced, sqrt } from '@/lib/analytics/scale'
 import { ranked, totalBy } from '@/lib/analytics/slice'
 import { t } from '@/lib/i18n'
 
 const HOURS = 24
 const TALLEST = 9
 const INSET = 0.14
-const PAD = 28
+// Around the floor: the first day to its left, the hours to its right and below, the peak above.
+const ROOM = { left: 32, right: 16, above: 32, below: 18 }
+const PEAK = { reach: 90, text: 12, line: 18 }
+// How far down each name along an edge is from the one before.
+const APART = { days: 26, hours: 11 }
 
 const clock = (hour: number) => `${String(hour).padStart(2, '0')}h`
 
@@ -30,23 +34,23 @@ export const City = memo(function City({ data, days, models }: { data: Analytics
     const blocks = city(data, days)
     const span = Math.max(1, days.length)
     const room = footprint(span, HOURS)
-    const pad = width < 520 ? PAD / 2 : PAD
-    const scale = Math.max(1, Math.min((width - 2 * pad) / room.width, 30))
+    const scale = Math.max(1, Math.min((width - ROOM.left - ROOM.right) / room.width, 30))
     const most = Math.max(1, ...blocks.map(({ tokens }) => tokens))
     const rise = sqrt([0, most], [0.12, TALLEST])
     // Framed on what stands, not on the tallest a tower could be: the room above is the peak's.
-    const left = pad + HOURS * footprint(0, 1).width * scale
+    const left = ROOM.left + HOURS * footprint(0, 1).width * scale
     const above = Math.max(0, ...blocks.map((block) => -iso(scale).at(block.day + 1, block.hour + 1, rise(block.tokens))[1]))
-    const projection = iso(scale, [left, pad + above])
+    const projection = iso(scale, [left, ROOM.above + above])
     const { at } = projection
     const towers = new Map(blocks.map((block) => [block, prism(projection, block.day + INSET, block.hour + INSET, 1 - 2 * INSET, 1 - 2 * INSET, 0, rise(block.tokens))]))
     const peak = blocks.reduce<Block | undefined>((best, block) => (!best || block.tokens > best.tokens ? block : best), undefined)
     const [peakX, peakY] = peak ? at(peak.day + 0.5, peak.hour + 0.5, rise(peak.tokens)) : [0, 0]
-    const every = Math.max(1, Math.ceil(span / Math.max(1, Math.floor((room.width * scale) / 2 / 46))))
     const label = (x: number, y: number, dx: number, dy: number) => {
       const [px, py] = at(x, y)
       return { x: px + dx, y: py + dy }
     }
+    const named = days.map((at, slot) => ({ at, slot })).filter(spaced(({ slot }) => at(slot, HOURS)[1], APART.days))
+    const hours = [0, 6, 12, 18, 23].filter(spaced((hour) => at(span, hour)[1], APART.hours))
     const drawing = (
       <>
         <polygon points={floor(projection, 0, 0, span, HOURS)} fill="var(--foreground)" fillOpacity={0.025} stroke="var(--border)" />
@@ -61,22 +65,20 @@ export const City = memo(function City({ data, days, models }: { data: Analytics
             <Tower faces={faces} hue={hueOf(models, block.model)} />
           </g>
         ))}
-        {days.map((at, slot) =>
-          slot % every ? null : (
-            <text key={at} {...label(slot + 0.5, HOURS, -6, 14)} textAnchor="end" className="fill-muted-foreground text-[0.625rem]">
-              {day(at)}
-            </text>
-          ),
-        )}
-        {[0, 6, 12, 18, 23].map((hour) => (
+        {named.map(({ at, slot }) => (
+          <text key={at} {...label(slot + 0.5, HOURS, -6, 14)} textAnchor="end" className="fill-muted-foreground text-[0.625rem]">
+            {day(at)}
+          </text>
+        ))}
+        {hours.map((hour) => (
           <text key={hour} {...label(span, hour + 0.5, 6, 12)} className="fill-muted-foreground text-[0.625rem] tabular-nums">
             {clock(hour)}
           </text>
         ))}
         {peak && (
           <g className="pointer-events-none">
-            <line x1={peakX} y1={peakY} x2={peakX} y2={peakY - 18} stroke="var(--primary)" />
-            <text x={peakX} y={peakY - 24} textAnchor="middle" className="fill-primary font-mono text-[0.6875rem] font-semibold" style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}>
+            <line x1={peakX} y1={peakY} x2={peakX} y2={PEAK.line} stroke="var(--primary)" />
+            <text x={clamp(peakX, PEAK.reach, width - PEAK.reach)} y={PEAK.text} textAnchor="middle" className="fill-primary font-mono text-[0.6875rem] font-semibold" style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}>
               {t('analytics.peak', { when: `${day(peak.at)} ${clock(peak.hour)}`, value: compact(peak.tokens) })}
             </text>
           </g>
@@ -87,7 +89,7 @@ export const City = memo(function City({ data, days, models }: { data: Analytics
       head: [t('analytics.day'), t('analytics.hour'), t('analytics.tile.tokens'), t('analytics.calls'), t('analytics.model')],
       rows: blocks.toSorted((one, other) => one.at - other.at).map((block) => [day(block.at), clock(block.hour), block.tokens, block.calls, modelName(block.model)]),
     }
-    return { blocks, towers, drawing, table, height: pad * 2 + above + room.height * scale + 18 }
+    return { blocks, towers, drawing, table, height: ROOM.above + above + room.height * scale + ROOM.below }
   }, [data, days, models, width, show])
   const used = ranked(totalBy(data.tokens, ({ model }) => model, ({ tokens }) => tokens.output))
   const lit = held?.item

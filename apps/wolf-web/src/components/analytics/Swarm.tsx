@@ -82,7 +82,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
                     {t('analytics.median', { span: lasted(median) })}
                   </text>
                   <line x1={longestTurn.x} x2={longestTurn.x} y1={middle + longestTurn.y - longestTurn.r} y2={TOP - 4} stroke="var(--primary)" />
-                  <text x={longestTurn.x - 4} y={TOP - 6} textAnchor="end" className="fill-primary font-mono text-[0.625rem] font-semibold">
+                  <text x={longestTurn.x - 4} y={TOP - 6} textAnchor="end" className="fill-primary font-mono text-[0.625rem] font-semibold" style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}>
                     {t('analytics.longest', { span: lasted(longestTurn.seconds), project: longestTurn.project })}
                   </text>
                 </g>

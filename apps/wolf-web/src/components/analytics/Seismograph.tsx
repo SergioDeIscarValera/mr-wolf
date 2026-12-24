@@ -13,6 +13,7 @@ const LANE = 64
 const LABEL = 112
 const AXIS = 22
 const HOUR = 3600
+const FLAG = 8
 const WOLF = 'var(--primary)'
 const PERSON = 'var(--foreground)'
 // One tremor: up as far as the lines added, down as far as the lines removed, dying away.
@@ -43,7 +44,7 @@ export const Seismograph = memo(function Seismograph({ data }: { data: Analytics
   const last = Math.max(...times) + HOUR
   const narrow = width < 520
   const label = narrow ? 0 : LABEL
-  const x = linear([first, last], [label, Math.max(label + 1, width - 2)])
+  const x = linear([first, last], [label, Math.max(label + 1, width - FLAG)])
   const peak = Math.max(1, ...data.commits.flatMap(({ added, removed }) => [added, removed]))
   const reach = sqrt([0, peak], [0, LANE / 2 - 6])
   const lane = (project: string) => lanes.indexOf(project) * (LANE + (narrow ? 14 : 0)) + (narrow ? 14 : 0) + LANE / 2
