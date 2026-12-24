@@ -173,21 +173,21 @@ def command(pid: int, root: Path = ROOT) -> str:
 def owners(
     parents: Mapping[int, int], marks: Mapping[int, str], roots: Mapping[int, str], wolf: int
 ) -> dict[int, Owner]:
-    """Whose each process is. A mark in its environment says it; without one, it is whose its
-    nearest marked ancestor is, since `sudo` and its like start with an environment of their
-    own. `roots` are processes a session owns without a mark: its terminal. What descends from
-    `wolf` and nothing closer is the deployment's own."""
-    found: dict[int, Owner] = dict.fromkeys(ORIGINS, NOBODY)
+    """Whose each process is: of the sessions its ancestors and itself are marked with, the
+    outermost one's. A session that runs a Wolf of its own, as its tests do, starts engines
+    marked with sessions nobody knows here. A process without a mark is its ancestor's, since
+    `sudo` and its like start with an environment of their own. `roots` are processes a session
+    owns without a mark: its terminal. What descends from `wolf` and no session is the
+    deployment's own."""
+    found = {wolf: Owner(wolf=True)} | dict.fromkeys(ORIGINS, NOBODY)
     for pid in parents:
         chain: list[int] = []
         while pid not in found and len(chain) <= len(parents):
-            if session := marks.get(pid) or roots.get(pid):
-                found[pid] = Owner(session=session)
-            elif pid == wolf:
-                found[pid] = Owner(wolf=True)
-            else:
-                chain.append(pid)
-                pid = parents.get(pid, 0)
+            chain.append(pid)
+            pid = parents.get(pid, 0)
         owner = found.get(pid, NOBODY)
-        found.update(dict.fromkeys(chain, owner))
+        for below in reversed(chain):
+            if not owner.session and (session := marks.get(below) or roots.get(below)):
+                owner = Owner(session=session)
+            found[below] = owner
     return {pid: found[pid] for pid in parents}
