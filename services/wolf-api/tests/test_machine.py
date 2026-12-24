@@ -163,6 +163,26 @@ def test_the_mark_is_a_variable_of_its_own_wherever_it_sits(
     assert mark(7, tmp_path) == found
 
 
+@pytest.mark.parametrize(
+    ("data", "sessions"), [("/srv/one", ["s1"]), ("/srv/two", ["s2"]), (None, ["s3"])]
+)
+def test_the_sessions_of_another_deployment_are_nobodys_here(
+    tmp_path: Path, data: str | None, sessions: list[str]
+) -> None:
+    machine(tmp_path, busy=0, idle=0, received=0)
+    for pid, environment in {
+        10: f"WOLF_DATA_DIR=/srv/one\0{MARK}=s1\0",
+        20: f"{MARK}=s2\0WOLF_DATA_DIR=/srv/two\0",
+        30: f"{MARK}=s3\0",
+    }.items():
+        process(tmp_path, pid, "claude", 1, ticks=0, pages=10)
+        write(tmp_path / f"proc/{pid}/environ", environment)
+    reading = Machine({}, None, wolf=WOLF, root=tmp_path, data=data).read({})
+    assert [load.session for load in reading.sessions] == sessions
+    # Still listed among the processes of the machine, as anybody else's.
+    assert len(reading.processes) == 3
+
+
 def test_a_second_reading_tells_what_the_machine_and_each_session_did_since_the_first(
     tmp_path: Path,
 ) -> None:

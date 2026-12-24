@@ -71,8 +71,10 @@ class Machine:
         wolf: int | None = None,
         root: Path = ROOT,
         clock: Callable[[], float] = time.monotonic,
+        data: str | None = None,
     ) -> None:
         self._root, self._group, self._wolf = root, group, wolf or os.getpid()
+        self._data = data
         self._clock = clock
         self._model = system.cpu_model(root)
         self._sensor = system.cpu_sensor(root)
@@ -142,7 +144,7 @@ class Machine:
         self._described = {key: told for key, told in self._described.items() if key in alive}
         for task in tasks:
             if task.key not in self._marks:
-                self._marks[task.key] = processes.mark(task.pid, self._root)
+                self._marks[task.key] = processes.mark(task.pid, self._root, self._data)
         return {task.pid: mark for task in tasks if (mark := self._marks[task.key])}
 
     def _cpu(self, now: Counters, before: Counters) -> CpuReading:

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -69,7 +70,8 @@ def _machine(settings: Settings) -> Machine:
         group: Path | None = memory.own()
     except OSError:
         group = None
-    return Machine(places, group)
+    # As its processes inherit it, before it is resolved.
+    return Machine(places, group, data=os.environ.get("WOLF_DATA_DIR"))
 
 
 def create_app(

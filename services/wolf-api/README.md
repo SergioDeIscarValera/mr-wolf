@@ -83,7 +83,8 @@ take it skips the ones it missed.
   when an ancestor does: `sudo` and its like start with an environment of their own. Of
   several marks the outermost counts, so the sessions of a Wolf that a session runs, as its
   tests do, are that session's and not closed ones. What runs in the terminal of a session
-  is the session's too.
+  is the session's too. A process whose `WOLF_DATA_DIR` is not this deployment's belongs to
+  another one of the machine: it is listed as nobody's here, never as a closed session's.
   The rest of what the deployment started, its browser and itself, is the deployment's.
 - **CPU** is counted in cores, as `top` does: 1.0 is one core busy for the whole second.
 - **Sleeping processes** that are neither a session's nor the deployment's are asked again
