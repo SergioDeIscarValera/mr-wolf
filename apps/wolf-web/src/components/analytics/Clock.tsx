@@ -89,7 +89,7 @@ export const Clock = memo(function Clock({ data, now }: { data: Analytics; now: 
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.clock')} width={width} height={height} className="block" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.clock')} width={width} height={height} className="block overflow-visible" onPointerLeave={hide}>
               {pieces.map(({ cell, faces }) => {
                 const current = cell.day === today && cell.hour === Math.floor(hourNow)
                 return (

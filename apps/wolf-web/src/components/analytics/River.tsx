@@ -81,7 +81,7 @@ export const River = memo(function River({ data, days, models }: { data: Analyti
               {hovered !== undefined && <line x1={x(hovered)} x2={x(hovered)} y1={0} y2={HEIGHT} stroke="var(--foreground)" strokeOpacity={0.6} />}
               {days.map((at, slot) =>
                 slot % every ? null : (
-                  <text key={at} x={x(slot)} y={HEIGHT + 14} textAnchor={slot === 0 ? 'start' : 'middle'} className="fill-muted-foreground text-[0.625rem]">
+                  <text key={at} x={x(slot)} y={HEIGHT + 14} textAnchor={slot === 0 ? 'start' : slot === days.length - 1 ? 'end' : 'middle'} className="fill-muted-foreground text-[0.625rem]">
                     {day(at)}
                   </text>
                 ),
