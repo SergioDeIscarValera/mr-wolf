@@ -4,6 +4,15 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.19.2 (2026-12-24)
+
+The API holds the memory it uses, not the most it ever used.
+
+- **Memory goes back to the machine.** Opening several long conversations at
+  once left the API holding all it took to read them, for as long as it ran.
+  What it no longer uses is now returned every ten seconds. With the same work
+  on 76 sessions, it rests at 123 MB where it stayed at 439.
+
 ## v0.19.1 (2026-12-24)
 
 The analytics and the usage, read well on a phone.

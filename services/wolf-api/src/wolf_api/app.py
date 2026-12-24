@@ -31,7 +31,8 @@ from wolf_contracts.api import DiskRole
 log = logging.getLogger(__name__)
 
 
-# How often, in seconds, the sessions are looked over for an engine to let go.
+# How often, in seconds, the sessions are looked over for an engine to let go, and the memory
+# the API freed is given back.
 TICK = 10
 
 
@@ -54,6 +55,7 @@ async def _rest(wolf: Context, after: float) -> None:
         await asyncio.sleep(TICK)
         await let_go(wolf.registry, after, memory.taken())
         await closing.close_abandoned(wolf)
+        memory.give_back()
 
 
 def _machine(settings: Settings) -> Machine:
