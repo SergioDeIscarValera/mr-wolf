@@ -80,8 +80,11 @@ control group of the deployment, and sends the newest reading to each watcher: o
 take it skips the ones it missed.
 
 - **Whose a process is.** A process is a session's when it carries `WOLF_SESSION=<id>`, or
-  when its nearest ancestor that does is the session's: `sudo` and its like start with an
-  environment of their own. What runs in the terminal of a session is the session's too.
+  when an ancestor does: `sudo` and its like start with an environment of their own. Of
+  several marks the outermost counts, so the sessions of a Wolf that a session runs, as its
+  tests do, are that session's and not closed ones. What runs in the terminal of a session
+  is the session's too. A process whose `WOLF_DATA_DIR` is not this deployment's belongs to
+  another one of the machine: it is listed as nobody's here, never as a closed session's.
   The rest of what the deployment started, its browser and itself, is the deployment's.
 - **CPU** is counted in cores, as `top` does: 1.0 is one core busy for the whole second.
 - **Sleeping processes** that are neither a session's nor the deployment's are asked again

@@ -88,12 +88,25 @@ def machine(root: Path, busy: int, idle: int, received: int) -> None:
         (40, NOBODY),
     ],
 )
-def test_a_process_is_whose_its_mark_or_its_nearest_marked_ancestor_says(
-    pid: int, owner: Owner
-) -> None:
+def test_a_process_is_whose_its_mark_or_its_marked_ancestor_says(pid: int, owner: Owner) -> None:
     parents = {WOLF: 1, 10: WOLF, 11: 10, 12: 11, 20: WOLF, 21: 20, 30: WOLF, 40: 1}
     found = owners(parents, {10: "s1"}, {20: "s2"}, WOLF)
     assert found[pid] == owner
+
+
+def test_the_sessions_of_a_wolf_that_a_session_runs_are_that_sessions() -> None:
+    # An engine of s1 (10) runs the tests of a wolf (11), whose own engine (12) carries the
+    # mark of a session only that wolf knows.
+    parents = {WOLF: 1, 10: WOLF, 11: 10, 12: 11, 13: 12}
+    marks = {10: "s1", 11: "s1", 12: "nested", 13: "nested"}
+    outside = owners(parents, marks, {}, WOLF)
+    assert outside == {WOLF: Owner(wolf=True)} | dict.fromkeys((10, 11, 12, 13), Owner("s1"))
+    # The wolf inside tells its sessions from itself, whoever runs it.
+    inside = owners(parents, marks, {}, 11)
+    assert inside[11] == Owner(wolf=True)
+    assert inside[12] == inside[13] == Owner("nested")
+    # Left behind by the wolf that started it, it is a closed session's again.
+    assert owners({12: 1, 13: 12}, marks, {}, WOLF)[13] == Owner("nested")
 
 
 def test_parents_that_loop_into_each_other_are_nobodys_and_end() -> None:
@@ -148,6 +161,26 @@ def test_the_mark_is_a_variable_of_its_own_wherever_it_sits(
 ) -> None:
     write(tmp_path / "proc/7/environ", environment)
     assert mark(7, tmp_path) == found
+
+
+@pytest.mark.parametrize(
+    ("data", "sessions"), [("/srv/one", ["s1"]), ("/srv/two", ["s2"]), (None, ["s3"])]
+)
+def test_the_sessions_of_another_deployment_are_nobodys_here(
+    tmp_path: Path, data: str | None, sessions: list[str]
+) -> None:
+    machine(tmp_path, busy=0, idle=0, received=0)
+    for pid, environment in {
+        10: f"WOLF_DATA_DIR=/srv/one\0{MARK}=s1\0",
+        20: f"{MARK}=s2\0WOLF_DATA_DIR=/srv/two\0",
+        30: f"{MARK}=s3\0",
+    }.items():
+        process(tmp_path, pid, "claude", 1, ticks=0, pages=10)
+        write(tmp_path / f"proc/{pid}/environ", environment)
+    reading = Machine({}, None, wolf=WOLF, root=tmp_path, data=data).read({})
+    assert [load.session for load in reading.sessions] == sessions
+    # Still listed among the processes of the machine, as anybody else's.
+    assert len(reading.processes) == 3
 
 
 def test_a_second_reading_tells_what_the_machine_and_each_session_did_since_the_first(
