@@ -4,6 +4,25 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.19.1 (2026-12-24)
+
+The analytics and the usage, read well on a phone.
+
+- **What a finger presses stays.** The box of a chart and the limits of the
+  usage bars were gone as soon as they showed. They stay until something else is
+  pressed. A finger slid across a chart reads it point by point, and one that
+  scrolls the page leaves the reading alone.
+- **A cloned repository no longer squeezes the charts.** Its old commits
+  stretched the days of the city and the river back to the first of them. Those
+  days are now the ones the agents worked in; the seismograph still shows every
+  commit.
+- **Names, dates and hours stay in their card** and off one another, on a phone
+  above all. The podium takes the width there is, and the column that is read no
+  longer fades with the rest.
+- **Only the charts in sight are drawn again** when the range or the data
+  changes. On a phone the change shows about four times sooner, and the page
+  takes a quarter less memory.
+
 ## v0.19.0 (2026-12-24)
 
 The browser of the server in the hand as if it were one's own, and a health and
