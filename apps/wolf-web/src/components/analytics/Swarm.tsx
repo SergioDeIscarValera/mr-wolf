@@ -15,6 +15,7 @@ import { lasted } from '@/lib/time'
 const LEAST = 120
 const AXIS = 22
 const TOP = 36
+const nameOf = ({ session, at }: TurnRecord) => `${session}-${at}`
 const MARKS = [1, 10, 60, 600, 3600, 4 * 3600]
 
 /**
@@ -24,7 +25,7 @@ const MARKS = [1, 10, 60, 600, 3600, 4 * 3600]
  */
 export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; models: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, over, drawing } = useHover<TurnRecord>()
+  const { held, drawing } = useHover()
   const { x, dots, height, middle, median, longest, longestTurn, table } = useMemo(() => {
     const longest = Math.max(60, ...data.turns.map(({ seconds }) => seconds))
     const x = log([1, longest * 1.2], [10, Math.max(11, width - 10)])
@@ -43,7 +44,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
     return { x, dots, height, middle, median, longest, longestTurn, table }
   }, [data.turns, width])
   const used = ranked(totalBy(data.turns, ({ model }) => model, () => 1))
-  const lit = held?.item
+  const lit = held && dots.find((dot) => nameOf(dot) === held.mark)
   return (
     <Panel chapter={9} title={t('analytics.swarm')} table={table}>
       <Legend items={used.map((model) => ({ label: modelName(model), colour: hueOf(models, model) }))} />
@@ -62,7 +63,7 @@ export const Swarm = memo(function Swarm({ data, models }: { data: Analytics; mo
                 </g>
               ))}
               {dots.map((dot) => (
-                <g key={`${dot.session}-${dot.at}`} {...over(dot)}>
+                <g key={nameOf(dot)} data-mark={nameOf(dot)}>
                   <circle cx={dot.x} cy={middle + dot.y} r={dot.r + 4} fill="transparent" />
                   <circle
                     cx={dot.x}
