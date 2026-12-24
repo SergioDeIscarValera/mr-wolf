@@ -11,13 +11,11 @@ import { sqrt } from '@/lib/analytics/scale'
 import { groupBy, ranked, tokenSum, totalBy } from '@/lib/analytics/slice'
 import { t } from '@/lib/i18n'
 
-const SHOWN = 10
-const NARROW = 6
-const STEP = 1.7
+// How many columns, how far apart, and the room about them: its edge, and the names at their feet.
+const WIDE = { shown: 10, step: 1.7, pad: 24, names: 92, letters: 18 }
+const NARROW = { shown: 6, step: 2.2, pad: 8, names: 72, letters: 14 }
 const TALLEST = 7
 const HIGHEST = 230
-const PAD = 24
-const LABELS = 92
 
 interface Column {
   project: string
@@ -41,7 +39,7 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
   const commits = totalBy(data.commits, ({ project }) => project, ({ commits }) => commits)
   const pulls = totalBy(data.pulls, ({ project }) => project, () => 1)
   const columns: Column[] = ranked(totals)
-    .slice(0, SHOWN)
+    .slice(0, WIDE.shown)
     .map((project) => {
       const spent = totalBy(byProject.get(project) ?? [], ({ model }) => model, ({ tokens }) => tokenSum(tokens))
       const total = totals.get(project) ?? 0
@@ -61,17 +59,17 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
       }
     })
   const narrow = width < 520
-  const shown = narrow ? columns.slice(0, NARROW) : columns
-  const step = narrow ? 2.2 : STEP
+  const { step, pad, names, letters, shown: fit } = narrow ? NARROW : WIDE
+  const shown = columns.slice(0, fit)
   const length = Math.max(1, shown.length * step)
   const room = footprint(length, 1)
-  const scale = Math.max(1, Math.min((width - 2 * PAD - LABELS) / room.width, 48))
+  const scale = Math.max(1, Math.min((width - 2 * pad - names) / room.width, 48))
   const most = Math.max(1, ...columns.map(({ total }) => total))
   const rise = sqrt([0, most], [0.2, Math.min(TALLEST, HIGHEST / scale)])
-  const above = PAD + 18 + Math.max(0, ...shown.map(({ total }, index) => -iso(scale).at(index * step, 0, rise(total))[1]))
-  const projection = iso(scale, [PAD + LABELS + footprint(0, 1).width * scale, above])
+  const above = pad + 18 + Math.max(0, ...shown.map(({ total }, index) => -iso(scale).at(index * step, 0, rise(total))[1]))
+  const projection = iso(scale, [pad + names + footprint(0, 1).width * scale, above])
   const { at } = projection
-  const height = above + room.height * scale + LABELS
+  const height = above + room.height * scale + names
   const used = ranked(totalBy(data.tokens, ({ model }) => model, ({ tokens }) => tokenSum(tokens)))
   const table = {
     head: [t('analytics.project'), t('analytics.tile.tokens'), t('analytics.commits'), t('analytics.tile.pulls')],
@@ -110,7 +108,7 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
                     </text>
                     <g transform={`rotate(-30 ${baseX - 4} ${baseY + 10})`} className="pointer-events-none">
                       <text x={baseX - 4} y={baseY + 10} textAnchor="end" className="fill-foreground text-[0.6875rem]">
-                        {column.project.length > 18 ? `${column.project.slice(0, 17)}…` : column.project}
+                        {column.project.length > letters ? `${column.project.slice(0, letters - 1)}…` : column.project}
                       </text>
                       {!narrow && (column.commits > 0 || column.pulls > 0) && (
                         <text x={baseX - 4} y={baseY + 22} textAnchor="end" className="fill-muted-foreground font-mono text-[0.5625rem]">
