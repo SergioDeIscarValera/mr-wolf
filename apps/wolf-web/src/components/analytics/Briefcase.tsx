@@ -33,7 +33,7 @@ interface Kind {
  */
 export const Briefcase = memo(function Briefcase({ data, extensions }: { data: Analytics; extensions: Map<string, string> }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<Kind>()
+  const { held, over, drawing } = useHover<Kind>()
   const written = totalBy(data.files, ({ extension }) => extension, ({ written }) => written)
   const edited = totalBy(data.files, ({ extension }) => extension, ({ edited }) => edited)
   const touched = totalBy(data.files, ({ extension }) => extension, ({ written, edited }) => written + edited)
@@ -60,7 +60,7 @@ export const Briefcase = memo(function Briefcase({ data, extensions }: { data: A
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.briefcase')} width={width} height={height} className="block" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.briefcase')} width={width} height={height} className="block" {...drawing}>
               {blocks.map(({ item, x, y, width: wide, depth }) => {
                 const hue = hueOf(extensions, item.extension)
                 const tall = rise(item)
@@ -68,7 +68,7 @@ export const Briefcase = memo(function Briefcase({ data, extensions }: { data: A
                 const [labelX, labelY] = projection.at(x + wide / 2, y + depth / 2, tall)
                 const roomy = Math.min(wide, depth) * scale > 34
                 return (
-                  <g key={item.extension} onPointerMove={(event) => show(item, event)} opacity={lit && lit !== item ? 0.4 : 1} className="rise-up transition-opacity duration-200">
+                  <g key={item.extension} {...over(item)} opacity={lit && lit !== item ? 0.4 : 1} className="rise-up transition-opacity duration-200">
                     <polygon points={faces.left} style={{ fill: shade(hue, 35) }} />
                     <polygon points={faces.right} style={{ fill: shade(hue, 58) }} />
                     <polygon points={faces.top} style={{ fill: hue }} />

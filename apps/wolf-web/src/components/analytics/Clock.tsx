@@ -41,7 +41,7 @@ const clock = (hour: number) => `${String(hour).padStart(2, '0')}h`
  */
 export const Clock = memo(function Clock({ data, now }: { data: Analytics; now: number }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const { held, show, hide } = useHover<Cell>()
+  const { held, over, drawing } = useHover<Cell>()
   const { names, pieces, at, height, peak, tint, table } = useMemo(() => {
     const { calls, replies } = week(data)
     const names = weekdays()
@@ -89,11 +89,11 @@ export const Clock = memo(function Clock({ data, now }: { data: Analytics; now: 
           <Empty />
         ) : (
           <Chart>
-            <svg role="img" aria-label={t('analytics.clock')} width={width} height={height} className="block overflow-visible" onPointerLeave={hide}>
+            <svg role="img" aria-label={t('analytics.clock')} width={width} height={height} className="block overflow-visible" {...drawing}>
               {pieces.map(({ cell, faces }) => {
                 const current = cell.day === today && cell.hour === Math.floor(hourNow)
                 return (
-                  <g key={`${cell.day}:${cell.hour}`} onPointerMove={(event) => show(cell, event)} opacity={lit && lit !== cell ? 0.55 : 1} className="rise-up">
+                  <g key={`${cell.day}:${cell.hour}`} {...over(cell)} opacity={lit && lit !== cell ? 0.55 : 1} className="rise-up">
                     {faces.walls.map((wall, index) => (
                       <polygon key={index} points={wall} style={{ fill: shade(tint(cell), index === 3 ? 40 : 60) }} />
                     ))}
