@@ -1,11 +1,15 @@
-"""How much of the memory the deployment may hold is taken."""
+"""How much of the memory the deployment may hold is taken, and giving back what is not used."""
 
+import contextlib
+import ctypes
 from dataclasses import dataclass
 from pathlib import Path
 
 GROUPS = Path("/sys/fs/cgroup")
 # The share of its memory a deployment may hold before its idle engines go at once.
 SHORT = 0.8
+# `M_ARENA_MAX` of malloc.h.
+ARENA_MAX = -8
 
 
 @dataclass(frozen=True)
@@ -60,3 +64,17 @@ def taken(group: Path | None = None) -> float:
     except OSError:
         return 0.0
     return found.memory / found.limit if found and found.limit else 0.0
+
+
+def share_one_heap() -> None:
+    """Has every thread allocate from one heap. By default glibc opens more as threads compete,
+    and each keeps the most it ever held. Before the first thread starts, or it has its own."""
+    with contextlib.suppress(AttributeError):
+        ctypes.CDLL(None).mallopt(ARENA_MAX, 1)
+
+
+def give_back() -> None:
+    """Returns to the machine what was freed, which glibc keeps for itself otherwise. Another C
+    library has no such call, and nothing is done there."""
+    with contextlib.suppress(AttributeError):
+        ctypes.CDLL(None).malloc_trim(0)

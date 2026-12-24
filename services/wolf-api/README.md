@@ -158,6 +158,11 @@ The transcript is never held in memory: a stream sends the lines of the file as
 they are, read off the event loop, and goes on from the byte it reached. Only
 without a data directory, where there is no file, does a session keep its frames.
 
+What it takes to send one is given back. glibc keeps what a program frees, and
+opens a heap for each thread that competes for one: `memory` holds every thread
+to a single heap, and every ten seconds returns what is free in it. On another C
+library neither is done.
+
 A session says two things for whoever is not looking at it. It is `unread`
 while its transcript is longer than what a stream has carried to somebody:
 an open stream is a person reading. It is `waiting` while a permission or a

@@ -1,8 +1,16 @@
+import os
+import platform
+import subprocess
+import sys
+import threading
 from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
 
 from wolf_agent.engine import SessionSpec
 from wolf_agent.fake import FakeEngine
-from wolf_api import memory
+from wolf_api import app, memory
 from wolf_api.app import let_go
 from wolf_api.registry import MemoryRegistry
 from wolf_api.sessions import LiveSession
@@ -47,3 +55,56 @@ async def test_short_of_memory_every_idle_engine_goes_before_its_time() -> None:
     assert working.state == "busy"
     for session in registry.all():
         await session.close()
+
+
+# The service as it starts, then threads that read a lot at once, as streams do. It prints the
+# megabytes it holds before them, and after giving back.
+WORK = """
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
+
+from wolf_api import main, memory
+
+def held():
+    return int(re.search(r"VmRSS:\\s+(\\d+)", Path("/proc/self/status").read_text())[1]) // 1024
+
+def read(_):
+    together.wait()
+    for _ in range(5):
+        lines = [b"x" * (600 + n % 3000) for n in range(8000)]
+        together.wait()
+    return len(b"".join(lines))
+
+main.app()
+before, together = held(), Barrier(8)
+with ThreadPoolExecutor(8) as threads:
+    list(threads.map(read, range(8)))
+memory.give_back()
+print(before, held())
+"""
+
+
+@pytest.mark.skipif(platform.libc_ver()[0] != "glibc", reason="only glibc is told to")
+def test_what_many_threads_read_at_once_goes_back_to_the_machine(tmp_path: Path) -> None:
+    env = {name: value for name, value in os.environ.items() if not name.startswith("WOLF_")}
+    done = subprocess.run(  # noqa: S603 -- the script above
+        [sys.executable, "-c", WORK],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env | {"WOLF_PROJECTS_ROOT": str(tmp_path)},
+    )
+    before, after = map(int, done.stdout.split())
+    assert after - before < 20
+
+
+def test_memory_is_given_back_while_the_service_runs(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = threading.Event()
+    monkeypatch.setattr(memory, "give_back", given.set)
+    monkeypatch.setattr(app, "TICK", 0)
+    with TestClient(client.app):
+        assert given.wait(5)
