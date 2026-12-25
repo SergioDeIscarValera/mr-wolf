@@ -4,6 +4,23 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.22.0 (2026-12-26)
+
+Your phone tells you when the agent needs you, with the page closed.
+
+- **What is worth telling.** A question or a permission that waits for you, a
+  turn that ended, failed or was stopped by a limit, a scheduled job, and a disk
+  nearly full. Each device chooses which, under "Notices" in the sidebar.
+- **Never what you are looking at.** A session open in front of you says
+  nothing. If the connection drops, what ended meanwhile is told all the same.
+- **Private and free.** A notice goes through the push service of your browser,
+  encrypted: only your device reads it. No account and no new package. It needs
+  HTTPS. An iPhone asks for the page on its home screen first, and Brave for its
+  push messaging to be turned on.
+- **Less memory.** Films and sounds cut short over HTTPS no longer pile up in
+  the memory of the service: after 120 of them it held 205 MB, and now 95. At
+  rest it takes a little less than before, with the notices in it.
+
 ## v0.21.0 (2026-12-25)
 
 Talk to the agent: what you say is written in the message as you say it.
