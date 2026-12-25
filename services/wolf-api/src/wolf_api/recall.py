@@ -4,7 +4,6 @@ from collections.abc import Iterable
 
 from wolf_contracts.api import Frame, Rewound
 from wolf_contracts.engine import (
-    Media,
     MediaShared,
     Prompt,
     PromptTaken,
@@ -19,8 +18,8 @@ class Recalled:
 
     def __init__(self, frames: Iterable[Frame]) -> None:
         self.count = 0
-        # What each media is, by its id.
-        self.media: dict[str, Media] = {}
+        # What each media is as its JSON, which takes less than the object, by its id.
+        self.media: dict[str, str] = {}
         self.first_prompt: str | None = None
         # The engine session the conversation goes on in: the last one started, or the one of a
         # version brought back after it.
@@ -36,7 +35,7 @@ class Recalled:
     def _add(self, frame: Frame) -> None:
         event = frame.event
         if isinstance(event, Prompt | ToolResult | MediaShared):
-            self.media |= {media.id: media for media in event.media if media.id}
+            self.media |= {media.id: media.model_dump_json() for media in event.media if media.id}
         match event:
             case Prompt(text=text, queued=queued, id=prompt):
                 if self.first_prompt is None:
