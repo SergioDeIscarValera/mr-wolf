@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -56,3 +58,12 @@ def test_the_devices_and_the_key_they_trust_outlive_the_process(tmp_path: Path) 
     assert list(after.telling("finished", "s1")) == ["a-phone"]
     assert not after.telling("finished", "s2")
     assert after.telling("jobs", "s2")
+
+
+def test_a_service_nobody_asked_for_notices_does_not_carry_what_seals_them() -> None:
+    loaded = "import sys, wolf_api.main; print(*sys.modules)"
+    said = subprocess.run(  # noqa: S603 -- the line above
+        [sys.executable, "-c", loaded], capture_output=True, text=True, check=True
+    )
+    assert "wolf_api.push.herald" in said.stdout.split()
+    assert not {"jwt", "cryptography.hazmat.primitives.asymmetric.ec"} & {*said.stdout.split()}
