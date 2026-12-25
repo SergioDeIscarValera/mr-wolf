@@ -43,6 +43,8 @@ class Settings:
     secret: str | None = None
     # Whether each session has a terminal of this machine for the person to type in.
     terminal: bool = True
+    # Whether what the person says is turned into text, by a model on this machine.
+    voice: bool = False
     # Who signs every commit of a session beside the person. None: nobody.
     coauthor: str | None = COAUTHOR
 
@@ -82,6 +84,7 @@ class Settings:
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
             terminal=_switch("WOLF_TERMINAL", env.get("WOLF_TERMINAL") or "on"),
+            voice=_switch("WOLF_VOICE", env.get("WOLF_VOICE") or "off"),
             coauthor=COAUTHOR
             if _switch("WOLF_COAUTHOR", env.get("WOLF_COAUTHOR") or "on")
             else None,

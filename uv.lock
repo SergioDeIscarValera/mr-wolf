@@ -965,6 +965,7 @@ dependencies = [
     { name = "websockets" },
     { name = "wolf-agent" },
     { name = "wolf-contracts" },
+    { name = "wolf-voice" },
 ]
 
 [package.metadata]
@@ -974,6 +975,7 @@ requires-dist = [
     { name = "websockets", specifier = "==17.4" },
     { name = "wolf-agent", editable = "services/wolf-agent" },
     { name = "wolf-contracts", editable = "contracts" },
+    { name = "wolf-voice", editable = "services/wolf-voice" },
 ]
 
 [[package]]

@@ -165,6 +165,17 @@ whoever is logged in can take it over when the agent is not at work on it. A
 browser named in `WOLF_BROWSERS` that the server does not open is driven the
 same, but is not shown.
 
+## Voice
+
+Set `WOLF_VOICE=on` and run `./wolf up`: it fetches a speech model once, 640 MB
+in `~/.cache/mr-wolf`, and the chat gets a microphone. What a person says is
+written down as they say it, by the machine itself: no service, nothing to pay,
+and the sound is not kept. A browser gives its microphone only to a page over
+[HTTPS](#https) or on localhost, so the button shows nowhere else.
+
+Without the model, because the machine could not reach it for instance, the
+rest starts as always and `./wolf up` says so.
+
 ## Settings
 
 `infra/.env`, copied from [`.env.example`](.env.example) and never committed.

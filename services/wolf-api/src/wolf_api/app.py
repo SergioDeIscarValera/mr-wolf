@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
-from wolf_api import closing, console, errors, memory, routes, runs, stream, view
+from wolf_api import closing, console, dictation, errors, memory, routes, runs, stream, view
 from wolf_api.analytics.analyst import Analyst
 from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
@@ -28,6 +28,8 @@ from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
 from wolf_contracts.api import DiskRole
+from wolf_voice import model
+from wolf_voice.transcriber import Transcriber
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +83,7 @@ def create_app(
     jobs: Jobs | None = None,
     browser: ManagedBrowser | None = None,
     terminals: Terminals | None = None,
+    voice: Transcriber | None = None,
 ) -> FastAPI:
     data = settings.data_dir
     if registry is None and data is not None:
@@ -101,6 +104,11 @@ def create_app(
         terminals = Terminals()
     elif terminals is None:
         log.warning("no terminal for the sessions: this machine has no setsid")
+    if voice is None and settings.voice:
+        if model.installed(model.folder()):
+            voice = Transcriber()
+        else:
+            log.warning("no voice: the speech model is not on this machine, run `./wolf up`")
     archive = Archive(data / "archive.json" if data else None)
     analyst = Analyst(engine, settings)
     machine = Watch(lambda: _machine(settings), terminals.shells if terminals else dict)
@@ -116,6 +124,7 @@ def create_app(
         workspaces,
         browser,
         terminals,
+        voice,
         archive,
     )
     sessions = registry
@@ -153,6 +162,8 @@ def create_app(
             await browser.close()
         if terminals is not None:
             await terminals.close_all()
+        if voice is not None:
+            await voice.close()
         await workspaces.clear()
 
     app = FastAPI(title="Mr. Wolf", lifespan=lifespan)
@@ -163,5 +174,6 @@ def create_app(
     app.include_router(stream.router)
     app.include_router(view.router)
     app.include_router(console.router)
+    app.include_router(dictation.router)
     app.include_router(machine_stream.router)
     return app

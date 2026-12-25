@@ -354,6 +354,8 @@ class Options(Message):
     watchable: bool = False
     # Whether a session has a terminal on this machine for the person to type in.
     terminal: bool = False
+    # Whether this machine turns what the person says into text.
+    voice: bool = False
 
 
 class Rewound(Message):
@@ -680,6 +682,13 @@ class TerminalWritten(Message):
     written: bool
 
 
+class Transcript(Message):
+    """All that was said so far in a dictation. Its end may still read otherwise, until `done`."""
+
+    text: str
+    done: bool = False
+
+
 class _FieldsUntitled(GenerateJsonSchema):
     """A title on every field becomes a type of its own in generated code."""
 
@@ -705,6 +714,7 @@ def schema() -> dict[str, Any]:
         BrowserCursor,
         BrowserStatus,
         TerminalWritten,
+        Transcript,
         Options,
         RewindRequest,
         VersionRequest,
