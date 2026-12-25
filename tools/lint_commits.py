@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 TYPES = ("feat", "fix", "docs", "test", "refactor", "perf", "build", "ci", "chore", "revert")
-SCOPES = ("web", "api", "agent", "libs", "database", "contracts", "infra", "tools", "repo")
+SCOPES = ("web", "api", "agent", "voice", "libs", "database", "contracts", "infra", "tools", "repo")
 SUBJECT_LENGTH = range(10, 73)
 
 HEADER = re.compile(r"^(?P<type>[a-z]+)\((?P<scope>[a-z-]+)\)!?: (?P<subject>.+)$")
