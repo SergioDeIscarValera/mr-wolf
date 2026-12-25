@@ -36,6 +36,8 @@ const handlers = () => ({
   onRenameSession: vi.fn(),
   onArchive: vi.fn(),
   onArchiveSession: vi.fn(),
+  noticed: false,
+  onNotices: vi.fn(),
 })
 
 function sidebar() {
