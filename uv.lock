@@ -960,7 +960,9 @@ name = "wolf-api"
 version = "0.1.0"
 source = { editable = "services/wolf-api" }
 dependencies = [
+    { name = "cryptography" },
     { name = "fastapi" },
+    { name = "pyjwt" },
     { name = "uvicorn" },
     { name = "websockets" },
     { name = "wolf-agent" },
@@ -970,7 +972,9 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = "==50.0.2" },
     { name = "fastapi", specifier = "==0.165.0" },
+    { name = "pyjwt", specifier = "==2.15.1" },
     { name = "uvicorn", specifier = "==0.54.0" },
     { name = "websockets", specifier = "==17.4" },
     { name = "wolf-agent", editable = "services/wolf-agent" },
