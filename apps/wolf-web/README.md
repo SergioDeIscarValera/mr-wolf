@@ -42,9 +42,12 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/hooks/useRemote.ts`, `src/hooks/useHand.ts` | The browser of the server: its picture and what it says, and the hand of the person on it |
 | `src/lib/voice/` | The microphone (`microphone`), its sound at the rate the server hears (`resample`, in the thread of `tap.worklet`) and what is said with it (`dictate`) |
 | `src/hooks/useDictation.ts` | What the person says, as text while they say it |
+| `src/lib/notices/` | What runs with no page open (`sw`), a notice as the device shows it (`shown`) and signing up for them (`push`) |
+| `src/lib/look.ts` | Whether somebody is there to see the page |
+| `src/hooks/useNotices.ts` | The notices of this device: whether it gets them, of what, and what keeps it from them |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
 | `src/hooks/useWhole.ts` | A tool call and its result with all they said, read when one is opened |
-| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
+| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look
@@ -109,6 +112,21 @@ finds the text in the message when they come back. The screen of a phone is
 kept on meanwhile. A microphone left open closes by itself after ten minutes,
 and what it heard stays written.
 
+## Notices
+
+"Notices", under the list of sessions, has the server tell this device what
+happens while nobody looks: [what and when](../../services/wolf-api/README.md#notices).
+The chat offers it once, the first time a session works. A press on a notice
+opens its session in the page there is, or in a new one, and a session looked at
+takes its notice away.
+
+A page is looked at while it is in sight and, under a mouse, while the last
+sign of its person is less than a minute old.
+
+`sw.ts` is built to `/sw.js`, outside `assets/`: a service worker speaks only
+for the addresses under its own. `manifest.json` lets a phone keep the page on
+its home screen, which an iPhone asks for before it gives any notice.
+
 ## Cost
 
 A transcript grows one frame at a time, so the screen is built to pay for one
@@ -137,6 +155,12 @@ visit loads is the chat and the list of sessions.
   by its code stays in English, and so does the reason a turn was refused.
 - What is said to a microphone reaches the message a second or two late, and its
   last words may change until the person is done.
+- Notices need HTTPS, or localhost, and the push service of the browser. Brave
+  comes with it off: "Use Google services for push messaging", in
+  `brave://settings/privacy`. The page says so when it is refused.
+- What a device is told is kept in this browser (`localStorage`,
+  `wolf.notices`): clearing it signs the device up again as a new one, and the
+  old one is forgotten when its service says it is gone.
 - A project is binned, not erased: it moves to `.trash` under the projects
   root, and nothing in the web brings it back or empties that folder.
 - A project or a session archived leaves the list for the Archived section
