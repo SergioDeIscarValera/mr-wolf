@@ -277,6 +277,7 @@ async def options(wolf: Wolf) -> Options:
         browser=wolf.settings.default_browser,
         watchable=wolf.browser is not None,
         terminal=wolf.terminals is not None,
+        voice=wolf.voice is not None,
     )
 
 

@@ -19,6 +19,7 @@ from wolf_api.registry import SessionRegistry
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
+from wolf_voice.transcriber import Transcriber
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,8 @@ class Context:
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, when the deployment gives them one.
     terminals: Terminals | None = None
+    # What hears the person, when the deployment has a model for it.
+    voice: Transcriber | None = None
     archive: Archive = field(default_factory=Archive)
     attempts: auth.Attempts = field(default_factory=auth.Attempts)
 
