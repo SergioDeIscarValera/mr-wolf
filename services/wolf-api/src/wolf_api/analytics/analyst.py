@@ -32,15 +32,19 @@ class Analyst:
         )
         self._commits = Commits(settings.coauthor, data / "commits.json" if data else None)
         self._fresh, self._clock = fresh, clock
-        self._last: Analytics | None = None
+        # As its JSON, which every page is sent and takes less than the objects.
+        self._last = b""
+        self._gathered_at = 0.0
         self._lock = asyncio.Lock()
 
-    async def analytics(self) -> Analytics:
+    async def analytics(self) -> bytes:
+        """The `Analytics` of now, or of a moment ago, as JSON."""
         async with self._lock:
-            last = self._last
-            if last is None or self._clock() - last.generated_at >= self._fresh:
-                last = self._last = await self._gather()
-            return last
+            if not self._last or self._clock() - self._gathered_at >= self._fresh:
+                gathered = await self._gather()
+                self._last = gathered.model_dump_json().encode()
+                self._gathered_at = gathered.generated_at
+            return self._last
 
     async def _gather(self) -> Analytics:
         root: Path = self._settings.projects_root
