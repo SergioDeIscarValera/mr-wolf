@@ -4,6 +4,22 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.20.0 (2026-12-25)
+
+Mr. Wolf over HTTPS, still on a private network.
+
+- **HTTPS with a certificate of your own.** Set `WOLF_WEB_NAME`,
+  `WOLF_TLS_CERT` and `WOLF_TLS_KEY` in `infra/.env` and run `./wolf up`. The
+  browser stops warning, gives the page its clipboard, and never sends the
+  cookie over plain HTTP. With the three empty nothing changes.
+- **No port open to the internet.** The name points to the private address and
+  the certificate is earned through the DNS of a domain. The steps, with
+  certbot and Cloudflare, are in `infra/README.md`.
+- **A renewal ends no turn.** With `WOLF_WEB=built` the renewed certificate is
+  served from the next connection on, with no restart, and one that cannot be
+  read leaves the last good one in use. `./wolf status` says until when it
+  holds.
+
 ## v0.19.3 (2026-12-24)
 
 Health calls a session closed only when it is.
