@@ -59,6 +59,10 @@ jobs:
         if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
         run: uv run --frozen mypy services/wolf-agent && uv run --frozen pytest services/wolf-agent/tests
 
+      - name: Voice gate
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
+        run: uv run --frozen mypy services/wolf-voice && uv run --frozen pytest services/wolf-voice/tests
+
       - name: API gate
         if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
         run: uv run --frozen mypy services/wolf-api && uv run --frozen pytest services/wolf-api/tests
