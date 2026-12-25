@@ -93,4 +93,4 @@ Not ordered, not promised.
 - Many sessions and projects side by side
 - Web search wired into every session
 - A second engine behind the same contract
-- Reaching it over the open internet, with TLS
+- Reaching it over the open internet, behind more than one password

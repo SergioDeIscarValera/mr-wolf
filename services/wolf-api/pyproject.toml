@@ -11,6 +11,9 @@ dependencies = [
     "wolf-contracts",
 ]
 
+[project.scripts]
+wolf-api = "wolf_api.serve:main"
+
 [tool.uv.sources]
 wolf-agent = { workspace = true }
 wolf-contracts = { workspace = true }

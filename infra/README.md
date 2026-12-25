@@ -48,8 +48,41 @@ or WireGuard, and then:
 ```
 
 `./wolf up` refuses an address beyond this machine while no password is set.
-Never use an address the internet reaches: there is no TLS, so the password
-and the cookie would travel readable.
+Never use an address the internet reaches: one password is all that stands
+between it and a shell of your user.
+
+## HTTPS
+
+A private network already encrypts. HTTPS is for the browser: no warning, and
+what it only gives a secure page, such as the clipboard. It takes a domain, not
+an open port: the name points to the private address, and the certificate is
+earned by a record in the DNS of the domain, so nothing reaches the server.
+
+1. Add an `A` record for a name of your domain, `wolf.example.org`, with the
+   address in `WOLF_WEB_HOST`. In Cloudflare set it to DNS only, not proxied.
+2. Get a certificate for that name with a DNS challenge. With certbot and
+   Cloudflare, as your own user, and a token that may only edit the DNS of that
+   zone in `~/.config/letsencrypt/cloudflare.ini`, as
+   `dns_cloudflare_api_token = <token>`, with mode 600:
+
+   ```bash
+   uv tool install certbot --with certbot-dns-cloudflare
+   cd ~/.config/letsencrypt
+   certbot certonly --config-dir . --work-dir work --logs-dir logs \
+     --dns-cloudflare --dns-cloudflare-credentials cloudflare.ini -d wolf.example.org
+   ```
+
+3. Set `WOLF_WEB_NAME` to the name, `WOLF_TLS_CERT` to its `fullchain.pem` and
+   `WOLF_TLS_KEY` to its `privkey.pem`, and run `./wolf up`.
+
+Run `certbot renew` with the same three directories every day from a timer: it
+does nothing until the certificate is close to its end. With `WOLF_WEB=built`
+the new one is served from the next connection on. The container reads it when
+it starts: give certbot `--deploy-hook "docker restart <container>"`.
+`./wolf status` says until when the certificate holds.
+
+The port no longer answers plain HTTP, and the login is asked for once more: it
+belongs to the name now, not to the address.
 
 ## Updates
 
@@ -166,6 +199,11 @@ than `data/` in the checkout.
   drawing (`--enable-unsafe-swiftshader`).
 - A browser already open on the profile Mr. Wolf is given keeps it: the one
   Mr. Wolf starts hands over to it and cannot be shown. Close it.
+- The name and the private address it points to are public: one in the logs of
+  certificates, both in the DNS.
+- A router that drops private addresses from DNS answers (rebinding protection)
+  hides the name from who is behind it. Allow the domain in it, or use another
+  resolver.
 - Linux only: it needs systemd, and the container needs the host network of
   Docker.
 - Changing `WOLF_WEB` from `container` to `built` leaves the container running:
