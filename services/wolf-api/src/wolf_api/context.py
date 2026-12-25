@@ -15,6 +15,7 @@ from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.machine.watch import Watch
+from wolf_api.push.herald import Herald
 from wolf_api.registry import SessionRegistry
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
@@ -32,6 +33,7 @@ class Context:
     analyst: Analyst
     machine: Watch
     workspaces: Workspaces
+    herald: Herald
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, when the deployment gives them one.

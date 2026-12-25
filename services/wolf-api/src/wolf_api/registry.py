@@ -9,7 +9,7 @@ from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal, journals
-from wolf_api.sessions import LiveSession, Opener, spec_for
+from wolf_api.sessions import Entry, LiveSession, Opener, spec_for
 from wolf_api.settings import Settings
 from wolf_contracts.api import SessionRequest
 
@@ -23,6 +23,8 @@ class SessionRegistry(Protocol):
     changes: Changes | None
     # What every session awaits before a turn.
     waking: Callable[[LiveSession], Awaitable[None]] | None
+    # What is handed each thing any session records.
+    hearing: Callable[[LiveSession, Entry], None] | None
 
     def add(self, session: LiveSession) -> None: ...
 
@@ -41,12 +43,13 @@ class MemoryRegistry(SessionRegistry):
         self.jobs: Jobs | None = None
         self.changes: Changes | None = None
         self.waking: Callable[[LiveSession], Awaitable[None]] | None = None
+        self.hearing: Callable[[LiveSession, Entry], None] | None = None
 
     def add(self, session: LiveSession) -> None:
         self._sessions[session.id] = session
         # From here on it can find the others, and they it.
         session.board, session.jobs, session.changed = self, self.jobs, self._tell
-        session.waking = self.waking
+        session.waking, session.hearing = self.waking, self.hearing
         self._tell()
 
     def get(self, session_id: str) -> LiveSession:

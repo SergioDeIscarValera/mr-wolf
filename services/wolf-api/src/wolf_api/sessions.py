@@ -62,6 +62,8 @@ from wolf_contracts.engine import (
 )
 
 type Opener = Callable[[SessionSpec], Awaitable[Session]]
+# What a transcript is made of.
+type Entry = Event | Prompt | QuestionAnswer | Rewound
 log = logging.getLogger(__name__)
 INTERRUPTED = "The API restarted during this turn."
 
@@ -190,6 +192,8 @@ class LiveSession:
         self.archived = archived
         # Awaited before each turn: whatever the session needs up before it starts.
         self.waking: Callable[[LiveSession], Awaitable[None]] | None = None
+        # Called with each thing the session records.
+        self.hearing: Callable[[LiveSession, Entry], None] | None = None
         # Called when what the session says of itself changes, and what it last said.
         self.changed: Callable[[], None] | None = None
         self._told: SessionInfo | None = None
@@ -371,6 +375,11 @@ class LiveSession:
     def working(self) -> bool:
         """Whether the agent is at work, or holds prompts it has yet to take in."""
         return self.state == "busy" or bool(self._queued)
+
+    @property
+    def answering(self) -> bool:
+        """Whether what it says now is for another session, and not for a person."""
+        return self._owes is not None
 
     @property
     def said(self) -> int:
@@ -765,7 +774,7 @@ class LiveSession:
             await self._record(end)
             await self._after(end)
 
-    async def _record(self, entry: Event | Prompt | QuestionAnswer | Rewound | None = None) -> None:
+    async def _record(self, entry: Entry | None = None) -> None:
         self._active_at = time.monotonic()
         if isinstance(entry, ToolResult | MediaShared) and entry.media:
             # A transcript holds what a media is and where its bytes are, never the bytes.
@@ -794,4 +803,6 @@ class LiveSession:
                 keep = self._lines.append if self.journal is None else self.journal.append
                 keep(frame.model_dump_json())
             self._changed.notify_all()
+        if entry is not None and self.hearing is not None:
+            self.hearing(self, entry)
         self.tell()

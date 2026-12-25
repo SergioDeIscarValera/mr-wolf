@@ -68,11 +68,13 @@ import developer_board from '@material-symbols/svg-400/outlined/developer_board.
 import thermostat from '@material-symbols/svg-400/outlined/thermostat.svg?raw'
 import settings_ethernet from '@material-symbols/svg-400/outlined/settings_ethernet.svg?raw'
 import hard_drive from '@material-symbols/svg-400/outlined/hard_drive.svg?raw'
+import notifications from '@material-symbols/svg-400/outlined/notifications.svg?raw'
+import notifications_off from '@material-symbols/svg-400/outlined/notifications_off.svg?raw'
 import warning from '@material-symbols/svg-400/outlined/warning.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, chat_dashed, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, developer_board, draft, edit, error, fit_screen, folder, forum, forward_to_inbox, hard_drive, help, inventory_2, keep, keep_fill, keyboard, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, memory, menu, mic, monitor_heart, monitoring, more_horiz, pause, play_arrow, query_stats, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, settings_ethernet, shield, shield_question, smart_toy, sort, speed, stop, stop_circle, tab_close_right, table, terminal, thermostat, touch_app, tune, unarchive, visibility, warning }
+const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, chat_dashed, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, developer_board, draft, edit, error, fit_screen, folder, forum, forward_to_inbox, hard_drive, help, inventory_2, keep, keep_fill, keyboard, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, memory, menu, mic, monitor_heart, monitoring, more_horiz, notifications, notifications_off, pause, play_arrow, query_stats, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, settings_ethernet, shield, shield_question, smart_toy, sort, speed, stop, stop_circle, tab_close_right, table, terminal, thermostat, touch_app, tune, unarchive, visibility, warning }
 
 export type SymbolName = keyof typeof SYMBOLS
 
