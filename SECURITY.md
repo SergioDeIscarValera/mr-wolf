@@ -9,9 +9,9 @@ asking; `WOLF_PERMISSIONS=ask` puts every one in front of the person.
 
 Out of the box it has **no login** and listens on `127.0.0.1` only. It can be
 told to listen on another address, and refuses to unless a password is set.
-That login is one password for one user, over plain HTTP: it is meant for a
-private network that encrypts, such as a VPN. Do not put it on an address the
-internet reaches: no reverse proxy without TLS, no port forward.
+That login is one password for one user, over plain HTTP unless it is given a
+certificate: it is meant for a private network that encrypts, such as a VPN. Do
+not put it on an address the internet reaches: no port forward, no tunnel.
 
 These are worth a report:
 

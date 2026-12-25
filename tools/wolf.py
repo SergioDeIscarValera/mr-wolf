@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import shutil
+import ssl
 import subprocess
 import sys
 import time
@@ -31,6 +32,8 @@ WEB = REPO / "apps" / "wolf-web"
 # Where the web runs: in a container behind nginx, or built here and served by the API.
 MODES = ("container", "built")
 LOCAL = "127.0.0.1"
+# The name the web is reached by over TLS, its certificate and the key of it.
+TLS = ("WOLF_WEB_NAME", "WOLF_TLS_CERT", "WOLF_TLS_KEY")
 SHORTEST = 12
 # What a deployment and everything its sessions run may hold, unless it says otherwise.
 MEMORY = "50%"
@@ -66,6 +69,13 @@ def problems(env: dict[str, str]) -> list[str]:
         found.append(f"WOLF_MEMORY is {memory!r}, not a share such as 50% or a size such as 8G")
     if env.get("WOLF_AUTO_UPDATE", "") not in ("", "daily"):
         found.append(f"WOLF_AUTO_UPDATE is {env['WOLF_AUTO_UPDATE']!r}, not empty or 'daily'")
+    if unset := [name for name in TLS if not env.get(name)]:
+        if len(unset) < len(TLS):
+            found.append(f"{', '.join(TLS)} go together: {', '.join(unset)} not set")
+    else:
+        for name, file in zip(TLS[1:], certificate(env), strict=True):
+            if not os.access(file, os.R_OK):
+                found.append(f"{name} is not a file this user can read: {file}")
     host = env.get("WOLF_WEB_HOST") or LOCAL
     try:
         beyond = not ipaddress.ip_address(host).is_loopback
@@ -80,6 +90,11 @@ def problems(env: dict[str, str]) -> list[str]:
     return found
 
 
+def certificate(env: dict[str, str]) -> tuple[Path, ...]:
+    """The certificate and its key, or nothing for a deployment over plain HTTP."""
+    return tuple(Path(file).expanduser() for name in TLS[1:] if (file := env.get(name)))
+
+
 def set_env(text: str, values: dict[str, str]) -> str:
     """The file with each name set to its value: its line replaced where it was, or added."""
     left = dict(values)
@@ -91,16 +106,25 @@ def set_env(text: str, values: dict[str, str]) -> str:
 
 
 def unit(
-    repo: Path, path: str, built: bool = False, host: str = LOCAL, memory: str = MEMORY
+    repo: Path,
+    path: str,
+    built: bool = False,
+    host: str = LOCAL,
+    memory: str = MEMORY,
+    tls: tuple[Path, ...] = (),
 ) -> str:
     """The systemd unit of the API. A `%` is systemd's own, so a real one is doubled.
 
     With the web built here, the API serves it too, on the address and port of the web.
-    Behind the container it stays on this machine, whatever the web listens on.
+    Behind the container it stays on this machine, whatever the web listens on, and it is
+    the container that holds the certificate.
     """
     here = str(repo).replace("%", "%%")
     port = "${WOLF_WEB_PORT}" if built else "${WOLF_API_PORT}"
-    serve = f"--factory wolf_api.main:app --host {host if built else LOCAL} --port {port}"
+    serve = f"--host {host if built else LOCAL} --port {port}"
+    if built and tls:
+        cert, key = (str(file).replace("%", "%%") for file in tls)
+        serve += f' --cert "{cert}" --key "{key}"'
     dist = f'Environment="WOLF_WEB_DIST={here}/apps/wolf-web/dist"\n' if built else ""
     return f"""\
 [Unit]
@@ -114,7 +138,7 @@ EnvironmentFile={here}/infra/.env
 Environment="PATH={path.replace("%", "%%")}"
 # Where the sessions are kept. A line in infra/.env overrides it.
 Environment="WOLF_DATA_DIR={here}/data"
-{dist}ExecStart="{here}/.venv/bin/uvicorn" {serve}
+{dist}ExecStart="{here}/.venv/bin/wolf-api" {serve}
 Restart=on-failure
 # An address of a private network may not be there yet when the machine starts.
 RestartSec=5
@@ -139,7 +163,8 @@ def names(env: dict[str, str]) -> tuple[str, str]:
 def compose(env: dict[str, str]) -> tuple[str, ...]:
     """Compose on this deployment: one with a name of its own is a project of its own."""
     name = env.get("WOLF_NAME")
-    return (*COMPOSE, "--project-name", name) if name else COMPOSE
+    tls = ("-f", str(REPO / "infra" / "compose.tls.yaml")) if certificate(env) else ()
+    return (*COMPOSE, *tls, *(("--project-name", name) if name else ()))
 
 
 def home(text: str) -> str:
@@ -196,11 +221,20 @@ def built(env: dict[str, str]) -> bool:
     return env.get("WOLF_WEB") == "built"
 
 
+def itself() -> ssl.SSLContext:
+    """TLS to this very machine, called by its address: the certificate is for the name, and
+    a deployment must start with no DNS to ask."""
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
 def healthy(url: str, seconds: float) -> bool:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(url, timeout=2) as response:  # noqa: S310 -- built here
+            with urllib.request.urlopen(url, timeout=2, context=itself()) as response:  # noqa: S310
                 if response.status == 200:
                     return True
         except OSError:
@@ -245,7 +279,9 @@ def up() -> None:
     host = env.get("WOLF_WEB_HOST") or LOCAL
     path = os.environ["PATH"]
     for name, text in {
-        service: unit(REPO, path, built(env), host, env.get("WOLF_MEMORY") or MEMORY),
+        service: unit(
+            REPO, path, built(env), host, env.get("WOLF_MEMORY") or MEMORY, certificate(env)
+        ),
         **update_units(REPO, path, update),
     }.items():
         (units / name).write_text(text)
@@ -256,10 +292,10 @@ def up() -> None:
     run("systemctl", "--user", daily, "--now", "--quiet", f"{update}.timer")
     if not built(env):
         run(*compose(env), "up", "--detach", "--build", "--quiet-pull")
-    web = f"http://{reach(env)}:{env['WOLF_WEB_PORT']}"
+    web = address(env)
     if not healthy(f"{web}/api/health", 60):
         sys.exit("It did not answer in a minute. Look at `./wolf status` and `./wolf logs`.")
-    print(f"Mr. Wolf is at {web}")
+    print(f"Mr. Wolf is at {public(env)}")
     if not lingers():
         print("It stops when this user logs out. To keep it up: loginctl enable-linger")
 
@@ -273,7 +309,7 @@ def working(env: dict[str, str]) -> bool:
     """Whether a session is in the middle of a turn. An API that does not answer has none."""
     url = f"http://{LOCAL}:{env['WOLF_API_PORT']}/sessions"
     if built(env):
-        url = f"http://{reach(env)}:{env['WOLF_WEB_PORT']}/api/sessions"
+        url = f"{address(env)}/api/sessions"
     headers = {}
     if secret := env.get("WOLF_SECRET"):
         # The API signs its own way in: the same code that checks the cookie writes this one.
@@ -286,7 +322,7 @@ def working(env: dict[str, str]) -> bool:
         headers["Cookie"] = signed.stdout.strip()
     try:
         request = urllib.request.Request(url, headers=headers)  # noqa: S310 -- built here
-        with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=5, context=itself()) as response:  # noqa: S310
             return any(session["state"] == "busy" for session in json.load(response))
     except OSError:
         return False
@@ -377,6 +413,25 @@ def reach(env: dict[str, str]) -> str:
     return LOCAL if ipaddress.ip_address(host).is_unspecified else host
 
 
+def address(env: dict[str, str]) -> str:
+    """Where this machine calls the web."""
+    return f"{'https' if certificate(env) else 'http'}://{reach(env)}:{env['WOLF_WEB_PORT']}"
+
+
+def public(env: dict[str, str]) -> str:
+    """Where a person opens it: by the name its certificate is for, when it has one."""
+    if not certificate(env):
+        return address(env)
+    return f"https://{env['WOLF_WEB_NAME']}:{env['WOLF_WEB_PORT']}"
+
+
+def expiry(cert: Path) -> str:
+    asked = subprocess.run(
+        ("openssl", "x509", "-noout", "-enddate", "-in", str(cert)), capture_output=True, text=True
+    )
+    return asked.stdout.strip().removeprefix("notAfter=") or "cannot be read"
+
+
 def password() -> None:
     """Asks for the password and writes its hash, with a new signing key, to infra/.env."""
     settings()
@@ -436,12 +491,14 @@ def status() -> None:
     env = settings()
     if name := env.get("WOLF_NAME"):
         print(f"deployment: {name}")
-    api = ("api", reach(env), "WOLF_WEB_PORT", "/api/health")
+    api = (address(env), "/api/health")
     if not built(env):
-        api = ("api", LOCAL, "WOLF_API_PORT", "/health")
-    for name, host, port, path in (api, ("web", reach(env), "WOLF_WEB_PORT", "/")):
-        url = f"http://{host}:{env[port]}"
+        api = (f"http://{LOCAL}:{env['WOLF_API_PORT']}", "/health")
+    for name, (url, path) in (("api", api), ("web", (address(env), "/"))):
         print(f"{name}  {'up  ' if healthy(url + path, 2) else 'down'}  {url}")
+    if tls := certificate(env):
+        print(f"open it at: {public(env)}")
+        print(f"certificate until: {expiry(tls[0])}")
     print(f"survives a logout: {'yes' if lingers() else 'no (loginctl enable-linger)'}")
     if held := memory(measured(names(env)[0])):
         print(held)

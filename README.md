@@ -100,7 +100,7 @@ Nothing on top of your Claude plan. It runs on the Claude Code login of the serv
 <details>
 <summary><b>Can I put it on the open internet?</b></summary>
 
-Not yet. There is no TLS, so the password and the cookie would travel readable. Keep it on a private network; the open internet is on the [roadmap](ROADMAP.md).
+Not yet. One password is all that stands between it and a shell of your user. Keep it on a private network, with [HTTPS](infra/README.md#https) if you have a domain; the open internet is on the [roadmap](ROADMAP.md).
 
 </details>
 

@@ -6,7 +6,7 @@ from [wolf-agent](../wolf-agent/README.md) and never sees a provider.
 
 ```bash
 WOLF_PROJECTS_ROOT=~/projects \
-  uv run --frozen uvicorn --factory wolf_api.main:app --host 127.0.0.1 --port 8000
+  uv run --frozen wolf-api --host 127.0.0.1 --port 8000
 ```
 
 Without a password it has no login: bind it to `127.0.0.1` and nothing else.
@@ -317,6 +317,13 @@ HTTP routes answer `unauthenticated` (401) without it and the stream closes
 with code 4401. Five wrong passwords in a minute close the login for that
 minute, with `too_many_attempts` (429).
 
+## TLS
+
+`wolf-api --cert <file> --key <file>` serves HTTPS and WSS, and the cookie is
+then one the browser never sends over plain HTTP. A certificate renewed on
+disk is picked up by the next connection, with no restart. One that cannot be
+read, or that does not match its key, is logged and the last good one stays.
+
 ## Where it breaks
 
 - A session cookie cannot be withdrawn one by one: logging out clears it in
@@ -324,7 +331,7 @@ minute, with `too_many_attempts` (429).
 - The limit on wrong passwords counts everybody together, so somebody on the
   network can keep the owner out for as long as they keep trying.
 - Over plain HTTP the cookie travels readable. Keep it on a private network
-  that encrypts, or behind TLS.
+  that encrypts, or give it a certificate.
 - Without `WOLF_DATA_DIR` a restart forgets the sessions.
 - A temporary chat does not survive a restart, an update included. After a
   process killed outright, files attached to one stay in the temporary

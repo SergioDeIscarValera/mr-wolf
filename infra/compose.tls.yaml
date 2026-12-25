@@ -1,0 +1,17 @@
+# Added to compose.yaml by `./wolf up` when the deployment has a certificate.
+services:
+  web:
+    environment:
+      WOLF_WEB_TLS: " ssl"
+    volumes:
+      - ${WOLF_TLS_CERT}:/etc/nginx/tls/cert.pem:ro
+      - ${WOLF_TLS_KEY}:/etc/nginx/tls/key.pem:ro
+    configs:
+      - source: tls
+        target: /etc/nginx/conf.d/tls.conf
+
+configs:
+  tls:
+    content: |
+      ssl_certificate /etc/nginx/tls/cert.pem;
+      ssl_certificate_key /etc/nginx/tls/key.pem;
