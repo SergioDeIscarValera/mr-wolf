@@ -40,6 +40,7 @@ import login from '@material-symbols/svg-400/outlined/login.svg?raw'
 import logout from '@material-symbols/svg-400/outlined/logout.svg?raw'
 import pause from '@material-symbols/svg-400/outlined/pause.svg?raw'
 import play_arrow from '@material-symbols/svg-400/outlined/play_arrow.svg?raw'
+import mic from '@material-symbols/svg-400/outlined/mic.svg?raw'
 import schedule from '@material-symbols/svg-400/outlined/schedule.svg?raw'
 import menu from '@material-symbols/svg-400/outlined/menu.svg?raw'
 import more_horiz from '@material-symbols/svg-400/outlined/more_horiz.svg?raw'
@@ -71,7 +72,7 @@ import warning from '@material-symbols/svg-400/outlined/warning.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, chat_dashed, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, developer_board, draft, edit, error, fit_screen, folder, forum, forward_to_inbox, hard_drive, help, inventory_2, keep, keep_fill, keyboard, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, memory, menu, monitor_heart, monitoring, more_horiz, pause, play_arrow, query_stats, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, settings_ethernet, shield, shield_question, smart_toy, sort, speed, stop, stop_circle, tab_close_right, table, terminal, thermostat, touch_app, tune, unarchive, visibility, warning }
+const SYMBOLS = { add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, chat_dashed, check, check_circle, chevron_left, chevron_right, close, content_copy, delete: delete_, developer_board, draft, edit, error, fit_screen, folder, forum, forward_to_inbox, hard_drive, help, inventory_2, keep, keep_fill, keyboard, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, login, logout, memory, menu, mic, monitor_heart, monitoring, more_horiz, pause, play_arrow, query_stats, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, settings_ethernet, shield, shield_question, smart_toy, sort, speed, stop, stop_circle, tab_close_right, table, terminal, thermostat, touch_app, tune, unarchive, visibility, warning }
 
 export type SymbolName = keyof typeof SYMBOLS
 
