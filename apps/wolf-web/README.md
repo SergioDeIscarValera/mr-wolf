@@ -40,9 +40,11 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/i18n.ts` | Every word the screen says, in English and Spanish, and `t` to say them in the language of the browser |
 | `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer while the page is looked at and after a turn; the options, once |
 | `src/hooks/useRemote.ts`, `src/hooks/useHand.ts` | The browser of the server: its picture and what it says, and the hand of the person on it |
+| `src/lib/voice/` | The microphone (`microphone`), its sound at the rate the server hears (`resample`, in the thread of `tap.worklet`) and what is said with it (`dictate`) |
+| `src/hooks/useDictation.ts` | What the person says, as text while they say it |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
 | `src/hooks/useWhole.ts` | A tool call and its result with all they said, read when one is opened |
-| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
+| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look
@@ -93,6 +95,20 @@ AltGr, accents, other alphabets and the keyboard of a phone write as anywhere.
 `BrowserTabs` is the strip of tabs; `PageAsks` has the two things a page shows
 in windows that are in no picture, its dialogs and its lists.
 
+## Voice
+
+Where the server hears (`WOLF_VOICE`) and the browser gives a microphone, over
+HTTPS or on localhost, the button that sends is a microphone while there is
+nothing to send. What the person says is written in the message as they say it.
+Then it is sent at once, or left written to read over, or forgotten; with keys,
+Enter sends it and Escape forgets it.
+
+The page keeps the sound until it ends: when the link drops it opens another
+and says it all again, so no word is lost. Whoever leaves the chat halfway
+finds the text in the message when they come back. The screen of a phone is
+kept on meanwhile. A microphone left open closes by itself after ten minutes,
+and what it heard stays written.
+
 ## Cost
 
 A transcript grows one frame at a time, so the screen is built to pay for one
@@ -119,6 +135,8 @@ visit loads is the chat and the list of sessions.
 - The language is the one of the browser, read once per call: there is no
   switch in the page. What the server says in a refusal the screen does not know
   by its code stays in English, and so does the reason a turn was refused.
+- What is said to a microphone reaches the message a second or two late, and its
+  last words may change until the person is done.
 - A project is binned, not erased: it moves to `.trash` under the projects
   root, and nothing in the web brings it back or empties that folder.
 - A project or a session archived leaves the list for the Archived section

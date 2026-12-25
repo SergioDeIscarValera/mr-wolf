@@ -393,6 +393,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             session={temporary ? undefined : session.id}
             busy={busy}
             loading={!loaded}
+            voice={options?.voice}
             draft={draft}
             controls={
               <>

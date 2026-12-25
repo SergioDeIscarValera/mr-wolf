@@ -22,11 +22,16 @@ function write(session: string, text: string) {
 
 export const forgetDraft = (session: string) => write(session, '')
 
-/** The message being written to `session`, kept by this browser until it is sent or emptied. */
-export function useDraft(session?: string) {
-  const [text, setText] = useState(() => read(session))
+/** What was said goes on from what was written. */
+export const withSaid = (written: string, said: string) =>
+  said && written && !/\s$/.test(written) ? `${written} ${said}` : written + said
+
+/** The message being written to `session`, as this browser kept it. */
+export const useDraft = (session?: string) => useState(() => read(session))
+
+/** Keeps the message to `session` in this browser as it is written, until it is sent or emptied. */
+export function useKeepDraft(session: string | undefined, text: string) {
   useEffect(() => {
     if (session) write(session, text)
   }, [session, text])
-  return [text, setText] as const
 }
