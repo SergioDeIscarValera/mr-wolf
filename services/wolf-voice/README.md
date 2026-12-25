@@ -38,7 +38,7 @@ On a Ryzen of eight cores with no graphics card, with four threads:
 | Memory | 0.9 GB while somebody speaks, none a minute after |
 | To load | 2 s, while the person starts to speak |
 | To hear 5 s | 0.3 s |
-| Words wrong, Spanish read aloud | 0.7 % |
+| Words wrong, Spanish read aloud | 1.4 % |
 | Words wrong, the same in a noisy room | 2 % |
 
 Of what else was measured there: Parakeet Redux had seven times the errors at
