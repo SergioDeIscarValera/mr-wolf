@@ -221,11 +221,13 @@ class Room(Message):
 
 
 class Look(Message):
-    """Whether the viewer looks at the picture: not while their tab is hidden or their phone
-    locked, and nothing is sent then."""
+    """Whether somebody looks at the picture of the browser, or at a session: not while their
+    tab is hidden, their phone locked or, under a mouse, nobody there to move it."""
 
     type: Literal["look"] = "look"
     on: bool
+    # On looking away, for how many seconds they had given no sign of being there.
+    idle: float = Field(default=0, ge=0)
 
 
 class Seen(Message):
@@ -402,6 +404,40 @@ class Frame(Message):
     # Whether the long texts of its tool call or result were cut, in a stream asked to be brief:
     # the whole of it is read by its `seq`. Said only when they were.
     cut: bool = Field(default=False, exclude_if=lambda cut: not cut)
+
+
+# What a device may be told of: a session that waits for its person, one that ended its turn, a
+# scheduled job that ended its own, and the machine in need of a hand.
+type Topic = Literal["waiting", "finished", "jobs", "machine"]
+
+
+class PushKey(Message):
+    """The public key of this deployment, which a browser asks for to let it push."""
+
+    key: str
+
+
+class Device(Message):
+    """A browser that takes notices with its page closed: where they are pushed, the keys only
+    it can read them with, and what it wants to be told."""
+
+    endpoint: str = Field(pattern=r"^https://")
+    p256dh: str
+    auth: str
+    topics: list[Topic]
+    # Of the sessions people write to, only those written to from this device.
+    mine: bool = False
+
+
+class Notice(Message):
+    """What a device is told. Its screen puts it in the language of whoever reads it."""
+
+    kind: Literal["hello", "question", "permission", "finished", "failed", "disk"]
+    # What was asked, said last or went wrong, in short.
+    text: str = ""
+    session: str | None = None
+    project: str | None = None
+    title: str | None = None
 
 
 class UsageStatus(Message):
@@ -715,6 +751,9 @@ def schema() -> dict[str, Any]:
         BrowserStatus,
         TerminalWritten,
         Transcript,
+        PushKey,
+        Device,
+        Notice,
         Options,
         RewindRequest,
         VersionRequest,
