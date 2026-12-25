@@ -327,7 +327,7 @@ class LiveSession:
         path = (self.journal or self._scratch).path(media_id)
         if known is None or path is None:
             raise ApiError(404, "media_not_found", "That file is not part of this session.")
-        return known, path
+        return Media.model_validate_json(known), path
 
     def upload(self, mime: str, name: str, data: bytes) -> Media:
         """Takes a file the person wants to attach to a prompt, and names it by a new id."""
@@ -341,7 +341,7 @@ class LiveSession:
         media_id = uuid4().hex
         (self.journal or self._scratch).put(media_id, data)
         kept = media.model_copy(update={"data": None, "id": media_id, "size": len(data)})
-        self._known[media_id] = kept
+        self._known[media_id] = kept.model_dump_json()
         return kept
 
     def _put(self, media: Media) -> Media | None:

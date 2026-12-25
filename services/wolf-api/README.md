@@ -170,7 +170,10 @@ without a data directory, where there is no file, does a session keep its frames
 What it takes to send one is given back. glibc keeps what a program frees, and
 opens a heap for each thread that competes for one: `memory` holds every thread
 to a single heap, and every ten seconds returns what is free in it. On another C
-library neither is done.
+library neither is done. Before that it collects what is held only by itself: a
+download over TLS that its reader cuts short, as a player does with a film,
+leaves a megabyte so. What the service is made of is set apart once it is up, or
+each of those collections would go through all of it.
 
 A session says two things for whoever is not looking at it. It is `unread`
 while its transcript is longer than what a stream has carried to somebody:

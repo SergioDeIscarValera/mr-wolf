@@ -2,6 +2,7 @@
 
 import contextlib
 import ctypes
+import gc
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -73,8 +74,17 @@ def share_one_heap() -> None:
         ctypes.CDLL(None).mallopt(ARENA_MAX, 1)
 
 
+def settle() -> None:
+    """Sets apart what the service is made of, which stays for as long as it is up: the collector
+    looks at it no more, and what it has left to look at takes it milliseconds."""
+    gc.collect()
+    gc.freeze()
+
+
 def give_back() -> None:
-    """Returns to the machine what was freed, which glibc keeps for itself otherwise. Another C
-    library has no such call, and nothing is done there."""
+    """Returns to the machine what is not used. A download its reader cuts short leaves a
+    megabyte in a cycle, which Python by itself may take an hour to collect. What was freed glibc
+    keeps for itself otherwise: another C library has no such call, and nothing is done there."""
+    gc.collect()
     with contextlib.suppress(AttributeError):
         ctypes.CDLL(None).malloc_trim(0)

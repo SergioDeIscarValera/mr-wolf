@@ -154,6 +154,7 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await workspaces.clear()
         await context.registry.restore()
+        memory.settle()
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
         resting = asyncio.create_task(_rest(context, settings.idle_seconds))
         tasks = [watch, resting, asyncio.create_task(runs.watch(context))]
