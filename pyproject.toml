@@ -2,7 +2,7 @@
 # and one lockfile pins them all.
 
 [tool.uv.workspace]
-members = ["contracts", "services/wolf-agent", "services/wolf-api"]
+members = ["contracts", "services/wolf-agent", "services/wolf-api", "services/wolf-voice"]
 
 [dependency-groups]
 dev = [
@@ -35,11 +35,16 @@ strict = true
 warn_unreachable = true
 plugins = ["pydantic.mypy"]
 
+[[tool.mypy.overrides]]
+module = "sherpa_onnx"
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-q --strict-markers --import-mode=importlib -m 'not live and not screen'"
+addopts = "-q --strict-markers --import-mode=importlib -m 'not live and not screen and not voice'"
 markers = [
     "live: runs real turns on the local Claude Code login; not part of the gate",
+    "voice: hears recorded speech with the model of this machine; not part of the gate",
     "screen: drives the built web in a real browser of this machine; not part of the gate",
 ]
