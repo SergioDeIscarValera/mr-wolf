@@ -2004,7 +2004,8 @@ async def test_screen_what_a_chart_says_on_a_phone_stays_in_its_card_and_apart(
                   const apart = (one, other) => one.right <= other.left || other.right <= one.left
                     || one.bottom <= other.top || other.bottom <= one.top;
                   return said.filter(([, box], index) =>
-                    box.left < room.left || box.right > room.right || box.top < top
+                    // The width of a glyph is rounded: under half a pixel nothing is cut.
+                    box.left < room.left - .5 || box.right > room.right + .5 || box.top < top - .5
                     || {json.dumps(flat)}
                       && said.slice(index + 1).some(([, other]) => !apart(box, other)),
                   ).map(([text]) => text);
