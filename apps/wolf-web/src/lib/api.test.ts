@@ -16,6 +16,13 @@ test('a command is posted as JSON and an empty reply is fine', async () => {
   })
 })
 
+test('a command says from which device it comes, once it gets notices', async () => {
+  const fetch = reply(204)
+  localStorage.setItem('wolf.notices', '{"id":"d1"}')
+  await api.send('a1', { type: 'cancel' })
+  expect(fetch.mock.lastCall?.[1]?.headers).toMatchObject({ 'x-wolf-device': 'd1' })
+})
+
 test('a problem from the API is thrown with its status and code', async () => {
   reply(409, { code: 'turn_running', message: 'A turn is already running in this session.' })
   const error = await api.send('a1', { type: 'cancel' }).catch((thrown: unknown) => thrown)

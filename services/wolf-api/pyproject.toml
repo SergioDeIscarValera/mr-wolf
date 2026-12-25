@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Agent sessions over HTTP and WebSocket"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "cryptography==50.0.2",
     "fastapi==0.165.0",
+    "pyjwt==2.15.1",
     "uvicorn==0.54.0",
     "websockets==17.4",
     "wolf-agent",

@@ -31,6 +31,7 @@ https://github.com/user-attachments/assets/51fa2224-a7a2-4009-9e1a-fffbe1a3c595
 - **A chat from any browser.** Replies in Markdown, the tool calls as they happen, and the agent's questions as choices to pick. On a phone too, in English or Spanish.
 - **Your say on what it does.** A tool the settings do not allow stops the agent and asks you: *Allow* or *Deny*.
 - **Say it.** Speak, and it is written as you speak. A model on your own server hears you: no service, nothing to pay, and no sound leaves the machine.
+- **I call you.** Your phone or your desk hears when a session needs an answer, when one is done and when the disk is nearly full, with the page closed. Not while you are looking. One press opens the session.
 - **Files both ways.** Attach images, audio, video and documents to a prompt; the agent hands back what it made, and it shows in the chat.
 - **Temporary chats.** For a job of no project. The same agent and the same tools, in an empty directory; leave it and the conversation and its files are gone.
 - **Jobs for later.** Tell the agent "every weekday at 08:00" or "tomorrow at nine". Each run opens a session of its own, and the list in the web pauses or deletes one.
@@ -73,7 +74,7 @@ The rest is in [infra/README.md](infra/README.md): the settings, the other comma
 
 ## Status
 
-Let's not start sucking each other's dicks quite yet. It runs every day on a real server: sessions, jobs, files, a browser and a terminal for each session, and a phone to reach it all. What is left is in [ROADMAP.md](ROADMAP.md): a notice when a job ends with the page closed, a second engine, the open internet. I tick a box when the thing runs, and not before. What each release brought is in [CHANGELOG.md](CHANGELOG.md).
+Let's not start sucking each other's dicks quite yet. It runs every day on a real server: sessions, jobs, files, a browser and a terminal for each session, and a phone to reach it all. What is left is in [ROADMAP.md](ROADMAP.md): a second engine, the open internet. I tick a box when the thing runs, and not before. What each release brought is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Questions
 
@@ -87,7 +88,7 @@ No. Claude Code does the work, through Mr. Wolf, and answers as Winston Wolfe. A
 <details>
 <summary><b>Does my code leave the machine?</b></summary>
 
-The projects, the sessions and their history stay on your server. What the agent reads to do a job goes to the model through Claude Code, as it would from your own desk.
+The projects, the sessions and their history stay on your server. What the agent reads to do a job goes to the model through Claude Code, as it would from your own desk. A notice you turn on goes through the push service of your browser, encrypted: only your device reads it.
 
 </details>
 

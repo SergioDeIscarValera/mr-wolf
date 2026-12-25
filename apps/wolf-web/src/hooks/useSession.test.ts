@@ -9,6 +9,8 @@ class FakeSocket {
   onopen?: () => void
   onmessage?: (message: { data: string }) => void
   onclose?: (event: { code: number }) => void
+  readyState: number = WebSocket.OPEN
+  send = vi.fn()
   close = vi.fn()
 
   receive(...frames: Frame[]) {
@@ -60,7 +62,7 @@ test('a session that closed is not reconnected', () => {
   expect(sockets).toHaveLength(1)
   expect(result.current.dropped).toBe(true)
   unmount()
-  expect(sockets[0].close).toHaveBeenCalled()
+  expect(sockets[0].close).toHaveBeenCalledWith(1000)
 })
 
 test('a connection still opening is not one dropped', () => {
@@ -104,4 +106,16 @@ test('a conversation read before shows at once, and its stream starts after what
     vi.advanceTimersByTime(20)
   })
   expect(again.result.current.transcript.items.map(({ seq }) => seq)).toEqual([1, 2, 3])
+})
+
+test('the server is told that somebody is there, again on each connection, and when they go', () => {
+  const { unmount } = renderHook(() => useSession('a1'))
+  const looked = (socket: FakeSocket) => socket.send.mock.calls.map(([look]) => JSON.parse(look))
+  act(() => sockets[0].onclose?.({ code: 1006 }))
+  act(() => vi.advanceTimersByTime(1000))
+  act(() => sockets[1].onopen?.())
+  expect(looked(sockets[1])).toEqual([{ type: 'look', on: true, idle: 0 }])
+  act(() => vi.advanceTimersByTime(60_000))
+  expect(looked(sockets[1])).toEqual([{ type: 'look', on: true, idle: 0 }, { type: 'look', on: false, idle: 60 }])
+  unmount()
 })

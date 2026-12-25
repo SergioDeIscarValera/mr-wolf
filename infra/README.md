@@ -176,6 +176,12 @@ and the sound is not kept. A browser gives its microphone only to a page over
 Without the model, because the machine could not reach it for instance, the
 rest starts as always and `./wolf up` says so.
 
+## Notices
+
+Nothing to set. Each device turns them on in the web, over [HTTPS](#https), and
+the server needs to reach the push service of its browser: Google, Mozilla,
+Apple or Microsoft. They are free, ask for no account and cannot read a notice.
+
 ## Settings
 
 `infra/.env`, copied from [`.env.example`](.env.example) and never committed.

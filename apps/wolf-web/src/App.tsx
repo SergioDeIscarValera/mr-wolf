@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { type Side, Beside } from '@/components/Beside'
 import { Chat } from '@/components/Chat'
 import { type Asking, Confirm } from '@/components/Confirm'
@@ -6,6 +6,7 @@ import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
 import { late } from '@/components/Late'
 import { Logo, Wordmark } from '@/components/Logo'
+import { Notices } from '@/components/Notices'
 import { Recent } from '@/components/Recent'
 import { type Board, Sidebar } from '@/components/Sidebar'
 import { Spinner } from '@/components/Spinner'
@@ -17,6 +18,7 @@ import { readAnalytics } from '@/hooks/useAnalytics'
 import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
 import { reachMachine } from '@/hooks/useMachine'
+import { useNotices } from '@/hooks/useNotices'
 import { useTemporary } from '@/hooks/useTemporary'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import type { Address } from '@/lib/address'
@@ -49,8 +51,16 @@ const KEPT = 8
 
 export default function App({ onLogout }: { onLogout?: () => void }) {
   const [conversations] = useState(() => new Conversations(KEPT))
-  const { projects, sessions, jobs, usage, options, browser: extension, error, loaded, refresh } = useWorkspace()
+  const { projects, sessions, jobs, usage, options, browser: extension, error, loaded, read, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
+  const notices = useNotices()
+  const [noticing, setNoticing] = useState(false)
+  const { offerable, start, leave } = notices
+  const offer = useMemo(
+    // What kept them from being turned on is said where they are.
+    () => (offerable ? { onTake: () => void start().then((done) => done || setNoticing(true)), onLeave: leave } : undefined),
+    [offerable, start, leave],
+  )
   // The list of jobs, the analytics or the health of the machine take the place of the chat while asked for.
   const [board, setBoard] = useState<Board>()
   // What stands beside the chat when wide and over it when narrow: the browser the selected
@@ -153,6 +163,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       // Nothing there: the start, with whatever else the person has open left as it is.
       setSelected(undefined)
     },
+    () => read('sessions'),
   )
   const select = (id: string) => {
     moved()
@@ -184,9 +195,10 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       moved()
       pick()
     })
-  /** A temporary chat is closed while the person may still ask for it. */
+  /** A temporary chat is closed, and the notices stopped, while the person may still ask for it. */
   const logout = async (out: () => void) => {
     if (temporary) await close(temporary.id)
+    await notices.stop()
     out()
   }
   const change = useCallback(
@@ -311,6 +323,11 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           onArchive={(name, archived) => void shelve(() => api.changeProject(name, { archived }))}
           onRenameSession={(id, title) => void shelve(() => api.change(id, { title }))}
           onArchiveSession={(id, archived) => void shelve(() => api.change(id, { archived }))}
+          noticed={notices.on}
+          onNotices={() => {
+            setMenu(false)
+            setNoticing(true)
+          }}
           onLogout={onLogout && (() => leaving(() => void logout(onLogout)))}
         />
         {board === 'health' ? (
@@ -341,6 +358,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
               archived={archived}
               onRestore={restore}
               conversations={conversations}
+              offer={offer}
             />
           </div>
         ) : (
@@ -384,6 +402,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
           </div>
         )}
       </div>
+      <Notices open={noticing} onClose={() => setNoticing(false)} notices={notices} />
       <Confirm asking={asking} onDone={() => setAsking(undefined)} />
     </div>
   )

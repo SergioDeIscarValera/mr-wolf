@@ -27,6 +27,11 @@ export type Cores = number;
 export type Share = number;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Topic".
+ */
+export type Topic = "waiting" | "finished" | "jobs" | "machine";
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "DiskRole".
  */
 export type DiskRole = "projects" | "data" | "temporary";
@@ -362,6 +367,20 @@ export interface CpuReading {
    */
   load: [number, number, number];
   temperature?: number | null;
+}
+/**
+ * A browser that takes notices with its page closed: where they are pushed, the keys only
+ * it can read them with, and what it wants to be told.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Device".
+ */
+export interface Device {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  topics: Topic[];
+  mine?: boolean;
 }
 /**
  * A file system that holds something of the deployment, as `roles` says.
@@ -840,6 +859,19 @@ export interface ModelOption {
   efforts?: Effort[];
 }
 /**
+ * What a device is told. Its screen puts it in the language of whoever reads it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Notice".
+ */
+export interface Notice {
+  kind: "hello" | "question" | "permission" | "finished" | "failed" | "disk";
+  text?: string;
+  session?: string | null;
+  project?: string | null;
+  title?: string | null;
+}
+/**
  * What a session can run on, and what it gets when nothing is chosen.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -890,6 +922,15 @@ export interface ProjectChange {
  */
 export interface ProjectRequest {
   name: string;
+}
+/**
+ * The public key of this deployment, which a browser asks for to let it push.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PushKey".
+ */
+export interface PushKey {
+  key: string;
 }
 /**
  * Says a prompt again, edited or as it was, from the point of the conversation it was said.
@@ -1118,8 +1159,8 @@ export interface Key {
   commands?: ("selectAll" | "undo" | "redo" | "cut" | "copy")[];
 }
 /**
- * Whether the viewer looks at the picture: not while their tab is hidden or their phone
- * locked, and nothing is sent then.
+ * Whether somebody looks at the picture of the browser, or at a session: not while their
+ * tab is hidden, their phone locked or, under a mouse, nobody there to move it.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Look".
@@ -1127,6 +1168,7 @@ export interface Key {
 export interface Look {
   type?: "look";
   on: boolean;
+  idle?: number;
 }
 /**
  * Opens an empty tab and shows it.

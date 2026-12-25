@@ -17,6 +17,7 @@ from wolf_api.analytics.commits import Commits
 from wolf_api.analytics.tokens import by_project
 from wolf_api.app import create_app
 from wolf_api.settings import COAUTHOR, Settings
+from wolf_contracts.api import Analytics
 from wolf_contracts.engine import Spend, Tokens
 
 HOUR = 1796666400
@@ -136,7 +137,7 @@ def test_one_gathering_serves_every_reader_until_it_ages(tmp_path: Path) -> None
     now[0] += 29
     assert asyncio.run(analyst.analytics()) is first
     now[0] += 1
-    assert len(asyncio.run(analyst.analytics()).tokens) == 2
+    assert len(Analytics.model_validate_json(asyncio.run(analyst.analytics())).tokens) == 2
 
 
 def test_the_route_serves_what_the_sessions_did(engine: FakeEngine, tmp_path: Path) -> None:

@@ -3,6 +3,7 @@ import platform
 import subprocess
 import sys
 import threading
+import weakref
 from pathlib import Path
 
 import pytest
@@ -108,3 +109,15 @@ def test_memory_is_given_back_while_the_service_runs(
     monkeypatch.setattr(app, "TICK", 0)
     with TestClient(client.app):
         assert given.wait(5)
+
+
+def test_what_is_held_only_by_itself_is_given_back_too() -> None:
+    class Download:
+        own: Download
+
+    cut = Download()
+    cut.own, held = cut, weakref.ref(cut)
+    del cut
+    assert held() is not None
+    memory.give_back()
+    assert held() is None

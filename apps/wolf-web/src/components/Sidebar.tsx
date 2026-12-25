@@ -42,6 +42,9 @@ interface Props {
   onArchive: (name: string, archived: boolean) => void
   onRenameSession: (id: string, title: string) => void
   onArchiveSession: (id: string, archived: boolean) => void
+  /** Whether this device gets notices, and the way to say so. */
+  noticed: boolean
+  onNotices: () => void
   /** Left out where the deployment has no login. */
   onLogout?: () => void
 }
@@ -241,19 +244,24 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
           </li>
         )}
       </ul>
-      {on.onLogout && (
-        <div className="border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <button
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2.5"
-            onClick={on.onLogout}
-          >
-            <Icon name="logout" className="text-[1.125rem]!" />
-            {t('app.logout')}
-          </button>
-        </div>
-      )}
+      <div className="border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <FootRow icon={on.noticed ? 'notifications' : 'notifications_off'} label={t('notices.title')} onClick={on.onNotices} />
+        {on.onLogout && <FootRow icon="logout" label={t('app.logout')} onClick={on.onLogout} />}
+      </div>
       <Confirm asking={asking} onDone={() => setAsking(undefined)} />
     </nav>
+  )
+}
+
+function FootRow({ icon, label, onClick }: { icon: SymbolName; label: string; onClick: () => void }) {
+  return (
+    <button
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2.5"
+      onClick={onClick}
+    >
+      <Icon name={icon} className="text-[1.125rem]!" />
+      {label}
+    </button>
   )
 }
 

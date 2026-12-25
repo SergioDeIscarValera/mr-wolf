@@ -4,7 +4,7 @@ import gzip
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Request, Response
+from fastapi import APIRouter, Body, Depends, Header, Request, Response
 from fastapi.responses import FileResponse
 
 from wolf_api import auth, closing, leftovers
@@ -37,6 +37,8 @@ from wolf_contracts.engine import Command, Job, Media, Prompt
 door = APIRouter()
 router = APIRouter(dependencies=[Depends(require_login)])
 log = logging.getLogger(__name__)
+# Which of the devices that take notices is asking, by the name it gave itself.
+type From = Annotated[str, Header(alias="x-wolf-device")]
 USAGE_FRESH_WORKING, USAGE_FRESH_IDLE = 60, 300
 # How much thinking a job gets, for whoever would rather not pick a model and an effort.
 LEVELS = (
@@ -200,18 +202,20 @@ async def frame(session_id: str, seq: int, wolf: Wolf) -> Response:
 
 
 @router.post("/sessions/{session_id}/commands", status_code=202)
-async def command(session_id: str, command: Annotated[Command, Body()], wolf: Wolf) -> None:
+async def command(
+    session_id: str, command: Annotated[Command, Body()], wolf: Wolf, device: From = ""
+) -> None:
     session = wolf.registry.get(session_id)
     await session.send(command)
     if isinstance(command, Prompt):
-        _reopen(session, wolf)
+        _written(session, wolf, device)
 
 
 @router.post("/sessions/{session_id}/rewind", status_code=202)
-async def rewind(session_id: str, request: RewindRequest, wolf: Wolf) -> None:
+async def rewind(session_id: str, request: RewindRequest, wolf: Wolf, device: From = "") -> None:
     session = wolf.registry.get(session_id)
     await session.rewind(request)
-    _reopen(session, wolf)
+    _written(session, wolf, device)
 
 
 @router.post("/sessions/{session_id}/version", status_code=202)
@@ -225,8 +229,10 @@ async def wake(session_id: str, wolf: Wolf) -> None:
     await wolf.registry.get(session_id).wake()
 
 
-def _reopen(session: LiveSession, wolf: Wolf) -> None:
-    """A person who writes to what was archived takes it, and its project, back to work."""
+def _written(session: LiveSession, wolf: Wolf, device: str) -> None:
+    """A person wrote to the session, from that device. Archived, it and its project are taken
+    back to work."""
+    wolf.herald.devices.wrote(device, session.id)
     if session.archived:
         session.archive(False)
     if session.project is not None and session.project in wolf.archive:
@@ -300,7 +306,7 @@ async def end_processes(session_id: str, wolf: Wolf) -> None:
 @router.get("/analytics", response_model=Analytics)
 async def analytics(wolf: Wolf, request: Request) -> Response:
     # A few hundred kilobytes of JSON, asked for every minute by a page that may be far away.
-    body = (await wolf.analyst.analytics()).model_dump_json().encode()
+    body = await wolf.analyst.analytics()
     if "gzip" not in request.headers.get("accept-encoding", ""):
         return Response(body, media_type="application/json")
     return Response(

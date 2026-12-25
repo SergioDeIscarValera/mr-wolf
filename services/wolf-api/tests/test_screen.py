@@ -36,6 +36,9 @@ from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
 from wolf_api.browser import ManagedBrowser
 from wolf_api.cdp import Cdp
+from wolf_api.push.devices import Devices
+from wolf_api.push.fake import Phone
+from wolf_api.push.herald import Herald
 from wolf_api.settings import Settings
 from wolf_api.site import Site
 from wolf_api.terminal import Terminals
@@ -252,6 +255,7 @@ class Stage:
     remote: ManagedBrowser
     engine: FakeEngine
     http: httpx.AsyncClient
+    viewer: ManagedBrowser
     browser: str = "server"
 
     async def session(self, *events: wire.Event) -> str:
@@ -305,6 +309,7 @@ async def staged(
     browser: str = "server",
     data: Path | None = None,
     voice: Transcriber | None = None,
+    herald: Herald | None = None,
 ) -> AsyncIterator[Stage]:
     (root / "projects" / "car").mkdir(parents=True)
     engine = engine or FakeEngine(*[USAGE] * 50)
@@ -318,7 +323,9 @@ async def staged(
     remote = ManagedBrowser([*COMMAND, *HEADLESS], profiles / "remote")
     viewer = ManagedBrowser([*COMMAND, *HEADLESS, *MICROPHONE], profiles / "viewer")
     terminals = Terminals(SHELL_ENV, SHELL)
-    app = create_app(guarded, settings, browser=remote, terminals=terminals, voice=voice)
+    app = create_app(
+        guarded, settings, browser=remote, terminals=terminals, voice=voice, herald=herald
+    )
     site = Site(app, DIST)
     with socket.socket() as listening:
         listening.bind(("127.0.0.1", 0))
@@ -329,7 +336,7 @@ async def staged(
             await viewer.open()
             page = await viewer.attach(await viewer.visit("about:blank"))
             async with httpx.AsyncClient(base_url=address) as http:
-                yield Stage(Screen(page), remote, engine, http, browser)
+                yield Stage(Screen(page), remote, engine, http, viewer, browser)
         finally:
             await viewer.close()
             server.should_exit = True
@@ -1368,7 +1375,9 @@ async def test_screen_a_browser_an_earlier_run_left_open_is_taken_over_with_its_
         await again.open()
         assert [tab["url"] for tab in await again.tabs()] == ["https://example.com/"]
         await again.close()
-        assert not first.running
+        # It lets go of its profile a moment before its process is seen to end.
+        assert first._process is not None
+        await asyncio.wait_for(first._process.wait(), 5)
     finally:
         await first.close()
         shutil.rmtree(profile.parent, ignore_errors=True)
@@ -2144,3 +2153,160 @@ async def test_screen_on_a_phone_what_was_said_is_kept_to_read_over_or_forgotten
         await screen.until("!!by('button', 'Send') && !by('button', 'Say it')")
         kept = await screen.js(SPOKEN)
         assert kept.startswith("Clean the car") and kept in LINE
+
+
+class Told:
+    """The notices of the browser of the person. Its push service is `phone`: what the API sends
+    there is handed to what the browser runs with no page open, as its own service would."""
+
+    def __init__(self, stage: Stage, phone: Phone) -> None:
+        self.stage, self.phone, self.registration = stage, phone, ""
+
+    async def ready(self) -> None:
+        def heard(method: str, params: dict[str, Any]) -> None:
+            if method == "ServiceWorker.workerRegistrationUpdated":
+                for registration in params["registrations"]:
+                    self.registration = registration["registrationId"]
+
+        page = self.stage.screen.page
+        page.heard = heard
+        await page.call("Page.enable")
+        await page.call("ServiceWorker.enable")
+        await page.call("Browser.grantPermissions", permissions=["notifications"])
+        device = self.phone.device()
+        given = {
+            "endpoint": device.endpoint,
+            "keys": {"p256dh": device.p256dh, "auth": device.auth},
+        }
+        await page.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source=f"PushManager.prototype.subscribe = async () => "
+            f"({{ toJSON: () => ({json.dumps(given)}) }})",
+        )
+
+    async def settings(self) -> None:
+        """The person opens what they are told, on a phone."""
+        screen = self.stage.screen
+        await screen.tap("by('header button', 'Projects and sessions')")
+        await screen.until("document.querySelector('nav').getBoundingClientRect().left === 0")
+        await screen.tap("by('nav button', 'Notices')")
+
+    async def next(self) -> dict[str, Any]:
+        """The next notice sent, as the device shows it."""
+        notice = await self.phone.next()
+        tag = notice.session or notice.kind
+        # A browser still writing down what it runs loses what is handed to it. A real service
+        # cannot be that quick: signing up for it waits for that. Here it is handed over again.
+        for _ in range(20):
+            await self.stage.screen.page.call(
+                "ServiceWorker.deliverPushMessage",
+                origin=str(self.stage.http.base_url).rstrip("/"),
+                registrationId=self.registration,
+                data=notice.model_dump_json(),
+            )
+            for _ in range(20):
+                shown: dict[str, Any] | None = await self.stage.screen.js(
+                    f"{self._shown(tag)}.then(([one]) =>"
+                    " one && { title: one.title, body: one.body })"
+                )
+                if shown:
+                    return shown
+                await asyncio.sleep(0.05)
+        raise AssertionError(f"never shown: {notice}")
+
+    async def count(self, tag: str) -> int:
+        return int(await self.stage.screen.js(f"{self._shown(tag)}.then((all) => all.length)"))
+
+    async def press(self, tag: str) -> None:
+        targets = await self.stage.viewer._get("/json/list")
+        [worker] = [one for one in targets if one["type"] == "service_worker"]
+        link = await Cdp.open(worker["webSocketDebuggerUrl"])
+        await link.call(
+            "Runtime.evaluate",
+            expression=f"registration.getNotifications({{ tag: '{tag}' }}).then(([notification]) =>"
+            " dispatchEvent(new NotificationEvent('notificationclick', { notification })))",
+            awaitPromise=True,
+        )
+        await link.close()
+
+    @staticmethod
+    def _shown(tag: str) -> str:
+        return (
+            "navigator.serviceWorker.getRegistration()"
+            f".then((held) => held.getNotifications({{ tag: '{tag}' }}))"
+        )
+
+
+async def test_screen_a_person_who_left_is_told_and_a_press_on_the_notice_opens_its_session(
+    tmp_path: Path,
+) -> None:
+    phone = Phone()
+    async with staged(tmp_path, herald=Herald(Devices(), phone.post)) as stage:
+        session = await stage.session(wire.Text(text="Done."))
+        screen, told = stage.screen, Told(stage, phone)
+        await told.ready()
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        here = (await stage.viewer.tabs())[0]["id"]
+        prompt = {"type": "prompt", "text": "Clean the car."}
+        await stage.http.post(f"/api/sessions/{session}/commands", json=prompt)
+        # Offered once, while there is something to wait for.
+        await screen.press("by('button', 'Tell me')")
+        assert (await told.next())["title"] == "You will hear from me"
+        await screen.until("!by('[role=status]', 'Shall I tell you')")
+
+        # Read as it is said, it is told nowhere else.
+        stage.engine.session.queue.put_nowait(wire.Text(text="Halfway."))
+        stage.engine.session.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+        await screen.until("!by('p', 'Working')")
+        assert await phone.quiet()
+
+        # The person goes to another tab, and leaves the page on the start.
+        await screen.press("by('nav button', 'Analytics')")
+        away = await stage.viewer.visit("about:blank")
+        await screen.until("document.hidden")
+        await stage.say(session, wire.Text(text="The **car** is clean."))
+        assert await told.next() == {"title": "car · Done", "body": "The car is clean."}
+        await told.press(session)
+        await screen.until("!!by('section', 'Session in car')")
+        assert await screen.js("location.pathname") == f"/car/{session}"
+
+        await stage.viewer.shut(away)
+        await stage.viewer.bring(here)
+        await screen.until("!document.hidden")
+        for _ in range(100):
+            if await told.count(session) == 0:
+                break
+            await asyncio.sleep(0.05)
+        assert await told.count(session) == 0
+
+
+async def test_screen_the_notices_of_a_phone_are_chosen_with_a_finger_and_stay_chosen(
+    tmp_path: Path,
+) -> None:
+    phone = Phone()
+    devices = Devices()
+    async with staged(tmp_path, herald=Herald(devices, phone.post)) as stage:
+        screen, told = stage.screen, Told(stage, phone)
+        await told.ready()
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await told.settings()
+        await screen.tap("by('label', 'Tell me on this device')?.querySelector('[role=switch]')")
+        assert (await told.next())["title"] == "You will hear from me"
+        await screen.tap("by('label', 'A scheduled job is done')")
+        chosen = (
+            "by('label', 'A scheduled job is done')?.querySelector('[role=switch]').ariaChecked"
+        )
+        await screen.until(f"{chosen} === 'false'")
+        outside = await screen.js(
+            "[...document.querySelectorAll('[role=dialog], [role=dialog] *')].filter((one) =>"
+            " { const { left, right } = one.getBoundingClientRect();"
+            " return left < 0 || right > innerWidth }).length"
+        )
+        assert outside == 0
+        assert not devices.telling("jobs", None) and len(devices.telling("finished", None)) == 1
+
+        await screen.page.call("Page.reload")
+        await told.settings()
+        await screen.until(f"{chosen} === 'false'")

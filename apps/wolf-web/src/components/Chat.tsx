@@ -39,6 +39,8 @@ interface Props {
   onRestore?: (session: SessionInfo) => void
   /** Where the conversations read last are kept, to show this one at once when opened again. */
   conversations?: Conversations
+  /** Set while this device was not offered notices yet: what to do when they are taken, or not. */
+  offer?: { onTake: () => void; onLeave: () => void }
 }
 
 const NEAR_PX = 80
@@ -54,7 +56,7 @@ const AHEAD = '800px 0px 0px'
 const WAKE_EVERY = 30_000
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore, conversations }: Props) {
+export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore, conversations, offer }: Props) {
   const { transcript, dropped, loaded } = useSession(session.id, conversations)
   const { items, queue, versions, busy, since, last, context, tasks, gauges } = transcript
   // Settings change between turns: not while one runs, nor while a message waits for one.
@@ -363,6 +365,18 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             <Icon name="arrow_downward" />
             {newer >= 0 && <span className="absolute top-0 right-0 size-2.5 rounded-full bg-primary" />}
           </button>
+        )}
+        {offer && busy && (
+          <div role="status" className="mb-2 flex items-center gap-2 rounded-lg border bg-card py-1.5 pr-1.5 pl-3 text-sm">
+            <Icon name="notifications" className="text-[1.125rem]! text-primary" />
+            <p className="min-w-0 flex-1">{t('notices.offer')}</p>
+            <Button size="sm" onClick={offer.onTake}>
+              {t('notices.offer.take')}
+            </Button>
+            <Button size="icon-sm" variant="ghost" aria-label={t('notices.offer.leave')} onClick={offer.onLeave}>
+              <Icon name="close" className="text-[1.125rem]!" />
+            </Button>
+          </div>
         )}
         {onSignIn && (
           <div role="alert" className="mb-2 flex items-center gap-3 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm">

@@ -22,6 +22,9 @@ from wolf_api.jobs import Jobs
 from wolf_api.machine import stream as machine_stream
 from wolf_api.machine.reader import Machine
 from wolf_api.machine.watch import Watch
+from wolf_api.push import routes as push
+from wolf_api.push.devices import Devices
+from wolf_api.push.herald import Herald
 from wolf_api.registry import DiskRegistry, MemoryRegistry, SessionRegistry
 from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
@@ -84,6 +87,7 @@ def create_app(
     browser: ManagedBrowser | None = None,
     terminals: Terminals | None = None,
     voice: Transcriber | None = None,
+    herald: Herald | None = None,
 ) -> FastAPI:
     data = settings.data_dir
     if registry is None and data is not None:
@@ -109,6 +113,8 @@ def create_app(
             voice = Transcriber()
         else:
             log.warning("no voice: the speech model is not on this machine, run `./wolf up`")
+    herald = herald or Herald(Devices(data / "devices.json" if data else None))
+    registry.hearing = herald.hear
     archive = Archive(data / "archive.json" if data else None)
     analyst = Analyst(engine, settings)
     machine = Watch(lambda: _machine(settings), terminals.shells if terminals else dict)
@@ -122,6 +128,7 @@ def create_app(
         analyst,
         machine,
         workspaces,
+        herald,
         browser,
         terminals,
         voice,
@@ -147,9 +154,12 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await workspaces.clear()
         await context.registry.restore()
+        memory.settle()
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
         resting = asyncio.create_task(_rest(context, settings.idle_seconds))
         tasks = [watch, resting, asyncio.create_task(runs.watch(context))]
+        kept_on = [settings.projects_root, *([settings.data_dir] if settings.data_dir else [])]
+        tasks.append(asyncio.create_task(herald.watch(*kept_on)))
         if browser is not None:
             at_work = lambda: any(s.state == "busy" and mine(s) for s in sessions.all())  # noqa: E731
             tasks.append(asyncio.create_task(browser.tend(at_work)))
@@ -176,4 +186,5 @@ def create_app(
     app.include_router(console.router)
     app.include_router(dictation.router)
     app.include_router(machine_stream.router)
+    app.include_router(push.router)
     return app

@@ -35,6 +35,8 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
 | `WS /sessions/{id}/terminal` | The terminal of a session: what its shell says as bytes, and back what is typed as bytes, its size and a command to leave at its prompt as text |
 | `WS /dictation` | Turns what a person says into text while they say it: see [Voice](#voice) |
+| `GET /push/key` | The key a browser signs up for [notices](#notices) with |
+| `PUT /push/devices/{name}`, `DELETE /push/devices/{name}` | Sets where a device is reached and what it is told, or forgets it. The name is the device's own |
 | `GET /browser/status` | Whether the Claude extension of the browser of this machine is signed in, as last seen, and whether the browser is open for a person to sign in |
 | `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys, where to go, and the answer to a dialog or a list |
 | `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does, and `browser` when the browser of this machine signs in or out or opens for a person to sign in |
@@ -146,6 +148,7 @@ take it skips the ones it missed.
 | `terminal` | `Terminals`: the shell of each session, on a terminal of its own |
 | `console` | The terminal in a chat: what its shell says going out, what is typed coming in |
 | `dictation` | What a person says to the page: their voice coming in, its text going out |
+| `push/` | The [notices](#notices): what is worth telling and when (`herald`), whom (`devices`), sealed for each (`seal`) and handed to its push service (`post`) |
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
 | `auth` | The password hash, the signed token and the limit on wrong attempts |
@@ -167,7 +170,10 @@ without a data directory, where there is no file, does a session keep its frames
 What it takes to send one is given back. glibc keeps what a program frees, and
 opens a heap for each thread that competes for one: `memory` holds every thread
 to a single heap, and every ten seconds returns what is free in it. On another C
-library neither is done.
+library neither is done. Before that it collects what is held only by itself: a
+download over TLS that its reader cuts short, as a player does with a film,
+leaves a megabyte so. What the service is made of is set apart once it is up, or
+each of those collections would go through all of it.
 
 A session says two things for whoever is not looking at it. It is `unread`
 while its transcript is longer than what a stream has carried to somebody:
@@ -326,6 +332,34 @@ shows the text in larger steps and spends on it a fifth of the time at most.
 
 It closes with 4404 where nothing hears, and with 4500 when what does fails.
 
+## Notices
+
+A device is told what a person who is not looking would want to know, by the
+push service of its browser, with no page open:
+
+| Topic | Told |
+| --- | --- |
+| `waiting` | An agent asks a question, or leave to use a tool |
+| `finished` | A turn ends, fails or is stopped by a limit. Not one the person stopped, nor one that goes on with what waited its turn, nor the answer to another session |
+| `jobs` | The same, of the turn of a scheduled job |
+| `machine` | A disk that holds the projects or the data is 90 % full. Again only after it was under 85 % |
+
+A device picks its topics, and with `mine` it is told only of the sessions its
+person wrote to from it, which a prompt says in `x-wolf-device`.
+
+Nobody is told of what they see. A page says over the stream of a session, in a
+`Look`, whether somebody is there to see it: while one is, on any device, the
+notices of that session are held. When they leave, a question still open is
+told, and an end that came after their last sign of being there. A connection
+cut says nothing, and is noticed up to 40 seconds late: what ended in them is
+told too.
+
+Each notice is encrypted for the device (RFC 8291) and signed with a key made
+by the first device (RFC 8292), so its service carries it and cannot
+read it. A service that does not answer is tried twice more; a device it says
+is gone is forgotten. The key and the devices are in `devices.json` under
+`WOLF_DATA_DIR`: without it, a restart forgets them until each page is opened.
+
 ## Login
 
 One password, for one user. It is kept as an scrypt hash. A right password
@@ -364,6 +398,11 @@ read, or that does not match its key, is logged and the last good one stays.
 - A session keeps every event on disk until it is closed, and in memory too
   without `WOLF_DATA_DIR`. A very long one grows without bound.
 - Transcripts are plain text on disk, and hold what the agent read.
+- A notice needs the push service of the browser vendor to be reached from the
+  server. One that could not be delivered is logged and lost: the session still
+  shows it.
+- A device whose person logged out with no connection keeps its notices until
+  it is turned off there.
 - The stream of an unknown session is accepted and closed with code 4404.
 - A project is a direct child of the root. A symlink there is followed.
 
