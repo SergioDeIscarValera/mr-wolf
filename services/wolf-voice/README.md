@@ -1,0 +1,62 @@
+# wolf-voice
+
+Speech to text on this machine: no service, no key, and no sound leaves it.
+
+```python
+voice = Transcriber()
+dictation = Dictation(lambda sound: voice.hear(sound, ["worktree", "mr-wolf"]))
+dictation.add(samples)  # 16-bit, one channel, 16 kHz, as it is spoken
+await dictation.text()  # all that was said so far
+```
+
+## How it works
+
+| Module | Holds |
+| --- | --- |
+| `model` | The files of the model, each pinned by its SHA-256. `python -m wolf_voice.model` fetches them, once |
+| `worker` | The process that hears. It alone loads the model |
+| `transcriber` | `Transcriber`: starts that process for the first sound and ends it a minute after the last, so at rest it holds no memory |
+| `dictation` | `Dictation`: the text of somebody who is still speaking. What was said is settled at each silence, or at the quietest moment before ten seconds, and not heard again |
+| `frames` | What goes between the two processes |
+| `fake` | A process that hears with no model, for the tests of whatever holds a `Transcriber` |
+
+The model is [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra),
+of Moondream, from [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+of NVIDIA, both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+It runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), whose wheel
+brings all it needs. It tells by itself which of 25 European languages it
+hears and writes the capitals and the marks. The words given to `hear` are
+spelled as given when they are heard: names of projects, terms of the trade.
+
+## What it takes
+
+On a Ryzen of eight cores with no graphics card, with four threads:
+
+| | |
+| --- | --- |
+| Disk | 640 MB, in `~/.cache/mr-wolf/voice` |
+| Memory | 0.9 GB while somebody speaks, none a minute after |
+| To load | 2 s, while the person starts to speak |
+| To hear 5 s | 0.3 s |
+| Words wrong, Spanish read aloud | 1.4 % |
+| Words wrong, the same in a noisy room | 2 % |
+
+Of what else was measured there: Parakeet Redux had seven times the errors at
+the same size, the 100 MB FastConformer ten times, and Whisper large-v3-turbo
+took 3.4 s to hear 5 s.
+
+## Where it breaks
+
+- A language outside the 25 is written as if it were one of them.
+- English terms with a strong accent are often misheard. The words given help
+  and do not cure it.
+- A word with a letter the model does not know, such as `C++`, is left out of
+  the ones it expects.
+- One dictation is heard at a time: two people at once wait for each other.
+
+## Tests
+
+```bash
+uv run --frozen pytest services/wolf-voice/tests            # the gate, no model
+uv run --frozen pytest services/wolf-voice/tests -m voice   # recorded speech, the real model
+```

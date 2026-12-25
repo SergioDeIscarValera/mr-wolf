@@ -34,6 +34,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
 | `WS /sessions/{id}/terminal` | The terminal of a session: what its shell says as bytes, and back what is typed as bytes, its size and a command to leave at its prompt as text |
+| `WS /dictation` | Turns what a person says into text while they say it: see [Voice](#voice) |
 | `GET /browser/status` | Whether the Claude extension of the browser of this machine is signed in, as last seen, and whether the browser is open for a person to sign in |
 | `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys, where to go, and the answer to a dialog or a list |
 | `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does, and `browser` when the browser of this machine signs in or out or opens for a person to sign in |
@@ -115,6 +116,7 @@ take it skips the ones it missed.
 | `WOLF_BROWSER_PROFILE` | one of its own | The directory of the profile that browser runs on. Set to the profile the browser already uses, it comes with its extension and its logins, and nothing else may have that profile open |
 | `WOLF_COAUTHOR` | `on` | Git signs every commit a session makes with `Co-Authored-By: Mr. Wolf`, the bot of the Mr. Wolf GitHub App, whose logo GitHub shows beside the person. A clone with `git config wolf.coauthor false` is left alone. `off`, nobody |
 | `WOLF_TERMINAL` | `on` | Gives each session a terminal of this machine for the person to type in. `off`, none |
+| `WOLF_VOICE` | `off` | `on` turns what the person says into text, with the model of [wolf-voice](../wolf-voice/README.md) once `./wolf up` has fetched it |
 | `WOLF_IDLE_SECONDS` | `60` | How long a session sits untouched before its engine process is let go: only the sessions at work hold one. Its next prompt starts another, which resumes it in under a second. An engine with tasks running is kept until they end. With four fifths of `WOLF_MEMORY` taken, every idle one is let go at once |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
@@ -143,6 +145,7 @@ take it skips the ones it missed.
 | `picture` | `Pictures`: the picture of a page as its browser draws it, no faster than it is looked at |
 | `terminal` | `Terminals`: the shell of each session, on a terminal of its own |
 | `console` | The terminal in a chat: what its shell says going out, what is typed coming in |
+| `dictation` | What a person says to the page: their voice coming in, its text going out |
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
 | `auth` | The password hash, the signed token and the limit on wrong attempts |
@@ -307,6 +310,21 @@ echo of a key, small, goes at once.
 A `command` is written at the prompt and never run: the person runs it with a
 key of their own. It is written only while the shell waits at its prompt, never
 into a program open in it, and it clears what was half typed first.
+
+## Voice
+
+With `WOLF_VOICE` on, `WS /dictation` takes the voice of the person as bytes,
+16-bit samples of one channel at 16 kHz, and sends a `Transcript` each time the
+text of all they said changes. A text frame, whatever it holds, says they are
+done: the last `Transcript` says `done`, and the socket closes. The sound is
+kept nowhere. [wolf-voice](../wolf-voice/README.md) hears it on this machine,
+told to expect the names of the projects and the terms of the trade.
+
+What was said is heard again as it grows, a quarter of a second after the last
+time at least, and four times as long as the last time took: a slower machine
+shows the text in larger steps and spends on it a fifth of the time at most.
+
+It closes with 4404 where nothing hears, and with 4500 when what does fails.
 
 ## Login
 

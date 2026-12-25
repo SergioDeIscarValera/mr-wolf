@@ -21,7 +21,7 @@ documentation.
 Every arrow is a pull request. `<slug>` is kebab case; `<scope>` comes from the
 closed list in `tools/lint_commits.py`:
 
-`web` · `api` · `agent` · `libs` · `database` · `contracts` · `infra` · `tools` · `repo`
+`web` · `api` · `agent` · `voice` · `libs` · `database` · `contracts` · `infra` · `tools` · `repo`
 
 ## Commits: one line, scoped, in English
 

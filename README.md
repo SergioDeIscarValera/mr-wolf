@@ -30,6 +30,7 @@ https://github.com/user-attachments/assets/51fa2224-a7a2-4009-9e1a-fffbe1a3c595
 - **A session for each job.** As many as you like, grouped by project, pinned and named as you see fit. A dot says which one holds something unread and which one waits for you.
 - **A chat from any browser.** Replies in Markdown, the tool calls as they happen, and the agent's questions as choices to pick. On a phone too, in English or Spanish.
 - **Your say on what it does.** A tool the settings do not allow stops the agent and asks you: *Allow* or *Deny*.
+- **Say it.** Speak, and it is written as you speak. A model on your own server hears you: no service, nothing to pay, and no sound leaves the machine.
 - **Files both ways.** Attach images, audio, video and documents to a prompt; the agent hands back what it made, and it shows in the chat.
 - **Temporary chats.** For a job of no project. The same agent and the same tools, in an empty directory; leave it and the conversation and its files are gone.
 - **Jobs for later.** Tell the agent "every weekday at 08:00" or "tomorrow at nine". Each run opens a session of its own, and the list in the web pauses or deletes one.
@@ -117,7 +118,7 @@ Not yet. Every agent goes through the engine contract, so a second engine plugs 
 <img src="docs/readme/architecture.svg" width="100%" alt="Under the hood. Your browser talks over a private network, in HTTP and WebSocket, to wolf-web and wolf-api on your server. wolf-api speaks the engine contract to wolf-agent, which holds the usage guard and the permissions and drives Claude Code on your login. Claude Code calls the model over HTTPS and works on your projects, a shell and a browser. Sessions are kept on disk.">
 </div>
 
-Three units, one contract between each pair. The web ([apps/wolf-web](apps/wolf-web/README.md)) talks only to the API. The API ([services/wolf-api](services/wolf-api/README.md)) holds the sessions, the jobs, the terminal and the browser view, and never sees a provider. The agent ([services/wolf-agent](services/wolf-agent/README.md)) is the only one that does, behind the engine contract in [contracts](contracts/README.md): a second engine goes there and nowhere else.
+Three units, one contract between each pair, and a fourth that only hears. The web ([apps/wolf-web](apps/wolf-web/README.md)) talks only to the API. The API ([services/wolf-api](services/wolf-api/README.md)) holds the sessions, the jobs, the terminal and the browser view, and never sees a provider. The agent ([services/wolf-agent](services/wolf-agent/README.md)) is the only one that does, behind the engine contract in [contracts](contracts/README.md): a second engine goes there and nowhere else. The voice ([services/wolf-voice](services/wolf-voice/README.md)) turns speech into text for the API, in a process that is up only while somebody speaks.
 
 ## Contributing
 

@@ -101,6 +101,8 @@ export const api = {
     socket.binaryType = 'arraybuffer'
     return socket
   },
+  /** The voice of the person as bytes, and its text as it is heard. */
+  dictation: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/dictation`),
   /** The machine as it is now, one reading a second, while it is open. */
   machine: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/machine`),
   /** Ends what a session runs while it does not work, or what a closed one left behind. */

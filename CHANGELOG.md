@@ -4,6 +4,24 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.21.0 (2026-12-25)
+
+Talk to the agent: what you say is written in the message as you say it.
+
+- **One button for both.** While there is nothing to send, the send button is a
+  microphone. What you said is sent at once, left written to read over, or
+  forgotten.
+- **Nothing leaves your server.** The speech model runs on it, with no outside
+  service, no key and no cost. It tells by itself which of 25 European
+  languages it hears, and expects the names of your projects and the terms of
+  the trade.
+- **Off until you ask for it.** Set `WOLF_VOICE=on` in `infra/.env` and run
+  `./wolf up`, which fetches the model, 640 MB, once. It takes 0.9 GB of memory
+  while somebody speaks and none a minute after. The browser gives its
+  microphone over HTTPS or on localhost only.
+- **No word lost.** A link that drops in the middle is opened again and hears it
+  whole, and whoever leaves the chat finds the text in the message.
+
 ## v0.20.0 (2026-12-25)
 
 Mr. Wolf over HTTPS, still on a private network.

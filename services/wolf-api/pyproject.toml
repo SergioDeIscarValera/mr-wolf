@@ -9,6 +9,7 @@ dependencies = [
     "websockets==17.4",
     "wolf-agent",
     "wolf-contracts",
+    "wolf-voice",
 ]
 
 [project.scripts]
@@ -17,6 +18,7 @@ wolf-api = "wolf_api.serve:main"
 [tool.uv.sources]
 wolf-agent = { workspace = true }
 wolf-contracts = { workspace = true }
+wolf-voice = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14"]

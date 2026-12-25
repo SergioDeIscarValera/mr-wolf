@@ -40,6 +40,9 @@ from wolf_api.settings import Settings
 from wolf_api.site import Site
 from wolf_api.terminal import Terminals
 from wolf_contracts import engine as wire
+from wolf_voice.fake import COMMAND as HEARS
+from wolf_voice.fake import LINE
+from wolf_voice.transcriber import Transcriber
 
 COMMAND = shlex.split(os.environ.get("WOLF_BROWSER_COMMAND", ""))
 DIST = Path(__file__).parents[3] / "apps" / "wolf-web" / "dist"
@@ -52,6 +55,8 @@ pytestmark = [
 # With no window: it runs the same on a server, and opens nothing on a desk.
 # In English, whatever the machine speaks: the scenarios find things by what they say.
 HEADLESS = ("--headless=new", "--window-size=1400,900", "--lang=en-US", "--accept-lang=en-US")
+# A microphone that beeps, given to whoever asks: nobody is there to allow it.
+MICROPHONE = ("--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream")
 LIMITS = {"five_hour": 0.8, "seven_day": 0.8}
 USAGE = wire.UsageReported(
     windows={"five_hour": wire.Window(used=0.3), "seven_day": wire.Window(used=0.46)}
@@ -299,6 +304,7 @@ async def staged(
     engine: FakeEngine | None = None,
     browser: str = "server",
     data: Path | None = None,
+    voice: Transcriber | None = None,
 ) -> AsyncIterator[Stage]:
     (root / "projects" / "car").mkdir(parents=True)
     engine = engine or FakeEngine(*[USAGE] * 50)
@@ -310,9 +316,10 @@ async def staged(
     # and the profiles of every run would pile up in it. The home is the same for both.
     profiles = Path(tempfile.mkdtemp(prefix="wolf-screen-", dir=Path.home()))
     remote = ManagedBrowser([*COMMAND, *HEADLESS], profiles / "remote")
-    viewer = ManagedBrowser([*COMMAND, *HEADLESS], profiles / "viewer")
+    viewer = ManagedBrowser([*COMMAND, *HEADLESS, *MICROPHONE], profiles / "viewer")
     terminals = Terminals(SHELL_ENV, SHELL)
-    site = Site(create_app(guarded, settings, browser=remote, terminals=terminals), DIST)
+    app = create_app(guarded, settings, browser=remote, terminals=terminals, voice=voice)
+    site = Site(app, DIST)
     with socket.socket() as listening:
         listening.bind(("127.0.0.1", 0))
         address = f"http://127.0.0.1:{listening.getsockname()[1]}"
@@ -2082,3 +2089,58 @@ async def test_screen_what_a_finger_presses_stays_to_be_read_until_it_presses_el
         await screen.slide(chart, down=-120)
         assert await screen.js("document.querySelector('main').scrollTop") > top
         assert await read(readout) == after
+
+
+SPOKEN = "document.querySelector('textarea').value"
+
+
+async def test_screen_what_the_person_says_is_written_as_they_say_it_and_sent(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path, voice=Transcriber(HEARS)) as stage:
+        session = await stage.session(wire.Text(text="Done."))
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.press("by('button', 'Say it')")
+        await screen.until(f"{SPOKEN}.startsWith('Clean the car')")
+        drawn = "document.querySelector('[role=group] canvas')"
+        await screen.until(
+            f"{drawn}.getContext('2d').getImageData(0, 0, {drawn}.width, {drawn}.height)"
+            ".data.some((dot) => dot > 0)"
+        )
+        await screen.press("by('button', 'Send what I said')")
+        await screen.until(f"!!by('button', 'Say it') && {SPOKEN} === ''")
+        prompt = stage.engine.session.received[-1]
+        assert isinstance(prompt, wire.Prompt)
+        assert prompt.text.startswith("Clean the car") and prompt.text in LINE
+        assert (await stage.http.get(f"/api/sessions/{session}")).json()["state"] == "busy"
+
+
+async def test_screen_on_a_phone_what_was_said_is_kept_to_read_over_or_forgotten(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path, voice=Transcriber(HEARS)) as stage:
+        session = await stage.session(wire.Text(text="Done."))
+        screen = stage.screen
+        await screen.phone(width=320)
+        await screen.page.call(
+            "Page.navigate", url=str(stage.http.base_url.join(f"/car/{session}"))
+        )
+        await screen.tap("by('button', 'Say it')")
+        await screen.until(f"{SPOKEN}.startsWith('Clean the car')")
+        outside = await screen.js(
+            "[...by('[role=group]', 'I am listening').children]"
+            ".filter((one) => one.getBoundingClientRect().right > innerWidth).length"
+        )
+        assert outside == 0
+        await screen.tap("by('button', 'Forget what I said')")
+        await screen.until(f"!!by('button', 'Say it') && {SPOKEN} === ''")
+
+        await screen.tap("by('button', 'Say it')")
+        await screen.until(f"{SPOKEN}.startsWith('Clean the car')")
+        await screen.tap("by('button', 'Write it down')")
+        # There is something to send: the button that took the voice now sends it.
+        await screen.until("!!by('button', 'Send') && !by('button', 'Say it')")
+        kept = await screen.js(SPOKEN)
+        assert kept.startswith("Clean the car") and kept in LINE
