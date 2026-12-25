@@ -7,7 +7,6 @@ import urllib.request
 from collections.abc import Awaitable, Callable, Mapping
 
 from wolf_api.push.devices import Devices
-from wolf_api.push.seal import seal, signature
 from wolf_contracts.api import Device, Notice
 
 log = logging.getLogger(__name__)
@@ -40,6 +39,9 @@ async def over_https(url: str, body: bytes, headers: Mapping[str, str]) -> int:
 async def deliver(
     devices: Devices, name: str, device: Device, notice: Notice, post: Post = over_https
 ) -> None:
+    # Not before there is something to send: see `Devices.key`.
+    from wolf_api.push.seal import seal, signature
+
     body = seal(notice.model_dump_json().encode(), device.p256dh, device.auth)
     headers = {
         "Authorization": signature(device.endpoint, devices.key),

@@ -1,19 +1,15 @@
 """The devices that take notices, and the key of this deployment they were given for."""
 
 import json
+from functools import cached_property
 from pathlib import Path
-
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.serialization import (
-    Encoding,
-    NoEncryption,
-    PrivateFormat,
-    load_pem_private_key,
-)
+from typing import TYPE_CHECKING
 
 from wolf_api.files import write_whole
-from wolf_api.push.seal import CURVE, encode, public
 from wolf_contracts.api import Device, Topic
+
+if TYPE_CHECKING:
+    from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePrivateKey
 
 # How many sessions a device is known to have written to: the last ones.
 WRITTEN = 200
@@ -33,11 +29,22 @@ class Devices:
             self._devices = {
                 name: Device.model_validate(device) for name, device in held["devices"].items()
             }
-        self.key = self._key()
+
+    @cached_property
+    def key(self) -> EllipticCurvePrivateKey:
+        # Not before a device asks for it: what it needs is more memory than all of this.
+        from wolf_api.push import seal
+
+        if not self._pem:
+            self._pem = seal.new_key()
+            self._save()
+        return seal.read_key(self._pem)
 
     @property
     def public_key(self) -> str:
-        return encode(public(self.key))
+        from wolf_api.push import seal
+
+        return seal.encode(seal.public(self.key))
 
     def put(self, name: str, device: Device) -> bool:
         """Says whether it is new here."""
@@ -71,16 +78,6 @@ class Devices:
                 or session in self._written.get(name, [])
             )
         }
-
-    def _key(self) -> ec.EllipticCurvePrivateKey:
-        if not self._pem:
-            pem = ec.generate_private_key(CURVE).private_bytes(
-                Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()
-            )
-            self._pem = pem.decode()
-        key = load_pem_private_key(self._pem.encode(), None)
-        assert isinstance(key, ec.EllipticCurvePrivateKey)
-        return key
 
     def _save(self) -> None:
         if self._path is not None:

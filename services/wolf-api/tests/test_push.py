@@ -45,11 +45,13 @@ async def test_a_device_that_is_gone_is_forgotten_and_a_service_that_fails_is_as
 
 def test_the_devices_and_the_key_they_trust_outlive_the_process(tmp_path: Path) -> None:
     before = Devices(tmp_path / "devices.json")
+    # A browser signs up for the key it was given.
+    key = before.public_key
     assert before.put("a-phone", Phone().device(mine=True))
     before.wrote("a-phone", "s1")
     before.wrote("a-stranger", "s1")
     after = Devices(tmp_path / "devices.json")
-    assert after.public_key == before.public_key
+    assert after.public_key == key
     assert not after.put("a-phone", Phone().device(mine=True))
     assert list(after.telling("finished", "s1")) == ["a-phone"]
     assert not after.telling("finished", "s2")
