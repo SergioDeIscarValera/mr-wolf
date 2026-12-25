@@ -4,14 +4,20 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from wolf_agent.engine import SessionSpec
 from wolf_agent.fake import FakeEngine
+from wolf_agent.guarded import GuardedEngine
+from wolf_agent.usage import UsageGuard
+from wolf_api.app import create_app
 from wolf_api.push import herald as rules
 from wolf_api.push.devices import Devices
 from wolf_api.push.fake import Phone
 from wolf_api.push.herald import Herald, shortened
+from wolf_api.push.seal import decode
 from wolf_api.sessions import Letter, LiveSession
+from wolf_api.settings import Settings
 from wolf_contracts import engine as wire
 from wolf_contracts.api import Notice
 
@@ -188,3 +194,77 @@ async def test_a_disk_nearly_full_is_told_once_each_time_it_gets_there(
 def test_what_was_said_is_cut_to_what_a_phone_shows() -> None:
     long = shortened("# Clean\n\n" + "word " * 200)
     assert long.startswith("Clean word") and long.endswith("word…") and len(long) <= 241
+
+
+def test_a_device_is_greeted_once_and_knows_the_sessions_it_writes_to(
+    engine: FakeEngine, tmp_path: Path
+) -> None:
+    (tmp_path / "car").mkdir()
+    phone = Phone()
+    settings = Settings(projects_root=tmp_path, limits={})
+    guarded = GuardedEngine(engine, UsageGuard(limits={}))
+    app = create_app(guarded, settings, herald=Herald(Devices(), phone.post))
+    with TestClient(app) as client:
+        assert len(decode(client.get("/push/key").json()["key"])) == 65
+        device = phone.device(mine=True).model_dump()
+        for _ in range(2):
+            assert client.put("/push/devices/a-phone1", json=device).status_code == 204
+        assert client.portal is not None
+        assert client.portal.call(phone.next).kind == "hello"
+
+        session = client.post("/sessions", json={"project": "car"}).json()["id"]
+        prompt = {"type": "prompt", "text": "Clean the car."}
+        for headers in ({}, {"x-wolf-device": "a-phone1"}):
+            client.post(f"/sessions/{session}/commands", json=prompt, headers=headers)
+            engine.session.queue.put_nowait(DONE)
+            while client.get(f"/sessions/{session}").json()["state"] == "busy":
+                pass
+        assert client.portal.call(phone.next).session == session
+        assert client.portal.call(phone.quiet)
+
+        # The page of the session says somebody looks at it, then leaves.
+        with client.websocket_connect(f"/sessions/{session}/stream?batch=true") as stream:
+            stream.receive_json()
+            stream.send_json({"type": "look", "on": True})
+            client.post(f"/sessions/{session}/commands", json=prompt)
+            engine.session.queue.put_nowait(ASKED)
+            while not client.get(f"/sessions/{session}").json()["waiting"]:
+                pass
+            assert client.portal.call(phone.quiet)
+        assert client.portal.call(phone.next).kind == "question"
+
+        assert client.delete("/push/devices/a-phone1").status_code == 204
+        engine.session.queue.put_nowait(DONE)
+        while client.get(f"/sessions/{session}").json()["state"] == "busy":
+            pass
+        assert client.portal.call(phone.quiet)
+        plain = {**device, "endpoint": "http://push.test"}
+        assert client.put("/push/devices/a-phone1", json=plain).status_code == 422
+
+
+@pytest.mark.parametrize(("code", "told"), [(1005, True), (1000, False), (1001, False)])
+def test_an_end_sent_to_a_page_cut_off_is_told_and_one_seen_before_leaving_is_not(
+    code: int, told: bool, engine: FakeEngine, phone: Phone, tmp_path: Path
+) -> None:
+    (tmp_path / "car").mkdir()
+    herald = Herald(Devices(), phone.post)
+    herald.devices.put("a-phone", phone.device())
+    app = create_app(
+        GuardedEngine(engine, UsageGuard(limits={})),
+        Settings(projects_root=tmp_path),
+        herald=herald,
+    )
+    with TestClient(app) as client:
+        assert client.portal is not None
+        session = client.post("/sessions", json={"project": "car"}).json()["id"]
+        with client.websocket_connect(f"/sessions/{session}/stream?batch=true") as stream:
+            stream.receive_json()
+            stream.send_json({"type": "look", "on": True})
+            prompt = {"type": "prompt", "text": "Clean the car."}
+            client.post(f"/sessions/{session}/commands", json=prompt)
+            engine.session.queue.put_nowait(DONE)
+            while client.get(f"/sessions/{session}").json()["state"] == "busy":
+                pass
+            assert client.portal.call(phone.quiet)
+            stream.close(code)
+        assert client.portal.call(phone.quiet) is not told
