@@ -854,6 +854,7 @@ export interface Options {
   browser?: string;
   watchable?: boolean;
   terminal?: boolean;
+  voice?: boolean;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -956,6 +957,16 @@ export interface SessionRequest {
 export interface TerminalWritten {
   type?: "written";
   written: boolean;
+}
+/**
+ * All that was said so far in a dictation. Its end may still read otherwise, until `done`.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Transcript".
+ */
+export interface Transcript {
+  text: string;
+  done?: boolean;
 }
 /**
  * The last reading of the account, and the share of each window sessions may spend.
