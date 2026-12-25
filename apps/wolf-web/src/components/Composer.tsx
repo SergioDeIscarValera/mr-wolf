@@ -2,9 +2,12 @@ import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
+import { VoiceBar } from '@/components/VoiceBar'
 import type { Media } from '@/contracts.gen'
-import { useDraft } from '@/hooks/useDraft'
+import { useDictation } from '@/hooks/useDictation'
+import { useDraft, useKeepDraft, withSaid } from '@/hooks/useDraft'
 import { t } from '@/lib/i18n'
+import { hasMicrophone } from '@/lib/voice/microphone'
 
 // Under a finger the keyboard has no Shift to hold for a new line: there Enter is one, and the
 // button sends. Nor is the field focused unasked: a phone raises its keyboard for a field that
@@ -18,6 +21,8 @@ interface Props {
   busy: boolean
   /** What was said is still arriving: the message is written, and sent once it is here. */
   loading?: boolean
+  /** Whether the server writes down what the person says. */
+  voice?: boolean
   /** Text put in the message from elsewhere, such as the terminal; `n` changes with each. */
   draft?: { text: string; n: number }
   /** What sits beside the send button: the settings of the session. */
@@ -40,7 +45,7 @@ interface Attached {
   failed?: string
 }
 
-export function Composer({ session, busy, loading, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
+export function Composer({ session, busy, loading, voice, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
   const [text, setText] = useDraft(session)
   const [attached, setAttached] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)
@@ -80,19 +85,38 @@ export function Composer({ session, busy, loading, draft, controls, onAttach, on
 
   const ready = attached.filter((one) => !one.failed)
   const waiting = ready.some((one) => !one.media)
-  const sendable = !loading && !waiting && (text.trim() !== '' || ready.length > 0)
-  const submit = () => {
-    if (!sendable) return
-    onPrompt(text.trim(), ready.map((one) => one.media as Media))
+  const sendable = !loading && !waiting
+  const empty = text.trim() === '' && ready.length === 0
+  const submit = (message: string) => {
+    onPrompt(message.trim(), ready.map((one) => one.media as Media))
     for (const { preview } of attached) if (preview) URL.revokeObjectURL(preview)
     setAttached([])
     setText('')
   }
+
+  const dictation = useDictation((said, send) => {
+    const whole = withSaid(text, said)
+    if (send && sendable) submit(whole)
+    else setText(whole)
+  })
+  const speaking = dictation.phase !== 'idle'
+  const shown = withSaid(text, dictation.said)
+  useKeepDraft(session, shown)
+  // What is being said is followed to its last word.
+  useEffect(() => {
+    if (speaking && field.current) field.current.scrollTop = field.current.scrollHeight
+  }, [speaking, shown])
+
   const onKeyDown = (event: KeyboardEvent) => {
+    if (speaking) {
+      if (event.key === 'Escape') dictation.cancel()
+      if (event.key === 'Enter' && dictation.phase === 'listening') dictation.finish(true)
+      return
+    }
     const typed = event.shiftKey || event.nativeEvent.isComposing || touching()
     if (event.key === 'Enter' && !typed) {
       event.preventDefault()
-      submit()
+      if (sendable && !empty) submit(text)
     }
   }
   const onPaste = (event: ClipboardEvent) => {
@@ -144,10 +168,11 @@ export function Composer({ session, busy, loading, draft, controls, onAttach, on
         ref={field}
         autoFocus={!touching()}
         aria-label={t('composer.message')}
-        placeholder={t(loading ? 'composer.loading' : busy ? 'composer.busy' : 'composer.idle')}
+        placeholder={t(speaking ? 'voice.listening' : loading ? 'composer.loading' : busy ? 'composer.busy' : 'composer.idle')}
         rows={1}
         className="field-sizing-content block max-h-48 min-h-10 w-full resize-none bg-transparent px-3.5 pt-3 text-base leading-relaxed outline-none placeholder:text-muted-foreground md:text-sm"
-        value={text}
+        value={shown}
+        readOnly={speaking}
         onChange={(event) => {
           setText(event.target.value)
           if (event.target.value.trim()) onWrite?.()
@@ -155,37 +180,73 @@ export function Composer({ session, busy, loading, draft, controls, onAttach, on
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
-      <div className="flex items-center gap-1 p-2 pt-1">
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          hidden
-          aria-label={t('composer.attach')}
-          onChange={(event) => {
-            attach(event.target.files ?? [])
-            event.target.value = ''
-          }}
+      {dictation.failed && (
+        <p role="alert" className="px-3.5 pt-1 text-xs text-destructive">
+          {t(`voice.failed.${dictation.failed}`)}
+        </p>
+      )}
+      {speaking ? (
+        <VoiceBar
+          phase={dictation.phase}
+          levelRef={dictation.levelRef}
+          onCancel={dictation.cancel}
+          onFinish={dictation.finish}
         />
-        <button
-          type="button"
-          title={t('composer.attach')}
-          aria-label={t('composer.attach.pick')}
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => picker.current?.click()}
-        >
-          <Icon name="attach_file" className="text-[1.125rem]!" />
-        </button>
-        <div className="flex min-w-0 flex-1 items-center gap-1">{controls}</div>
-        {busy && (
-          <Button size="icon" variant="destructive" aria-label={t('composer.stop')} onClick={onStop}>
-            <Icon name="stop" className="text-[1.125rem]!" />
-          </Button>
-        )}
-        <Button size="icon" aria-label={t('composer.send')} disabled={!sendable} onClick={submit}>
-          <Icon name="arrow_upward" className="text-[1.125rem]!" />
-        </Button>
-      </div>
+      ) : (
+        <div className="flex items-center gap-1 p-2 pt-1">
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            aria-label={t('composer.attach')}
+            onChange={(event) => {
+              attach(event.target.files ?? [])
+              event.target.value = ''
+            }}
+          />
+          <button
+            type="button"
+            title={t('composer.attach')}
+            aria-label={t('composer.attach.pick')}
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => picker.current?.click()}
+          >
+            <Icon name="attach_file" className="text-[1.125rem]!" />
+          </button>
+          <div className="flex min-w-0 flex-1 items-center gap-1">{controls}</div>
+          {busy && (
+            <Button size="icon" variant="destructive" aria-label={t('composer.stop')} onClick={onStop}>
+              <Icon name="stop" className="text-[1.125rem]!" />
+            </Button>
+          )}
+          {empty && voice && hasMicrophone() ? (
+            <Button
+              size="icon"
+              title={t('voice.start')}
+              aria-label={t('voice.start')}
+              onClick={(event) => {
+                // The second press of whoever sends a message with two is not for the microphone.
+                if (event.detail > 1) return
+                dictation.start()
+                onWrite?.()
+                if (!touching()) field.current?.focus()
+              }}
+            >
+              <Icon name="mic" className="text-[1.125rem]!" />
+            </Button>
+          ) : (
+            <Button
+              size="icon"
+              aria-label={t('composer.send')}
+              disabled={!sendable || empty}
+              onClick={() => submit(text)}
+            >
+              <Icon name="arrow_upward" className="text-[1.125rem]!" />
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

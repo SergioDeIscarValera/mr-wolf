@@ -82,6 +82,10 @@ What the trial on a real server found, with Brave from a snap on Ubuntu:
 - [x] A live view of the agent's tab from the chat
 - [x] Taking control of that tab, when the agent is not at work on it
 
+## Voice
+
+- [x] What a person says, written in the chat by a model on the server
+
 ## After
 
 Not ordered, not promised.
