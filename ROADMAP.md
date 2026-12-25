@@ -86,13 +86,16 @@ What the trial on a real server found, with Brave from a snap on Ubuntu:
 
 - [x] What a person says, written in the chat by a model on the server
 
+## Notices
+
+- [x] A notice when a session is done or waits for an answer, without the page
+      open
+
 ## After
 
 Not ordered, not promised.
 
 - What a job may do without asking, and how much of the account it may spend
-- A notice when a job ends or a session waits for an answer, without the
-  page open
 - A browser added from the web, without writing its device id in a file
 - Many sessions and projects side by side
 - Web search wired into every session
