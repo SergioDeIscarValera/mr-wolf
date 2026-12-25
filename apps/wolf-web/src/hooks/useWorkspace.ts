@@ -104,5 +104,5 @@ export function useWorkspace() {
     }
   }, [read, refresh])
 
-  return { projects, sessions, jobs, usage, options, browser, error, loaded, refresh }
+  return { projects, sessions, jobs, usage, options, browser, error, loaded, read, refresh }
 }
