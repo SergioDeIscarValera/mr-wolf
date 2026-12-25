@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import type { Frame } from '@/contracts.gen'
+import type { Frame, Look } from '@/contracts.gen'
 import { api } from '@/lib/api'
 import type { Conversations } from '@/lib/conversations'
+import { watchLook } from '@/lib/look'
+import { clearNotice } from '@/lib/notices/push'
 import { EMPTY, add } from '@/lib/transcript'
 
 const RETRY_MS = 1000
@@ -37,9 +39,18 @@ export function useSession(id: string, conversations?: Conversations) {
       setLoaded(true)
     }
 
+    // Whoever sees the session here is told nothing of it elsewhere.
+    let look: Look | undefined
+    const say = () => {
+      if (look && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(look))
+    }
+
     const connect = () => {
       socket = api.stream(id, last)
-      socket.onopen = () => setDropped(false)
+      socket.onopen = () => {
+        setDropped(false)
+        say()
+      }
       socket.onmessage = (message) => {
         const frames = JSON.parse(message.data) as Frame[]
         if (frames.length === 0) return setLoaded(true)
@@ -53,12 +64,19 @@ export function useSession(id: string, conversations?: Conversations) {
       }
     }
     connect()
+    const unwatch = watchLook((next) => {
+      look = next
+      say()
+      if (next.on) clearNotice(id).catch(() => {})
+    })
 
     return () => {
       left = true
+      unwatch()
       clearTimeout(retry)
       cancelAnimationFrame(drawing)
-      socket.close()
+      // Said, so the server tells it from a connection that was cut.
+      socket.close(1000)
     }
   }, [conversations, id])
 

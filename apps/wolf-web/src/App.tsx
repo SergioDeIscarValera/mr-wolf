@@ -49,7 +49,7 @@ const KEPT = 8
 
 export default function App({ onLogout }: { onLogout?: () => void }) {
   const [conversations] = useState(() => new Conversations(KEPT))
-  const { projects, sessions, jobs, usage, options, browser: extension, error, loaded, refresh } = useWorkspace()
+  const { projects, sessions, jobs, usage, options, browser: extension, error, loaded, read, refresh } = useWorkspace()
   const [selected, setSelected] = useState<string>()
   // The list of jobs, the analytics or the health of the machine take the place of the chat while asked for.
   const [board, setBoard] = useState<Board>()
@@ -153,6 +153,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       // Nothing there: the start, with whatever else the person has open left as it is.
       setSelected(undefined)
     },
+    () => read('sessions'),
   )
   const select = (id: string) => {
     moved()

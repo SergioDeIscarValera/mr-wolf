@@ -2,6 +2,7 @@ import type {
   Access,
   Analytics,
   BrowserStatus,
+  Device,
   Job,
   JobChange,
   Media,
@@ -11,6 +12,7 @@ import type {
   Problem,
   Project,
   ProjectChange,
+  PushKey,
   RewindRequest,
   SessionChange,
   SessionInfo,
@@ -34,13 +36,25 @@ export class ApiError extends Error {
   }
 }
 
+/** Where this browser keeps what it is to be told, and the name the server knows it by. */
+export const DEVICE = 'wolf.notices'
+
+function device(): Record<string, string> {
+  try {
+    const { id } = JSON.parse(localStorage.getItem(DEVICE) ?? '{}') as { id?: string }
+    return id ? { 'x-wolf-device': id } : {}
+  } catch {
+    return {}
+  }
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   // A file goes as it is, under its own type; anything else as JSON.
   const file = body instanceof Blob
   const type = file ? body.type || 'application/octet-stream' : 'application/json'
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'content-type': type },
+    headers: body === undefined ? undefined : { 'content-type': type, ...device() },
     body: body === undefined ? undefined : file ? body : JSON.stringify(body),
   })
   const text = await response.text()
@@ -103,6 +117,9 @@ export const api = {
   },
   /** The voice of the person as bytes, and its text as it is heard. */
   dictation: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/dictation`),
+  pushKey: () => call<PushKey>('GET', '/push/key'),
+  putDevice: (id: string, wanted: Device) => call<void>('PUT', `/push/devices/${id}`, wanted),
+  dropDevice: (id: string) => call<void>('DELETE', `/push/devices/${id}`),
   /** The machine as it is now, one reading a second, while it is open. */
   machine: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/machine`),
   /** Ends what a session runs while it does not work, or what a closed one left behind. */
