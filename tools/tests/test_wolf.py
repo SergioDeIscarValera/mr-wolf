@@ -43,6 +43,30 @@ class WolfTest(unittest.TestCase):
                 self.assertEqual(problems(env | secured), [])
             self.assertIn("not an address", problems(env | {"WOLF_WEB_HOST": "my-server"})[0])
 
+    def test_https_takes_a_name_a_certificate_and_its_key(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            cert, key = Path(root) / "cert.pem", Path(root) / "key.pem"
+            env = read_env(EXAMPLE.read_text()) | {"WOLF_PROJECTS_ROOT": root}
+            env |= {"WOLF_WEB_NAME": "wolf.example.org", "WOLF_TLS_CERT": str(cert)}
+            self.assertIn("WOLF_TLS_KEY not set", problems(env)[0])
+            env["WOLF_TLS_KEY"] = str(key)
+            cert.touch()
+            self.assertEqual(
+                problems(env), [f"WOLF_TLS_KEY is not a file this user can read: {key}"]
+            )
+            key.touch()
+            self.assertEqual(problems(env), [])
+            self.assertEqual(wolf.public(env), "https://wolf.example.org:8080")
+            self.assertEqual(wolf.address(env), "https://127.0.0.1:8080")
+
+    def test_only_what_serves_the_web_gets_the_certificate(self) -> None:
+        tls = (Path("/srv/100%/cert.pem"), Path("/srv/key.pem"))
+        given = '--cert "/srv/100%%/cert.pem" --key "/srv/key.pem"\n'
+        self.assertIn(given, unit(Path("/srv/wolf"), "/usr/bin", built=True, tls=tls))
+        self.assertNotIn("--cert", unit(Path("/srv/wolf"), "/usr/bin", tls=tls))
+        env = {"WOLF_TLS_CERT": "/c", "WOLF_TLS_KEY": "/k"}
+        self.assertIn(str(wolf.REPO / "infra" / "compose.tls.yaml"), wolf.compose(env))
+
     def test_a_setting_is_replaced_where_it_was_or_added(self) -> None:
         text = "# kept\nWOLF_SECRET=old\nWOLF_MODEL=\n"
         self.assertEqual(
@@ -141,7 +165,7 @@ class WolfTest(unittest.TestCase):
         text = unit(Path("/srv/my wolf/100%"), "/usr/bin:/home/me/.local/bin")
         self.assertIn("WorkingDirectory=/srv/my wolf/100%%\n", text)
         self.assertIn("EnvironmentFile=/srv/my wolf/100%%/infra/.env\n", text)
-        self.assertIn('ExecStart="/srv/my wolf/100%%/.venv/bin/uvicorn" --factory', text)
+        self.assertIn('ExecStart="/srv/my wolf/100%%/.venv/bin/wolf-api" --host', text)
         self.assertIn("--host 127.0.0.1 --port ${WOLF_API_PORT}\n", text)
         self.assertIn('Environment="PATH=/usr/bin:/home/me/.local/bin"\n', text)
         self.assertNotIn("WOLF_WEB_DIST", text)
