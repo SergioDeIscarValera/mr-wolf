@@ -1,7 +1,8 @@
 """The events of a session over a WebSocket: one `Frame` per message, or with `batch` a list
 of the frames ready together, the whole transcript at once on opening: that first list comes
 even when empty, so the reader knows it holds all there was. With `brief`, the long texts of
-the tools come cut: each frame is read whole from `/sessions/{id}/frames/{seq}`."""
+the tools come cut: each frame is read whole from `/sessions/{id}/frames/{seq}`. The reader may
+say with a `Look` whether somebody is there to see it."""
 
 import asyncio
 
@@ -11,13 +12,17 @@ from wolf_api import closing
 from wolf_api.brief import brief
 from wolf_api.context import Wolf, require_login
 from wolf_api.errors import ApiError
+from wolf_api.push.herald import Herald
 from wolf_api.sessions import LiveSession
-from wolf_contracts.api import Change, Changed
+from wolf_contracts.api import Change, Changed, Look
 
 router = APIRouter(dependencies=[Depends(require_login)])
 UNKNOWN_SESSION = 4404
-# What a browser says as its page goes away. A dropped connection never does.
-PAGE_GONE = 1001
+# What a page says as it leaves a session, and a browser as its page goes away. A connection cut,
+# by the network or by a lid closed, says neither.
+LEFT, PAGE_GONE = 1000, 1001
+# For how long, in seconds, one can be cut before it is noticed: a ping, the wait for it and more.
+UNNOTICED = 45
 
 
 @router.websocket("/sessions/{session_id}/stream")
@@ -36,14 +41,31 @@ async def stream(
         await socket.close(UNKNOWN_SESSION, error.problem.code)
         return
     sending = asyncio.create_task(_send(socket, session, after, batch, brief))
-    leaving = asyncio.create_task(socket.receive())
+    leaving = asyncio.create_task(_looks(socket, session, wolf.herald))
     done, pending = await asyncio.wait({sending, leaving}, return_when=asyncio.FIRST_COMPLETED)
     for task in pending:
         task.cancel()
     if sending in done:
         await socket.close()
-    elif leaving.result().get("code") == PAGE_GONE:
+    elif leaving.result() == PAGE_GONE:
         await closing.close_left(wolf, session)
+
+
+async def _looks(socket: WebSocket, session: LiveSession, herald: Herald) -> int:
+    """Notes whether somebody looks at the session, as its page says it with a `Look`, until
+    the page leaves. Returns the code it left with."""
+    looking, code = False, LEFT
+    try:
+        while (message := await socket.receive())["type"] != "websocket.disconnect":
+            look = Look.model_validate_json(message["text"])
+            if look.on != looking:
+                looking = look.on
+                herald.look(session, look.on, look.idle)
+        code = int(message["code"])
+        return code
+    finally:
+        if looking:
+            herald.look(session, False, 0 if code in (LEFT, PAGE_GONE) else UNNOTICED)
 
 
 def _shortened(lines: list[str]) -> list[str]:
