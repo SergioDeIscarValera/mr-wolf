@@ -31,6 +31,7 @@ class WolfTest(unittest.TestCase):
         self.assertEqual(len(found), 3)
         self.assertIn("WOLF_WEB is 'vm'", "\n".join(problems({"WOLF_WEB": "vm"})))
         self.assertIn("WOLF_PROJECTS_ROOT is not set", problems({})[0])
+        self.assertIn("WOLF_VOICE is 'yes'", "\n".join(problems({"WOLF_VOICE": "yes"})))
 
     def test_listening_beyond_this_machine_takes_a_password(self) -> None:
         with tempfile.TemporaryDirectory() as root:
@@ -58,6 +59,13 @@ class WolfTest(unittest.TestCase):
             self.assertEqual(problems(env), [])
             self.assertEqual(wolf.public(env), "https://wolf.example.org:8080")
             self.assertEqual(wolf.address(env), "https://127.0.0.1:8080")
+
+    def test_a_deployment_starts_without_the_speech_model_it_could_not_fetch(self) -> None:
+        said = StringIO()
+        failed = subprocess.CompletedProcess((), 1)
+        with mock.patch.object(subprocess, "run", return_value=failed), redirect_stdout(said):
+            wolf.fetch_voice()
+        self.assertIn("No microphone", said.getvalue())
 
     def test_only_what_serves_the_web_gets_the_certificate(self) -> None:
         tls = (Path("/srv/100%/cert.pem"), Path("/srv/key.pem"))

@@ -67,6 +67,8 @@ def problems(env: dict[str, str]) -> list[str]:
         r"(100|[1-9]\d?)%|[1-9]\d*[KMGT]", memory := env.get("WOLF_MEMORY") or MEMORY
     ):
         found.append(f"WOLF_MEMORY is {memory!r}, not a share such as 50% or a size such as 8G")
+    if env.get("WOLF_VOICE", "") not in ("", "on", "off"):
+        found.append(f"WOLF_VOICE is {env['WOLF_VOICE']!r}, not one of: on, off")
     if env.get("WOLF_AUTO_UPDATE", "") not in ("", "daily"):
         found.append(f"WOLF_AUTO_UPDATE is {env['WOLF_AUTO_UPDATE']!r}, not empty or 'daily'")
     if unset := [name for name in TLS if not env.get(name)]:
@@ -261,6 +263,12 @@ def lingers() -> bool:
     return asked.stdout.strip() == "yes"
 
 
+def fetch_voice() -> None:
+    """A machine out of reach of the model starts all the same, with no microphone in the chat."""
+    if subprocess.run((python(), "-m", "wolf_voice.model"), cwd=REPO).returncode:
+        print("No microphone in the chat until `./wolf up` gets the speech model.")
+
+
 def up() -> None:
     env = settings()
     service, update = names(env)
@@ -275,6 +283,8 @@ def up() -> None:
     if built(env):
         run("pnpm", "install", "--frozen-lockfile", cwd=WEB)
         run("pnpm", "build", cwd=WEB)
+    if env.get("WOLF_VOICE") == "on":
+        fetch_voice()
     units.mkdir(parents=True, exist_ok=True)
     host = env.get("WOLF_WEB_HOST") or LOCAL
     path = os.environ["PATH"]
@@ -300,6 +310,11 @@ def up() -> None:
         print("It stops when this user logs out. To keep it up: loginctl enable-linger")
 
 
+def python() -> str:
+    """The Python of the workspace, with the code of the services."""
+    return str(REPO / ".venv" / "bin" / "python")
+
+
 def git(*arguments: str) -> str:
     done = subprocess.run(("git", *arguments), cwd=REPO, capture_output=True, text=True, check=True)
     return done.stdout.strip()
@@ -315,9 +330,8 @@ def working(env: dict[str, str]) -> bool:
         # The API signs its own way in: the same code that checks the cookie writes this one.
         script = "import sys; from wolf_api.auth import COOKIE, issue; "
         script += "print(f'{COOKIE}={issue(sys.stdin.read())}')"
-        python = str(REPO / ".venv" / "bin" / "python")
         signed = subprocess.run(
-            (python, "-c", script), input=secret, capture_output=True, text=True
+            (python(), "-c", script), input=secret, capture_output=True, text=True
         )
         headers["Cookie"] = signed.stdout.strip()
     try:
@@ -444,7 +458,7 @@ def password() -> None:
     # The API owns the scheme: it hashes, so the two can never disagree.
     script = "import sys; from wolf_api.auth import hash_password as h; print(h(sys.stdin.read()))"
     hashed = subprocess.run(
-        (str(REPO / ".venv" / "bin" / "python"), "-c", script),
+        (python(), "-c", script),
         input=first,
         capture_output=True,
         text=True,
