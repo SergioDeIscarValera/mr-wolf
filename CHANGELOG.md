@@ -4,6 +4,21 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.24.2 (2026-12-26)
+
+Nobody misses a notice because their phone lost the network.
+
+- **Notices reach a phone that went out of range.** The server went on taking its
+  person for present for half a minute more than it should, and a turn that ended
+  then could go without its notice. Now a connection that stops answering is cut
+  at once, and the notice goes out.
+- **A chat that cannot be read tries again** instead of standing still.
+- **Updates no longer hang.** One download left halfway could hold the service for
+  90 seconds, until it was killed. It now waits 5 seconds at most and closes in
+  order. A request that takes longer, such as a large upload, is cut.
+- **Python 3.14.8 or later,** which ends a lost connection only once. A machine
+  with an older one downloads about 35 MB with this update.
+
 ## v0.24.1 (2026-12-26)
 
 An update no longer says that finished work failed.
