@@ -45,7 +45,8 @@ from wolf_api.site import Site
 from wolf_api.terminal import Terminals
 from wolf_contracts import engine as wire
 from wolf_voice.fake import COMMAND as HEARS
-from wolf_voice.fake import LINE
+from wolf_voice.fake import LINE, SPEAKS
+from wolf_voice.speaker import Speaker
 from wolf_voice.transcriber import Transcriber
 
 COMMAND = shlex.split(os.environ.get("WOLF_BROWSER_COMMAND", ""))
@@ -317,6 +318,7 @@ async def staged(
     browser: str = "server",
     data: Path | None = None,
     voice: Transcriber | None = None,
+    speaker: Speaker | None = None,
     herald: Herald | None = None,
     password: str | None = None,
 ) -> AsyncIterator[Stage]:
@@ -338,7 +340,13 @@ async def staged(
     viewer = ManagedBrowser([*COMMAND, *HEADLESS, *MICROPHONE], profiles / "viewer")
     terminals = Terminals(SHELL_ENV, SHELL)
     app = create_app(
-        guarded, settings, browser=remote, terminals=terminals, voice=voice, herald=herald
+        guarded,
+        settings,
+        browser=remote,
+        terminals=terminals,
+        voice=voice,
+        speaker=speaker,
+        herald=herald,
     )
     site = Site(app, DIST)
     with socket.socket() as listening:
@@ -2169,6 +2177,48 @@ async def test_screen_on_a_phone_what_was_said_is_kept_to_read_over_or_forgotten
         await screen.until("!!by('button', 'Send') && !by('button', 'Say it')")
         kept = await screen.js(SPOKEN)
         assert kept.startswith("Clean the car") and kept in LINE
+
+
+# Every sound the page is given and whether it plays, for a test that has no ears.
+EARS = """
+window.heard = [];
+const play = HTMLMediaElement.prototype.play;
+HTMLMediaElement.prototype.play = function () {
+  if (this.src.startsWith('blob:')) { window.heard.push(this.src); window.player = this; }
+  return play.call(this);
+};
+"""
+
+
+async def test_screen_a_message_is_heard_to_its_end_or_until_it_is_stopped(tmp_path: Path) -> None:
+    lines = [f"This is the line number {at} of what was done in the car." for at in range(8)]
+    told = "The car is clean. " + " ".join(lines) + "\n\n```\nrm -rf blankets\n```"
+    async with staged(tmp_path, speaker=Speaker(SPEAKS)) as stage:
+        session = await stage.session(wire.Text(text=told), wire.Text(text="Short one."))
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        await screen.page.call("Page.addScriptToEvaluateOnNewDocument", source=EARS)
+        await screen.phone(width=320)
+        await screen.page.call(
+            "Page.navigate", url=str(stage.http.base_url.join(f"/car/{session}"))
+        )
+        await screen.tap("by('button', 'Listen')")
+        await screen.until("heard.length > 1 && !player.paused && player.currentTime > 0")
+        await screen.tap("by('button', 'Pause')")
+        await screen.until("player.paused && !!by('button', 'Go on')")
+        await screen.tap("by('button', 'Go on')")
+        await screen.until("!player.paused")
+
+        # One voice at a time: the second message quiets the first, and ends by itself.
+        await screen.js("window.first = player")
+        await screen.tap("[...document.querySelectorAll('[aria-label=Listen]')].at(-1)")
+        await screen.until("first.paused && player !== first")
+        await screen.until("document.querySelectorAll('[aria-label=Listen]').length === 2")
+
+        await screen.tap("by('button', 'Listen')")
+        await screen.until("!player.paused")
+        await screen.tap("by('button', 'Stop')")
+        await screen.until("player.paused && !by('button', 'Stop')")
 
 
 class Told:

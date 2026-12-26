@@ -317,6 +317,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
                 onAnswer={answer}
                 onReply={reply}
                 onTerminal={onTerminal}
+                speaks={options?.speech}
                 versions={item.kind === 'prompt' && item.id ? versions[item.id] : undefined}
                 onRewind={rewritable ? rewind : undefined}
                 onVersion={rewritable ? version : undefined}

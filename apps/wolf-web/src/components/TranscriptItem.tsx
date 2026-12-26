@@ -1,5 +1,6 @@
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '@/components/Icon'
+import { Listen } from '@/components/Listen'
 import { Markdown } from '@/components/Markdown'
 import { MediaList } from '@/components/MediaList'
 import { OwnPrompt } from '@/components/OwnPrompt'
@@ -40,6 +41,8 @@ interface Props {
   onReply: (requestId: string, answers: Record<string, string>) => void
   /** Set when the session has a terminal: opens it with a command written at its prompt. */
   onTerminal?: (command: string) => void
+  /** Whether this machine says aloud what the agent writes. */
+  speaks?: boolean
   /** Said during the work, it waits for the agent to take it in. */
   queued?: boolean
   /** For a prompt of the person: the prompts that start each version of the conversation there. */
@@ -56,6 +59,7 @@ export const TranscriptItem = memo(function TranscriptItem({
   onAnswer,
   onReply,
   onTerminal,
+  speaks,
   queued,
   versions,
   onRewind,
@@ -94,11 +98,7 @@ export const TranscriptItem = memo(function TranscriptItem({
     case 'command':
       return <Command item={item} onTerminal={onTerminal} />
     case 'text':
-      return (
-        <div className="text-sm">
-          <Markdown of={item} />
-        </div>
-      )
+      return <Words item={item} speaks={speaks} />
     case 'tool':
       return (
         <div className="space-y-2">
@@ -164,6 +164,18 @@ export const TranscriptItem = memo(function TranscriptItem({
     }
   }
 })
+
+function Words({ item, speaks }: { item: Extract<Item, { kind: 'text' }>; speaks?: boolean }) {
+  const words = useRef<HTMLDivElement>(null)
+  return (
+    <div className="text-sm">
+      <div ref={words}>
+        <Markdown of={item} />
+      </div>
+      {speaks && <Listen to={words} />}
+    </div>
+  )
+}
 
 /** A command only the person can run: their terminal, with it written at the prompt, or a copy. */
 function Command({ item, onTerminal }: { item: Extract<Item, { kind: 'command' }>; onTerminal?: (command: string) => void }) {
