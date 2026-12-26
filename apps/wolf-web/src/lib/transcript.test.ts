@@ -297,3 +297,8 @@ test('a version brought back takes the place of the one shown, which is left asi
   // The next prompt is not a version of anything: it goes on from there.
   expect(add(back, frames(...turn('p4', 'Dry it.', 'Dry.'))).versions.p4).toBeUndefined()
 })
+
+test('a prompt keeps who said it, and one kept from before says nobody', () => {
+  const { items } = transcript(frames({ type: 'prompt', text: 'Clean it.', author: 'm1' }, { type: 'prompt', text: 'Now.' }))
+  expect(items.map((item) => item.kind === 'prompt' && item.author)).toEqual(['m1', undefined])
+})

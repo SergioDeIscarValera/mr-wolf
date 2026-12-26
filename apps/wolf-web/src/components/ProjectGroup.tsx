@@ -5,13 +5,14 @@ import { row } from '@/components/row'
 import { RowButton } from '@/components/RowButton'
 import { RowTools } from '@/components/RowTools'
 import { SessionRow } from '@/components/SessionRow'
-import type { SessionInfo } from '@/contracts.gen'
+import type { Project, SessionInfo } from '@/contracts.gen'
+import { nameOf, usePeople } from '@/hooks/usePeople'
 import { calls } from '@/lib/attention'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
 interface Props {
-  name: string
+  project: Project
   /** The sessions open in it, in the order they are listed. */
   sessions: SessionInfo[]
   open: boolean
@@ -30,6 +31,7 @@ interface Props {
   onRename: (next: string) => void
   onArchive: () => void
   onDelete: () => void
+  onShare: () => void
   /** Placed by hand: up and down past the next one listed, or onto it by dragging another. */
   move?: { up?: () => void; down?: () => void; onto: (dragged: string) => void }
 }
@@ -39,8 +41,14 @@ const DRAGGED = 'application/x-wolf-project'
 
 /** A project and, folded under it, the sessions working in it. */
 export function ProjectGroup(props: Props) {
-  const { name, sessions, open, selected, onToggle, onSelect, onOpen, onClose } = props
+  const { project, sessions, open, selected, onToggle, onSelect, onOpen, onClose } = props
+  const { name, owner = '', members = [] } = project
   const { move } = props
+  const { me, person } = usePeople()
+  const mine = !me || owner === me.id
+  const shared = !mine
+    ? t('side.project.from', { name: nameOf(person(owner)) })
+    : members.length > 0 && t('side.project.with', { names: members.map((member) => nameOf(person(member))).join(', ') })
   const [renaming, setRenaming] = useState(false)
   const [over, setOver] = useState(false)
   const carried = (event: DragEvent) => Boolean(move) && event.dataTransfer.types.includes(DRAGGED)
@@ -87,6 +95,12 @@ export function ProjectGroup(props: Props) {
               />
               <Icon name="folder" className="text-[1.125rem]! text-muted-foreground" />
               <span className="truncate font-medium">{name}</span>
+              {shared && (
+                <span title={shared} className="flex">
+                  <Icon name="group" className="text-[1rem]! text-muted-foreground" />
+                  <span className="sr-only">{shared}</span>
+                </span>
+              )}
               {!open && sessions.length > 0 && (
                 <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                   {/* Folded, it still says that something inside is for the person. */}
@@ -105,9 +119,14 @@ export function ProjectGroup(props: Props) {
                   <>
                     {move?.up && <RowButton label={t('side.project.up.of', { name })} hint={t('side.project.up')} icon="arrow_upward" onClick={move.up} />}
                     {move?.down && <RowButton label={t('side.project.down.of', { name })} hint={t('side.project.down')} icon="arrow_downward" onClick={move.down} />}
-                    <RowButton label={t('side.project.rename.of', { name })} hint={t('side.project.rename')} icon="edit" onClick={() => setRenaming(true)} />
-                    <RowButton label={t('side.archive.of', { name })} hint={t('side.archive')} icon="archive" onClick={props.onArchive} />
-                    <RowButton label={t('side.project.bin.of', { name })} hint={t('side.project.bin')} icon="delete" onClick={props.onDelete} />
+                    {me && <RowButton label={t('side.project.share.of', { name })} hint={t('side.project.share')} icon="person_add" onClick={props.onShare} />}
+                    {mine && (
+                      <>
+                        <RowButton label={t('side.project.rename.of', { name })} hint={t('side.project.rename')} icon="edit" onClick={() => setRenaming(true)} />
+                        <RowButton label={t('side.archive.of', { name })} hint={t('side.archive')} icon="archive" onClick={props.onArchive} />
+                        <RowButton label={t('side.project.bin.of', { name })} hint={t('side.project.bin')} icon="delete" onClick={props.onDelete} />
+                      </>
+                    )}
                   </>
                 ),
               }}

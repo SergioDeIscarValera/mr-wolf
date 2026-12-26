@@ -1,22 +1,69 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { OwnPrompt } from '@/components/OwnPrompt'
 import { Account } from '@/components/people/Account'
-import type { Person } from '@/contracts.gen'
+import { Share } from '@/components/people/Share'
+import { SessionLink } from '@/components/SessionLink'
+import type { Person, Project } from '@/contracts.gen'
 import { Crew } from '@/hooks/usePeople'
 import { api } from '@/lib/api'
+import type { Said } from '@/lib/transcript'
 
 const WINSTON: Person = { id: 'admin', name: 'Winston', email: 'wolf@example.com' }
 const MIA: Person = { id: 'm1', name: 'Mia Wallace', email: 'mia@example.com' }
 const BUTCH: Person = { id: 'b1', email: 'butch@example.com', invited: true }
 const GONE: Person = { id: 'v1', name: 'Vincent', gone: true }
 const PEOPLE = [WINSTON, MIA, BUTCH, GONE]
+const CAR: Project = { name: 'car', owner: 'admin', members: ['m1'] }
 
 const as = (me: Person, children: ReactNode) => render(<Crew value={{ me, people: PEOPLE }}>{children}</Crew>)
 const invitation = (person: Person) => ({ person, token: 't0ken', expires_at: Date.now() / 1000 + 7 * 24 * 3600 })
 
 afterEach(cleanup)
+
+test('the owner shares a project by e-mail, hands over the link of somebody new and takes people out', async () => {
+  const user = userEvent.setup()
+  const share = vi.spyOn(api, 'share').mockResolvedValue({ project: CAR, invitation: invitation(BUTCH) })
+  const unshare = vi.spyOn(api, 'unshare').mockResolvedValue()
+  as(WINSTON, <Share project={CAR} onClose={() => {}} />)
+  const offered = [...document.querySelectorAll('datalist option')].map((option) => option.getAttribute('value'))
+  expect(offered).toEqual(['butch@example.com'])
+
+  await user.type(screen.getByLabelText('E-mail of whoever you add'), 'butch@example.com{Enter}')
+  expect(share).toHaveBeenCalledWith('car', 'butch@example.com')
+  const link = await screen.findByRole('region', { name: 'Invitation for butch@example.com' })
+  expect(within(link).getByRole('textbox')).toHaveProperty('value', `${location.origin}/#join=t0ken`)
+  await user.click(within(link).getByRole('button', { name: 'Copy' }))
+  expect(await within(link).findByText('Copied')).toBeTruthy()
+  expect(await navigator.clipboard.readText()).toBe(`${location.origin}/#join=t0ken`)
+
+  await user.click(screen.getByRole('button', { name: 'Take Mia Wallace out of car' }))
+  expect(unshare).toHaveBeenCalledWith('car', 'm1')
+})
+
+test('a member sees whose the project is and may only leave it', async () => {
+  const user = userEvent.setup()
+  const unshare = vi.spyOn(api, 'unshare').mockResolvedValue()
+  const close = vi.fn()
+  as(MIA, <Share project={CAR} onClose={close} />)
+  expect(screen.getByText(/It belongs to Winston/)).toBeTruthy()
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: /Take/ })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Leave the project' }))
+  await waitFor(() => expect(close).toHaveBeenCalled())
+  expect(unshare).toHaveBeenCalledWith('car', 'm1')
+})
+
+test('what kept a project from being shared is said where it was asked', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'share').mockRejectedValue(new Error('Nobody here has that e-mail.'))
+  as(WINSTON, <Share project={CAR} onClose={() => {}} />)
+  await user.type(screen.getByLabelText('E-mail of whoever you add'), 'jules@example.com{Enter}')
+  expect((await screen.findByRole('alert')).textContent).toContain('Nobody here')
+  expect(screen.getByLabelText('E-mail of whoever you add')).toHaveProperty('value', 'jules@example.com')
+})
 
 test('the administrator invites people and takes them out, once asked', async () => {
   const user = userEvent.setup()
@@ -75,4 +122,21 @@ test('a person changes who they are and their password, and turns away another b
   await user.click(screen.getByRole('button', { name: 'Log out Safari on iPhone' }))
   expect(close).toHaveBeenCalledWith('there')
   await waitFor(() => expect(screen.queryByText('Safari on iPhone')).toBeNull())
+})
+
+test('a session and a prompt of somebody else say whose they are, and mine say nothing', () => {
+  const said = (seq: number, author: string): Said => ({ kind: 'prompt', seq, text: 'Clean it.', media: [], sender: '', author })
+  as(
+    WINSTON,
+    <>
+      <SessionLink session={{ id: 's1', project: 'car', state: 'idle', owner: 'm1' }} selected={false} onSelect={() => {}} />
+      <SessionLink session={{ id: 's2', project: 'car', state: 'idle', owner: 'admin' }} selected={false} onSelect={() => {}} />
+      <OwnPrompt session="s1" item={said(1, 'm1')} />
+      <OwnPrompt session="s1" item={said(2, 'admin')} />
+    </>,
+  )
+  expect(screen.getByText('Opened by Mia Wallace')).toBeTruthy()
+  expect(screen.queryByText('Opened by Winston')).toBeNull()
+  expect(screen.getByText('Mia Wallace')).toBeTruthy()
+  expect(screen.queryByText('Winston')).toBeNull()
 })

@@ -3,6 +3,7 @@ import { Icon } from '@/components/Icon'
 import { MediaList } from '@/components/MediaList'
 import { Button } from '@/components/ui/button'
 import type { RewindRequest, VersionRequest } from '@/contracts.gen'
+import { nameOf, usePeople } from '@/hooks/usePeople'
 import { t } from '@/lib/i18n'
 import type { Said } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
@@ -24,6 +25,7 @@ const action =
 
 /** What the person said: kept, edited or said again from here, and the versions it has. */
 export function OwnPrompt({ session, item, queued, versions = [], onRewind, onVersion }: Props) {
+  const { me, several, person } = usePeople()
   const [editing, setEditing] = useState(false)
   const [retrying, setRetrying] = useState(false)
   const [text, setText] = useState(item.text)
@@ -94,6 +96,9 @@ export function OwnPrompt({ session, item, queued, versions = [], onRewind, onVe
         if (!(event.target as Element).closest('button, a, video, audio')) setTouched(true)
       }}
     >
+      {several && item.author && item.author !== me?.id && (
+        <p className="-mb-1 text-xs text-muted-foreground">{nameOf(person(item.author))}</p>
+      )}
       <MediaList session={session} media={item.media} from={t('media.attached')} />
       {item.text && (
         <p className="rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">

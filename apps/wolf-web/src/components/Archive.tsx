@@ -19,6 +19,8 @@ export interface Shelf {
 interface Props {
   /** The archived projects by name, then the projects at work that hold archived sessions. */
   shelves: Shelf[]
+  /** The projects of whoever looks: only theirs are brought back, or binned. */
+  mine: Set<string>
   /** Unfolded whatever this browser kept, as while searching. */
   unfolded: boolean
   selected?: string
@@ -30,7 +32,7 @@ interface Props {
 }
 
 /** What was put away as concluded: folded at the end of the list, read and brought back from there. */
-export function Archive({ shelves, unfolded, selected, ...on }: Props) {
+export function Archive({ shelves, mine, unfolded, selected, ...on }: Props) {
   const [kept, keep] = useKept('wolf.sidebar.archive')
   const [opened, setOpened] = useState<string[]>([])
   const count = shelves.reduce((sum, shelf) => sum + (shelf.archived ? 1 : shelf.sessions.length), 0)
@@ -68,10 +70,12 @@ export function Archive({ shelves, unfolded, selected, ...on }: Props) {
                       <Icon name="chevron_right" className={cn('text-[1.125rem]! transition-transform', shown && 'rotate-90')} />
                       <Folder name={project} />
                     </button>
-                    <RowTools>
-                      <RowButton label={t('side.restore.of', { name: project })} hint={t('side.restore')} icon="unarchive" onClick={() => on.onRestore(project)} />
-                      <RowButton label={t('side.project.bin.of', { name: project })} hint={t('side.project.bin')} icon="delete" onClick={() => on.onDelete(project)} />
-                    </RowTools>
+                    {mine.has(project) && (
+                      <RowTools>
+                        <RowButton label={t('side.restore.of', { name: project })} hint={t('side.restore')} icon="unarchive" onClick={() => on.onRestore(project)} />
+                        <RowButton label={t('side.project.bin.of', { name: project })} hint={t('side.project.bin')} icon="delete" onClick={() => on.onDelete(project)} />
+                      </RowTools>
+                    )}
                   </div>
                 ) : (
                   <span className="flex min-w-0 items-center py-1.5 pr-2 pl-1 text-muted-foreground pointer-coarse:py-2.5">

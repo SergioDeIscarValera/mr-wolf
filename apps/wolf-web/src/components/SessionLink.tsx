@@ -1,6 +1,8 @@
 import { Icon } from '@/components/Icon'
+import { Initials } from '@/components/people/Initials'
 import { Spinner } from '@/components/Spinner'
 import type { SessionInfo } from '@/contracts.gen'
+import { nameOf, usePeople } from '@/hooks/usePeople'
 import { unread } from '@/lib/attention'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -14,6 +16,8 @@ interface Props {
 /** A session as a row names it: what it is doing, its name, and the job that started it. */
 export function SessionLink({ session, selected, onSelect }: Props) {
   const news = unread(session, selected)
+  const { me, several, person } = usePeople()
+  const opener = several && session.owner && session.owner !== me?.id ? person(session.owner) : undefined
   return (
     <button
       aria-current={selected}
@@ -30,6 +34,7 @@ export function SessionLink({ session, selected, onSelect }: Props) {
           <span className="sr-only">{t('side.session.job', { name: session.job })}</span>
         </span>
       )}
+      {opener && <Initials person={opener} label={t('side.session.of', { name: nameOf(opener) })} className={session.job ? '' : 'ml-auto'} />}
     </button>
   )
 }
