@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { hush } from '@/lib/speech/speak'
 import { type Dictation, dictate, type Failure } from '@/lib/voice/dictate'
 
 export type Phase = 'idle' | 'opening' | 'listening' | 'finishing'
@@ -23,6 +24,7 @@ export function useDictation(onSaid: (said: string, send: boolean) => void) {
   const change = (part: Partial<typeof QUIET>) => setState((now) => ({ ...now, ...part }))
   const start = () => {
     let heard = ''
+    hush()
     sending.current = false
     setState({ ...QUIET, phase: 'opening' })
     running.current = dictate({

@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
-from wolf_api import closing, console, dictation, errors, memory, routes, runs, stream, view
+from wolf_api import closing, console, dictation, errors, memory, routes, runs, speech, stream, view
 from wolf_api.analytics.analyst import Analyst
 from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
@@ -37,7 +37,8 @@ from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
 from wolf_contracts.api import DiskRole
-from wolf_voice import model
+from wolf_voice.model import HEARING, SPEAKING, Model
+from wolf_voice.speaker import Speaker
 from wolf_voice.transcriber import Transcriber
 
 log = logging.getLogger(__name__)
@@ -85,6 +86,13 @@ def _machine(settings: Settings) -> Machine:
     return Machine(places, group, data=os.environ.get("WOLF_DATA_DIR"))
 
 
+def _installed(model: Model) -> bool:
+    if there := model.installed():
+        return there
+    log.warning("no %s on this machine: run `./wolf up`", model.name)
+    return False
+
+
 def create_app(
     engine: GuardedEngine,
     settings: Settings,
@@ -93,6 +101,7 @@ def create_app(
     browser: ManagedBrowser | None = None,
     terminals: Terminals | None = None,
     voice: Transcriber | None = None,
+    speaker: Speaker | None = None,
     herald: Herald | None = None,
 ) -> FastAPI:
     data = settings.data_dir
@@ -120,11 +129,9 @@ def create_app(
         terminals = Terminals()
     elif terminals is None:
         log.warning("no terminal for the sessions: this machine has no setsid")
-    if voice is None and settings.voice:
-        if model.installed(model.folder()):
-            voice = Transcriber()
-        else:
-            log.warning("no voice: the speech model is not on this machine, run `./wolf up`")
+    if settings.voice:
+        voice = voice or (Transcriber() if _installed(HEARING) else None)
+        speaker = speaker or (Speaker() if _installed(SPEAKING) else None)
     herald = herald or Herald(Devices(data / "devices.json" if data else None))
     herald.sharing = sharing
     registry.hearing = herald.hear
@@ -148,6 +155,7 @@ def create_app(
         browser,
         terminals,
         voice,
+        speaker,
         archive,
     )
     sessions = registry
@@ -190,6 +198,8 @@ def create_app(
             await terminals.close_all()
         if voice is not None:
             await voice.close()
+        if speaker is not None:
+            await speaker.close()
         await workspaces.clear()
         database.close()
 
@@ -202,6 +212,7 @@ def create_app(
     app.include_router(view.router)
     app.include_router(console.router)
     app.include_router(dictation.router)
+    app.include_router(speech.router)
     app.include_router(machine_stream.router)
     app.include_router(push.router)
     app.include_router(people_routes.door)

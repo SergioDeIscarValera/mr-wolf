@@ -23,6 +23,7 @@ import type {
   SessionInfo,
   SessionRequest,
   Shared,
+  Speech,
   UsageStatus,
   VersionRequest,
 } from '@/contracts.gen'
@@ -54,7 +55,7 @@ function device(): Record<string, string> {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function ask(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   // A file goes as it is, under its own type; anything else as JSON.
   const file = body instanceof Blob
   const type = file ? body.type || 'application/octet-stream' : 'application/json'
@@ -62,11 +63,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     method,
     headers: body === undefined ? undefined : { 'content-type': type, ...device() },
     body: body === undefined ? undefined : file ? body : JSON.stringify(body),
+    signal,
   })
-  const text = await response.text()
-  const data = text ? JSON.parse(text) : undefined
   if (!response.ok) {
-    const problem = data as Problem
+    const problem = (await response.json()) as Problem
     if (problem.code === 'unauthenticated') window.dispatchEvent(new Event(UNAUTHENTICATED))
     // A problem this screen knows is said in its language; any other, in the server's words.
     throw new ApiError(response.status, {
@@ -74,7 +74,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
       message: said(`problem.${problem.code}`) ?? problem.message,
     })
   }
-  return data as T
+  return response
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const text = await (await ask(method, path, body)).text()
+  return (text ? JSON.parse(text) : undefined) as T
 }
 
 export const api = {
@@ -138,6 +143,11 @@ export const api = {
   },
   /** The voice of the person as bytes, and its text as it is heard. */
   dictation: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/dictation`),
+  /** The sound of a piece of a message; none when there is nothing in it to say. */
+  say: async (speech: Speech, signal?: AbortSignal) => {
+    const response = await ask('POST', '/speech', speech, signal)
+    return response.status === 204 ? undefined : response.blob()
+  },
   pushKey: () => call<PushKey>('GET', '/push/key'),
   putDevice: (id: string, wanted: Device) => call<void>('PUT', `/push/devices/${id}`, wanted),
   dropDevice: (id: string) => call<void>('DELETE', `/push/devices/${id}`),

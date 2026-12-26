@@ -1,6 +1,6 @@
 import io
 
-from wolf_voice.frames import ASKED, HEARD, serve
+from wolf_voice.frames import ANSWERED, ASKED, serve
 from wolf_voice.worker import spellable
 
 LETTERS = frozenset("abcdefghijklmnopqrstuvwxyz-3ñ")
@@ -15,6 +15,6 @@ def test_each_frame_is_answered_in_turn_until_the_input_ends() -> None:
     asked = [(b"wolf\ncar", b"\x01\x02"), (b"", b"")]
     source = io.BytesIO(b"".join(ASKED.pack(len(w), len(s)) + w + s for w, s in asked))
     sink = io.BytesIO()
-    serve(lambda sound, words: f"{len(sound)} ñ {words}", source, sink)
-    replies = ["2 ñ ['wolf', 'car']".encode(), "0 ñ []".encode()]
-    assert sink.getvalue() == b"".join(HEARD.pack(len(one)) + one for one in replies)
+    serve(lambda words, sound: f"{len(sound)} ñ {words!r}".encode(), source, sink)
+    replies = ["2 ñ b'wolf\\ncar'".encode(), "0 ñ b''".encode()]
+    assert sink.getvalue() == b"".join(ANSWERED.pack(len(one)) + one for one in replies)

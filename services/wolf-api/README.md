@@ -34,6 +34,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `PATCH /jobs/{id}` | Pauses a job or resumes it, or sets the model and the effort of its next runs |
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
 | `WS /sessions/{id}/terminal` | The terminal of a session: what its shell says as bytes, and back what is typed as bytes, its size and a command to leave at its prompt as text |
+| `POST /speech` | Says a piece of a message aloud, as a WAV file: see [Voice](#voice) |
 | `WS /dictation` | Turns what a person says into text while they say it: see [Voice](#voice) |
 | `GET /push/key` | The key a browser signs up for [notices](#notices) with |
 | `PUT /push/devices/{name}`, `DELETE /push/devices/{name}` | Sets where a device is reached and what it is told, or forgets it. The name is the device's own |
@@ -125,7 +126,7 @@ take it skips the ones it missed.
 | `WOLF_BROWSER_PROFILE` | one of its own | The directory of the profile that browser runs on. Set to the profile the browser already uses, it comes with its extension and its logins, and nothing else may have that profile open |
 | `WOLF_COAUTHOR` | `on` | Git signs every commit a session makes with `Co-Authored-By: Mr. Wolf`, the bot of the Mr. Wolf GitHub App, whose logo GitHub shows beside the person. A clone with `git config wolf.coauthor false` is left alone. `off`, nobody |
 | `WOLF_TERMINAL` | `on` | Gives each session a terminal of this machine for the person to type in. `off`, none |
-| `WOLF_VOICE` | `off` | `on` turns what the person says into text, with the model of [wolf-voice](../wolf-voice/README.md) once `./wolf up` has fetched it |
+| `WOLF_VOICE` | `off` | `on` turns what the person says into text, and says aloud what the agent writes, with the models of [wolf-voice](../wolf-voice/README.md) once `./wolf up` has fetched them |
 | `WOLF_IDLE_SECONDS` | `60` | How long a session sits untouched before its engine process is let go: only the sessions at work hold one. Its next prompt starts another, which resumes it in under a second. An engine with tasks running is kept until they end. With four fifths of `WOLF_MEMORY` taken, every idle one is let go at once |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
@@ -155,6 +156,7 @@ take it skips the ones it missed.
 | `terminal` | `Terminals`: the shell of each session, on a terminal of its own |
 | `console` | The terminal in a chat: what its shell says going out, what is typed coming in |
 | `dictation` | What a person says to the page: their voice coming in, its text going out |
+| `speech` | What the agent writes, said aloud |
 | `push/` | The [notices](#notices): what is worth telling and when (`herald`), whom (`devices`), sealed for each (`seal`) and handed to its push service (`post`) |
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
@@ -339,6 +341,11 @@ time at least, and four times as long as the last time took: a slower machine
 shows the text in larger steps and spends on it a fifth of the time at most.
 
 It closes with 4404 where nothing hears, and with 4500 when what does fails.
+
+`POST /speech` takes a `Speech`, a piece of a message of 600 characters at most
+and its language, and answers with its sound as a WAV file, or with 204 when
+there is nothing in it to say. The page asks for the next piece as it plays the
+one before, so what nobody stays to hear costs nothing.
 
 ## Notices
 

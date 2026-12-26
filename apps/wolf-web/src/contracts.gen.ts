@@ -966,6 +966,7 @@ export interface Options {
   watchable?: boolean;
   terminal?: boolean;
   voice?: boolean;
+  speech?: boolean;
 }
 /**
  * What a person says of themselves. A new password asks for the one they have. A field
@@ -1093,6 +1094,16 @@ export interface SessionRequest {
 export interface Shared {
   project: Project;
   invitation?: Invitation | null;
+}
+/**
+ * Something to say aloud: a piece of a message, short enough to be heard soon.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Speech".
+ */
+export interface Speech {
+  text: string;
+  language: "en" | "es";
 }
 /**
  * Whether a `command` was left at the prompt, or the shell had a program open in it.

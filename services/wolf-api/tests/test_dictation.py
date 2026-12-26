@@ -14,9 +14,9 @@ from wolf_api.app import create_app
 from wolf_api.auth import hash_password
 from wolf_api.dictation import NO_VOICE, VOICE_FAILED
 from wolf_api.settings import Settings
-from wolf_voice import model
 from wolf_voice.fake import COMMAND, LINE
 from wolf_voice.frames import RATE
+from wolf_voice.model import HEARING
 from wolf_voice.transcriber import Transcriber
 
 SECOND = b"\x00\x40" * RATE
@@ -73,7 +73,9 @@ def test_a_model_slow_to_start_does_not_slow_the_text_that_follows(serve: Serve)
 
 def test_the_names_of_the_projects_are_among_the_words_expected(serve: Serve) -> None:
     echo = "from wolf_voice.frames import serve; import sys; "
-    echo += "serve(lambda _, words: '/'.join(words), sys.stdin.buffer, sys.stdout.buffer)"
+    echo += (
+        "serve(lambda words, _: words.replace(b'\\n', b'/'), sys.stdin.buffer, sys.stdout.buffer)"
+    )
     voice = Transcriber((sys.executable, "-c", echo))
     with serve(voice).websocket_connect("/dictation") as socket:
         socket.send_bytes(SECOND)
@@ -93,7 +95,7 @@ def test_a_voice_that_fails_ends_the_dictation_and_says_so(serve: Serve) -> None
 def test_a_deployment_hears_only_when_it_is_told_to_and_has_the_model(
     serve: Serve, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(model, "folder", lambda: tmp_path / "voice")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     deaf = serve(voice=None)
     assert deaf.get("/options").json()["voice"] is False
     with (
@@ -106,9 +108,9 @@ def test_a_deployment_hears_only_when_it_is_told_to_and_has_the_model(
     from_env = Settings.from_env({"WOLF_PROJECTS_ROOT": str(tmp_path), "WOLF_VOICE": "on"})
     engine = GuardedEngine(FakeEngine(None), UsageGuard(limits={}))
     assert create_app(engine, from_env).state.context.voice is None
-    (tmp_path / "voice").mkdir()
-    for name in model.FILES:
-        (tmp_path / "voice" / name).touch()
+    HEARING.folder().mkdir(parents=True)
+    for name in HEARING.files:
+        (HEARING.folder() / name).touch()
     assert create_app(engine, from_env).state.context.voice is not None
 
 
