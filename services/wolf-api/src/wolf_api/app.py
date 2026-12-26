@@ -22,6 +22,9 @@ from wolf_api.jobs import Jobs
 from wolf_api.machine import stream as machine_stream
 from wolf_api.machine.reader import Machine
 from wolf_api.machine.watch import Watch
+from wolf_api.people.accounts import People
+from wolf_api.people.database import connect
+from wolf_api.people.logins import Logins
 from wolf_api.push import routes as push
 from wolf_api.push.devices import Devices
 from wolf_api.push.herald import Herald
@@ -93,6 +96,9 @@ def create_app(
     if registry is None and data is not None:
         registry = DiskRegistry(data / "sessions", settings, engine.open)
     registry = registry or MemoryRegistry()
+    database = connect(data / "people.db" if data else None)
+    # The first: every other table names one of them.
+    people = People(database, settings.password_hash)
     registry.jobs = jobs or Jobs(data / "jobs.json" if data else None)
     registry.changes = changes = Changes()
     registry.jobs.changed = lambda: changes.tell("jobs")
@@ -129,6 +135,8 @@ def create_app(
         machine,
         workspaces,
         herald,
+        people,
+        Logins(database),
         browser,
         terminals,
         voice,
@@ -175,6 +183,7 @@ def create_app(
         if voice is not None:
             await voice.close()
         await workspaces.clear()
+        database.close()
 
     app = FastAPI(title="Mr. Wolf", lifespan=lifespan)
     app.state.context = context

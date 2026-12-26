@@ -1,14 +1,16 @@
-"""One password for one user: a hash to check it and a signed cookie to remember it."""
+"""Passwords, as their hashes; the cookie a login is remembered by; and the pass of `./wolf`."""
 
 import hashlib
 import hmac
 import secrets
 import time
-from collections import deque
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
 COOKIE = "wolf_session"
 LIFETIME = 30 * 24 * 3600
+# For how long a pass that `./wolf` signs for itself is good: one request.
+PASS_LIFETIME = 60
 
 
 def _derive(password: str, salt: bytes) -> bytes:
@@ -36,21 +38,23 @@ def _sign(secret: str, expires: int) -> str:
 
 
 def issue(secret: str, now: float | None = None) -> str:
-    """A token that says until when its holder is logged in, signed so nobody else can write one."""
-    expires = int(now if now is not None else time.time()) + LIFETIME
+    """A pass for the command of the deployment, signed with the key only it and the API have."""
+    expires = int(now if now is not None else time.time()) + PASS_LIFETIME
     return f"{expires}.{_sign(secret, expires)}"
 
 
 def valid(token: str | None, secret: str, now: float | None = None) -> bool:
     expires, _, signature = (token or "").partition(".")
-    if not expires.isdigit() or int(expires) <= (now if now is not None else time.time()):
+    left = int(expires) - (now if now is not None else time.time()) if expires.isdigit() else 0
+    if not 0 < left <= PASS_LIFETIME:
         return False
     return hmac.compare_digest(signature, _sign(secret, int(expires)))
 
 
 @dataclass
 class Attempts:
-    """Five wrong passwords close the login for a minute, whoever sent them."""
+    """Five wrong passwords for one person close the login to them for a minute, whoever sent
+    them."""
 
     limit: int = 5
     window: float = 60
@@ -64,3 +68,13 @@ class Attempts:
 
     def failed(self, now: float | None = None) -> None:
         self._failures.append(now if now is not None else time.monotonic())
+
+
+class Door:
+    """The attempts at each person: one who mistypes does not shut the rest out."""
+
+    def __init__(self) -> None:
+        self._attempts: defaultdict[str, Attempts] = defaultdict(Attempts)
+
+    def of(self, person: str) -> Attempts:
+        return self._attempts[person]

@@ -1,4 +1,4 @@
-from wolf_api.auth import LIFETIME, Attempts, hash_password, issue, valid, verify_password
+from wolf_api.auth import PASS_LIFETIME, Attempts, hash_password, issue, valid, verify_password
 
 
 def test_a_password_checks_against_its_hash_and_nothing_else() -> None:
@@ -12,12 +12,14 @@ def test_a_password_checks_against_its_hash_and_nothing_else() -> None:
     assert not set(stored) & set("$\"' #\\")
 
 
-def test_a_token_holds_until_it_expires_and_only_under_its_secret() -> None:
+def test_a_pass_is_good_for_a_moment_and_only_under_its_secret() -> None:
     token = issue("secret", now=1000)
-    assert valid(token, "secret", now=1000 + LIFETIME - 1)
-    assert not valid(token, "secret", now=1000 + LIFETIME)
+    assert valid(token, "secret", now=1000 + PASS_LIFETIME - 1)
+    assert not valid(token, "secret", now=1000 + PASS_LIFETIME)
     assert not valid(token, "another", now=1000)
-    later, signature = str(1000 + 2 * LIFETIME), token.split(".")[1]
+    # The cookie of before there were people was signed the same way, for a month.
+    assert not valid(issue("secret", now=1000 + 3600), "secret", now=1000)
+    later, signature = str(1000 + PASS_LIFETIME - 1), token.split(".")[1]
     for forged in (None, "", "soon", f"{later}.{signature}", f"{later}."):
         assert not valid(forged, "secret", now=1000)
 
