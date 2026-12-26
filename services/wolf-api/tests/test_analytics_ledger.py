@@ -133,6 +133,6 @@ def test_who_had_a_session_work_changes_with_each_prompt_once_it_is_taken_in(
     ledger = Ledger(tmp_path)
     [folded] = ledger.refresh()
     asked = [ledger.person("e1", HOUR + at) for at in (5, 15, 25, 35)]
-    assert asked == ["admin", "vincent", "vincent", "jules"]
-    assert ledger.person("another", HOUR + 35) == "admin"
+    assert asked == ["", "vincent", "vincent", "jules"]
+    assert ledger.person("another", HOUR + 35) == ""
     assert [turn.person for turn in folded.turns] == ["vincent"]

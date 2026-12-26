@@ -99,10 +99,10 @@ class Jobs:
                 self._jobs[job.id] = job.model_copy(update={"project": new})
         self._save()
 
-    def hand_over(self, person: str, to: str) -> None:
-        """Whoever scheduled them left: from now on they run for somebody else."""
+    def hand_over(self, person: str, to: str, project: str | None = None) -> None:
+        """Those a person scheduled, in one project or in all, run for somebody else from now on."""
         for job in self.all():
-            if job.owner == person:
+            if job.owner == person and project in (None, job.project):
                 self._jobs[job.id] = job.model_copy(update={"owner": to})
         self._save()
 

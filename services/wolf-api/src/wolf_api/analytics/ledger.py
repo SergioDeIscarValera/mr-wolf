@@ -10,7 +10,6 @@ from pydantic import BaseModel, ValidationError
 from wolf_api.analytics.fold import Folded
 from wolf_api.journal import FRAMES, META
 from wolf_contracts.api import SessionRecord
-from wolf_contracts.engine import ADMIN
 
 
 class _Kept(BaseModel):
@@ -39,9 +38,9 @@ class Ledger:
         return folded
 
     def person(self, engine: str, at: float) -> str:
-        """Who had that engine session work at that moment, by id."""
+        """Who had that engine session work at that moment, by id, if it was noted."""
         folded = self._by_engine.get(engine)
-        return folded.person_at(at) if folded else ADMIN
+        return folded.person_at(at) if folded else ""
 
     def _journals(self) -> list[Path]:
         if self._sessions is None or not self._sessions.is_dir():

@@ -449,7 +449,7 @@ class LiveSession:
         return person in self._seen
 
     def hand_over(self, person: str) -> None:
-        """Whoever had it left: it is that person's from now on."""
+        """It is that person's from now on."""
         self.owner = person
         self._seen.setdefault(person, self._count)
         if self.journal is not None:

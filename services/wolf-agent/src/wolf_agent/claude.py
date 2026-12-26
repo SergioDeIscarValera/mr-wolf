@@ -31,7 +31,7 @@ from wolf_agent.engine import (
     Rewind,
     Session,
     SessionSpec,
-    nobody_else,
+    unnoted,
 )
 from wolf_contracts import engine as wire
 
@@ -442,7 +442,7 @@ class ClaudeEngine(Engine):
     async def models(self) -> list[wire.ModelOption]:
         return models(await _ask_cli(lambda client: client.get_server_info()))
 
-    async def spending(self, under: Path, asked_by: AskedBy = nobody_else) -> list[wire.Spend]:
+    async def spending(self, under: Path, asked_by: AskedBy = unnoted) -> list[wire.Spend]:
         return await asyncio.to_thread(self._transcripts.spending, under, asked_by)
 
     async def forget(self, cwd: Path) -> None:

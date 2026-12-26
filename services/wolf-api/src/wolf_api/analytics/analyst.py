@@ -13,6 +13,7 @@ from wolf_api.analytics.tokens import by_project
 from wolf_api.sessions import projects
 from wolf_api.settings import Settings
 from wolf_contracts.api import Analytics
+from wolf_contracts.engine import ADMIN
 
 # Every open page asks: one gathering serves them all for this many seconds.
 FRESH = 30
@@ -23,11 +24,12 @@ class Analyst:
         self,
         engine: Engine,
         settings: Settings,
+        owner: Callable[[str], str] = lambda _: ADMIN,
         fresh: float = FRESH,
         clock: Callable[[], float] = time.time,
     ) -> None:
         data = settings.data_dir
-        self._engine, self._settings = engine, settings
+        self._engine, self._settings, self._owner = engine, settings, owner
         self._ledger = Ledger(
             data / "sessions" if data else None, data / "analytics.json" if data else None
         )
@@ -60,8 +62,12 @@ class Analyst:
         return Analytics(
             generated_at=self._clock(),
             sessions=[one.session for one in folded],
-            turns=[turn for one in folded for turn in one.turns],
-            tokens=by_project(spends, root),
+            turns=[
+                turn.model_copy(update={"person": turn.person or self._owner(turn.project)})
+                for one in folded
+                for turn in one.turns
+            ],
+            tokens=by_project(spends, root, self._owner),
             tools=[use for one in folded for use in one.tool_uses()],
             files=[touch for one in folded for touch in one.file_touches()],
             commits=await self._commits.tally(projects(self._settings)),

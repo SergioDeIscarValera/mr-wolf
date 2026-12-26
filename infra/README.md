@@ -63,7 +63,8 @@ the administrator's.
 - A project belongs to whoever made it and starts private. Its owner shares it
   from its menu. Who it is shared with works in it; only the owner renames it,
   archives it, deletes it or shares it. What was there before belongs to the
-  administrator.
+  administrator, who makes somebody else the owner from the same window: what was
+  spent in it before there were people then counts as theirs.
 - A forgotten password: the administrator makes the person a new link. The
   administrator's own is set again with `./wolf password`.
 - Somebody taken out is out at once. Their projects, with the chats and jobs in

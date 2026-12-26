@@ -15,6 +15,7 @@ from wolf_contracts.api import (
     Joining,
     Person,
     PersonChange,
+    Project,
     Shared,
     Ticket,
 )
@@ -35,6 +36,15 @@ ADMIN_ONLY = [Depends(require_admin)]
 def _with_login(wolf: Context) -> None:
     if not wolf.settings.login:
         raise ApiError(409, "no_login", "Set a password first: ./wolf password.")
+
+
+def _hand_over(wolf: Context, person: str, to: str, project: str | None = None) -> None:
+    """The sessions and the jobs of a person, in one project or in all, are of somebody else: so
+    is what they spend from now on."""
+    wolf.jobs.hand_over(person, to, project)
+    for session in wolf.registry.all():
+        if session.owner == person and session.project and project in (None, session.project):
+            session.hand_over(to)
 
 
 @door.post("/invitation")
@@ -79,14 +89,10 @@ async def remove(person: str, wolf: Wolf) -> None:
     await wolf.logins.close_all(person)
     wolf.herald.devices.drop_all(person)
     wolf.sharing.left(person)
-    wolf.jobs.hand_over(person, ADMIN)
     for session in wolf.registry.all():
-        if session.owner != person:
-            continue
-        if session.project is None:
+        if session.owner == person and session.project is None:
             await closing.close(wolf, session.id)
-        else:
-            session.hand_over(ADMIN)
+    _hand_over(wolf, person, ADMIN)
     for what in ("people", "projects", "sessions"):
         wolf.changes.tell(what)
 
@@ -136,6 +142,21 @@ async def unshare(name: str, person: str, me: Me, wolf: Wolf) -> None:
     """Whoever owns it takes anybody out; anybody else, only themselves."""
     if person != me:
         require_owner(wolf, me, name)
-    wolf.sharing.unshare(name, person)
+    if person in wolf.sharing.members(name):
+        wolf.sharing.unshare(name, person)
+        _hand_over(wolf, person, wolf.sharing.owner(name), name)
     wolf.changes.tell("projects")
     wolf.changes.tell("sessions")
+
+
+@router.put("/projects/{name}/owner/{person}")
+async def give(name: str, person: str, me: Me, wolf: Wolf) -> Project:
+    """Makes a member the owner, of what its last one had in it too. That one stays, a member."""
+    require_owner(wolf, me, name)
+    if person not in wolf.sharing.members(name):
+        raise ApiError(409, "not_a_member", "Share the project with them first.")
+    wolf.sharing.give(name, person)
+    _hand_over(wolf, me, person, name)
+    wolf.changes.tell("projects")
+    wolf.changes.tell("sessions")
+    return project_of(wolf, name)

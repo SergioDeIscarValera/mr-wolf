@@ -14,9 +14,8 @@ from typing import Any
 import claude_agent_sdk as sdk
 from pydantic import BaseModel, RootModel, ValidationError
 
-from wolf_agent.engine import AskedBy, nobody_else
+from wolf_agent.engine import AskedBy, unnoted
 from wolf_contracts import engine as wire
-from wolf_contracts.engine import ADMIN
 
 # Each reply of the model is a line of this type; one that only quotes it is parsed and let go.
 REPLY = b'"type":"assistant"'
@@ -79,7 +78,7 @@ def _counted(
 def _bucket(kept: str) -> Bucket:
     hour, model, rest = kept.split(" ", 2)
     # Before there were people the directory, which is absolute, came right after the model.
-    person, cwd = (ADMIN, rest) if rest.startswith("/") else rest.split(" ", 1)
+    person, cwd = ("", rest) if rest.startswith("/") else rest.split(" ", 1)
     return cwd, int(hour), model, person
 
 
@@ -102,7 +101,7 @@ class Transcripts:
         self._counted = {reply for known in self._read.values() for reply in known.replies}
         self._lock = threading.Lock()
 
-    def spending(self, under: Path, asked_by: AskedBy = nobody_else) -> list[wire.Spend]:
+    def spending(self, under: Path, asked_by: AskedBy = unnoted) -> list[wire.Spend]:
         # The CLI files a session by the directory it started in, and cuts short a long name.
         key = sdk.project_key_for_directory(under)[:LONGEST]
         with self._lock:

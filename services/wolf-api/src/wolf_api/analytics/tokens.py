@@ -1,14 +1,15 @@
 """What the engine says its sessions spent, by project."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from wolf_contracts.api import TokenSpend
 from wolf_contracts.engine import Spend, Tokens
 
 
-def by_project(spends: list[Spend], root: Path) -> list[TokenSpend]:
-    """Each directory counts for the project it is in: a worktree inside one is part of it."""
+def by_project(spends: list[Spend], root: Path, owner: Callable[[str], str]) -> list[TokenSpend]:
+    """Each directory counts for the project it is in: a worktree inside one is part of it. What
+    nobody is noted for was spent by whoever owns the project."""
     inside = {cwd: Path(cwd).relative_to(root).parts for cwd in {spend.cwd for spend in spends}}
     return merged(
         TokenSpend(
@@ -17,7 +18,7 @@ def by_project(spends: list[Spend], root: Path) -> list[TokenSpend]:
             model=spend.model,
             replies=spend.replies,
             tokens=spend.tokens,
-            person=spend.person,
+            person=spend.person or owner(parts[0]),
         )
         for spend in spends
         if (parts := inside[spend.cwd])

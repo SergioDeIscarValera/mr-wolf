@@ -34,6 +34,8 @@ from wolf_contracts.engine import (
     PeersAnswer,
     PeersRequest,
     Prompt,
+    Spend,
+    Tokens,
     TurnFinished,
 )
 
@@ -327,6 +329,59 @@ def test_what_somebody_who_leaves_had_goes_to_the_administrator(admin: TestClien
     [gone] = [one for one in admin.get("/people").json() if one["id"] == person]
     assert (gone["name"], gone["email"], gone["gone"]) == ("Mia", "", True)
     assert joined(admin)[1] != person
+
+
+def test_a_project_given_away_goes_with_its_sessions_and_jobs_and_what_it_had_spent(
+    admin: TestClient, engine: FakeEngine, tmp_path: Path
+) -> None:
+    mia, person = joined(admin)
+    jules = joined(admin, "jules@example.com", "Jules")[1]
+    car, house = opened(admin, "car"), opened(admin, "house")
+    context = admin.app.state.context  # type: ignore[attr-defined]
+    for project in ("car", "house"):
+        context.jobs.create(project, project, "Check the oil.", "0 9 * * *")
+    tokens = Tokens(input=0, output=5, cache_read=0, cache_write=0)
+    engine.spends = [
+        Spend(
+            cwd=f"{tmp_path}/projects/{project}",
+            hour=0,
+            model="opus",
+            replies=1,
+            tokens=tokens,
+            person=by,
+        )
+        for project, by in (("car", ""), ("car", "admin"), ("house", ""))
+    ]
+
+    assert code(admin.put(f"/projects/car/owner/{person}")) == (409, "not_a_member")
+    for email in (MIA, "jules@example.com"):
+        admin.post("/projects/car/members", json={"email": email})
+    assert code(mia.put(f"/projects/car/owner/{person}")) == (403, "not_the_owner")
+    given = admin.put(f"/projects/car/owner/{person}").json()
+    assert (given["owner"], given["members"]) == (person, [jules, "admin"])
+
+    assert code(admin.delete("/projects/car")) == (403, "not_the_owner")
+    owners = {one["id"]: one["owner"] for one in admin.get("/sessions").json()}
+    assert owners == {car: person, house: "admin"}
+    assert {job["name"]: job["owner"] for job in admin.get("/jobs").json()} == {
+        "car": person,
+        "house": "admin",
+    }
+    # What nobody was noted for goes with the project; what somebody was, stays theirs.
+    spent = admin.get("/analytics").json()["tokens"]
+    assert {(one["project"], one["person"]) for one in spent} == {
+        ("car", person),
+        ("car", "admin"),
+        ("house", "admin"),
+    }
+
+    # Whoever leaves a project leaves in it what they had there.
+    hers = opened(mia, "car")
+    mia.put("/projects/car/owner/admin")
+    context.jobs.hand_over("admin", person, "car")
+    mia.delete(f"/projects/car/members/{person}")
+    assert admin.get(f"/sessions/{hers}").json()["owner"] == "admin"
+    assert {job["owner"] for job in admin.get("/jobs").json()} == {"admin"}
 
 
 def test_everybody_is_told_apart_after_a_restart(
