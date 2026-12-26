@@ -124,6 +124,7 @@ def create_app(
         else:
             log.warning("no voice: the speech model is not on this machine, run `./wolf up`")
     herald = herald or Herald(Devices(data / "devices.json" if data else None))
+    herald.sharing = sharing
     registry.hearing = herald.hear
     archive = Archive(data / "archive.json" if data else None)
     analyst = Analyst(engine, settings)
