@@ -27,6 +27,7 @@ from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
 from wolf_contracts.engine import ADMIN
+from wolf_voice.speaker import Speaker
 from wolf_voice.transcriber import Transcriber
 
 
@@ -50,6 +51,8 @@ class Context:
     terminals: Terminals | None = None
     # What hears the person, when the deployment has a model for it.
     voice: Transcriber | None = None
+    # What speaks to them, likewise.
+    speaker: Speaker | None = None
     archive: Archive = field(default_factory=Archive)
     door: auth.Door = field(default_factory=auth.Door)
 

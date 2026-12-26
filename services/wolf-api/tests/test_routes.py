@@ -113,6 +113,7 @@ def test_options_are_the_models_of_the_engine_and_the_defaults(client: TestClien
         "watchable": False,
         "terminal": True,
         "voice": False,
+        "speech": False,
     }
 
 
