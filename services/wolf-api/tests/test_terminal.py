@@ -180,7 +180,11 @@ def test_a_session_has_a_terminal_that_outlives_its_viewer_until_it_closes(
         socket.send_bytes(b"echo first-$((6*7)) && stty size\n")
         received_until(socket, b"30 100")
     with client.websocket_connect(f"/sessions/{session}/terminal") as socket:
-        assert b"first-42" in received_until(socket, b"first-42")
+        said = b""
+        # Once its prompt follows, the shell has no more to say: what comes next is the answer.
+        while b"ready$ " not in said.partition(b"30 100")[2]:
+            said += socket.receive_bytes()
+        assert b"first-42" in said
         socket.send_text(json.dumps({"type": "command", "command": "ls"}))
         assert json.loads(socket.receive_text()) == {"type": "written", "written": True}
         # A command of two lines would run its first: it is not taken at all.
