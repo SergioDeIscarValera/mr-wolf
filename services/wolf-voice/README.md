@@ -1,35 +1,45 @@
 # wolf-voice
 
-Speech to text on this machine: no service, no key, and no sound leaves it.
+Speech to text and text to speech on this machine: no service, no key, and no sound leaves it.
 
 ```python
 voice = Transcriber()
 dictation = Dictation(lambda sound: voice.hear(sound, ["worktree", "mr-wolf"]))
 dictation.add(samples)  # 16-bit, one channel, 16 kHz, as it is spoken
 await dictation.text()  # all that was said so far
+
+await Speaker().say("Pasan los 297 tests.", "es")  # a WAV file
 ```
 
 ## How it works
 
 | Module | Holds |
 | --- | --- |
-| `model` | The files of the model, each pinned by its SHA-256. `python -m wolf_voice.model` fetches them, once |
+| `model` | The files of each model, pinned by their SHA-256. `python -m wolf_voice.model` fetches them, once |
 | `worker` | The process that hears. It alone loads the model |
 | `helper` | `Helper`: starts a process for the first thing asked of it and ends it a while after the last, so at rest it holds no memory |
 | `transcriber` | `Transcriber`: asks that process for the text of a sound |
+| `reader` | The process that speaks. It alone loads the model, and blends the voice |
+| `speaker` | `Speaker`: asks that process for the sound of a text |
 | `dictation` | `Dictation`: the text of somebody who is still speaking. What was said is settled at each silence, or at the quietest moment before ten seconds, and not heard again |
 | `spoken` | What is written as somebody would say it, in Spanish or English: figures, units, paths, initials |
 | `numbers` | A number in words, agreeing with what it counts |
 | `frames` | What goes between the two processes |
-| `fake` | A process that hears with no model, for the tests of whatever holds a `Transcriber` |
+| `fake` | Processes that hear and speak with no model, for the tests of whatever holds a `Transcriber` or a `Speaker` |
 
-The model is [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra),
+The model that hears is [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra),
 of Moondream, from [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
 of NVIDIA, both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 It runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), whose wheel
 brings all it needs. It tells by itself which of 25 European languages it
 hears and writes the capitals and the marks. The words given to `hear` are
 spelled as given when they are heard: names of projects, terms of the trade.
+
+The model that speaks is [Supertonic 3](https://huggingface.co/Supertone/supertonic-3),
+of Supertone, under [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE),
+which allows any use but the harmful ones it lists. The voice is nobody's: two
+of its presets blended into a deeper, brisker one, in `BLEND`. It reads words
+well and figures badly, so `spoken` writes every figure out first.
 
 ## What it takes
 

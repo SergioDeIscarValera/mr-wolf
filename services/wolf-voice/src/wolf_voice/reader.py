@@ -1,0 +1,79 @@
+"""The process that speaks: a language and a text on its input, their sound on its output.
+
+A process of its own for the reasons of `worker`, and because all it holds goes with it.
+"""
+
+import tempfile
+from array import array
+from pathlib import Path
+from struct import Struct
+
+import sherpa_onnx
+
+from wolf_voice.frames import Answer, work
+from wolf_voice.model import SPEAKING
+from wolf_voice.spoken import spoken
+
+# Past two, a thread costs the processor more than it saves the listener.
+THREADS = 2
+# Fewer steps and words are lost; more, and nobody hears the difference.
+STEPS = 5
+SPEED = 1.1
+# The voice of Mr. Wolf: the second and third male voices of the model, blended into one of his own.
+BLEND = {6: 0.6, 7: 0.4}
+SHAPES = Struct("<6q")
+FLOAT = 4
+
+
+def blended(voices: bytes) -> bytes:
+    """One voice out of the many of a file: each kind of trait is a table with a row a voice."""
+    count, *style, _, rows, columns = SHAPES.unpack_from(voices)
+    traits, at = array("f"), SHAPES.size
+    for size in (style[0] * style[1], rows * columns):
+        table = array("f", voices[at : at + count * size * FLOAT])
+        traits.extend(
+            sum(share * table[voice * size + trait] for voice, share in BLEND.items())
+            for trait in range(size)
+        )
+        at += count * size * FLOAT
+    return SHAPES.pack(1, *style, 1, rows, columns) + traits.tobytes()
+
+
+def speaker() -> Answer:
+    where = SPEAKING.folder()
+    with tempfile.NamedTemporaryFile() as voice:
+        voice.write(blended((where / "voice.bin").read_bytes()))
+        voice.flush()
+        speaking = sherpa_onnx.OfflineTts(
+            sherpa_onnx.OfflineTtsConfig(
+                model=sherpa_onnx.OfflineTtsModelConfig(
+                    supertonic=sherpa_onnx.OfflineTtsSupertonicModelConfig(
+                        duration_predictor=str(where / "duration_predictor.int8.onnx"),
+                        text_encoder=str(where / "text_encoder.int8.onnx"),
+                        vector_estimator=str(where / "vector_estimator.int8.onnx"),
+                        vocoder=str(where / "vocoder.int8.onnx"),
+                        tts_json=str(where / "tts.json"),
+                        unicode_indexer=str(where / "unicode_indexer.bin"),
+                        voice_style=voice.name,
+                    ),
+                    num_threads=THREADS,
+                )
+            )
+        )
+
+    def say(language: bytes, text: bytes) -> bytes:
+        words = spoken(text.decode(), language.decode())
+        if not words:
+            return b""
+        how = sherpa_onnx.GenerationConfig()
+        how.num_steps, how.speed, how.extra = STEPS, SPEED, {"lang": language.decode()}
+        sound = speaking.generate(words, how)
+        with tempfile.NamedTemporaryFile(suffix=".wav") as file:
+            sherpa_onnx.write_wave(file.name, sound.samples, sound.sample_rate)
+            return Path(file.name).read_bytes()
+
+    return say
+
+
+if __name__ == "__main__":
+    work(speaker)

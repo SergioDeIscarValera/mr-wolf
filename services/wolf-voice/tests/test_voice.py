@@ -1,9 +1,10 @@
-"""How well it hears: recorded speech through the real model, in the process that runs it.
+"""How well it hears and speaks: through the real models, in the processes that run them.
 
-Not part of the gate: it needs the model on this machine (`python -m wolf_voice.model`), and
+Not part of the gate: it needs the models on this machine (`python -m wolf_voice.model`), and
 the first run fetches the recordings that come with it.
 """
 
+import io
 import random
 import re
 import time
@@ -13,19 +14,24 @@ from array import array
 from collections.abc import AsyncIterator
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import BinaryIO
 
 import pytest
 import pytest_asyncio
 
 from wolf_voice.dictation import Dictation
 from wolf_voice.frames import BYTES_A_SECOND, RATE
-from wolf_voice.model import HEARING, Model
+from wolf_voice.model import HEARING, SPEAKING, Model
+from wolf_voice.speaker import Speaker
+from wolf_voice.spoken import spoken
 from wolf_voice.transcriber import Transcriber
 
 pytestmark = [
     pytest.mark.voice,
     pytest.mark.asyncio(loop_scope="module"),
-    pytest.mark.skipif(not HEARING.installed(), reason="the model is not here"),
+    pytest.mark.skipif(
+        not (HEARING.installed() and SPEAKING.installed()), reason="the models are not here"
+    ),
 ]
 RECORDINGS = Model(
     "recordings",
@@ -53,9 +59,16 @@ async def voice() -> AsyncIterator[Transcriber]:
     await transcriber.close()
 
 
-def _sound(path: Path) -> bytes:
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
+async def speaker() -> AsyncIterator[Speaker]:
+    speaker = Speaker()
+    yield speaker
+    await speaker.close()
+
+
+def _sound(file: Path | BinaryIO) -> bytes:
     """The recording at the rate the model takes, each sample between the two nearest to it."""
-    with wave.open(str(path)) as recording:
+    with wave.open(str(file) if isinstance(file, Path) else file) as recording:
         samples = array("h", recording.readframes(recording.getnframes()))
         step = recording.getframerate() / RATE
     places = (n * step for n in range(int((len(samples) - 1) / step)))
@@ -117,3 +130,35 @@ async def test_voice_the_text_is_there_well_before_it_takes_to_say_it(
     started = time.perf_counter()
     await voice.hear(speech, ["worktree", "año nuevo", "C++"])
     assert time.perf_counter() - started < len(speech) / BYTES_A_SECOND / 4
+
+
+REPORT = [
+    "He revisado los registros y el fallo está en la conexión con la base de datos.",
+    "He publicado la versión v0.23.0 a las 14:35.",
+    "La RAM bajó de 154 MB a 88 MB, un 43 %, y tarda 0,3 s.",
+    "Si soy brusco con usted es porque el tiempo apremia, caballeros.",
+    "Queda una cosa abierta: ¿lo lanzo esta noche o espero a mañana?",
+]
+
+
+@pytest.mark.parametrize(
+    ("language", "lines"),
+    [("es", REPORT), ("en", ["The deployment is done. I read the 37 logs and nothing is wrong."])],
+)
+async def test_voice_what_it_says_is_understood(
+    voice: Transcriber, speaker: Speaker, language: str, lines: list[str]
+) -> None:
+    heard = [await voice.hear(_sound(io.BytesIO(await speaker.say(o, language)))) for o in lines]
+    said, understood = (" ".join(spoken(one, language) for one in of) for of in (lines, heard))
+    assert _right(said, understood) >= 0.93, heard
+
+
+async def test_voice_it_speaks_well_before_the_listener_catches_up(speaker: Speaker) -> None:
+    await speaker.say(REPORT[0], "es")
+    started = time.perf_counter()
+    sound = _sound(io.BytesIO(await speaker.say(REPORT[0], "es")))
+    assert time.perf_counter() - started < len(sound) / BYTES_A_SECOND / 3
+
+
+async def test_voice_nothing_is_said_where_there_are_no_words(speaker: Speaker) -> None:
+    assert await speaker.say("🚀", "es") == b""
