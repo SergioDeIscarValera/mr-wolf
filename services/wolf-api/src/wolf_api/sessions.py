@@ -28,6 +28,7 @@ from wolf_api import leftovers
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
+from wolf_api.people.introductions import Introductions
 from wolf_api.people.sharing import Sharing
 from wolf_api.recall import Recalled
 from wolf_api.scratch import Scratch
@@ -202,6 +203,8 @@ class LiveSession:
         self.owner = self.author = owner
         # What says which other sessions and jobs its agent may know of.
         self.sharing: Sharing | None = None
+        # What says who a person is, for the agent to know who it works for.
+        self.introductions: Introductions | None = None
         # The job that opened it, by name, and where the jobs are once it is among the sessions.
         self.job = job
         self.archived = archived
@@ -539,9 +542,11 @@ class LiveSession:
             kept, command = self._attached(command)
             if told is not None:
                 command = command.model_copy(update={"text": told})
-            elif not queued:
-                # The person speaks: whatever this turn says is for them, not for a session.
-                self._owes = None
+            else:
+                command = command.model_copy(update={"text": self._signed(command)})
+                if not queued:
+                    # The person speaks: whatever this turn says is for them, not for a session.
+                    self._owes = None
             if queued:
                 self._queued.add(command.id)
             else:
@@ -556,6 +561,20 @@ class LiveSession:
                 # Part of the transcript: every reader sees what was chosen.
                 await self._record(command)
             await self._session.send(command)
+
+    def introduction(self, person: str) -> str:
+        """Who a person is, in words for the agent. Empty when there is nobody to tell apart."""
+        return self.introductions.of(person, self.project) if self.introductions else ""
+
+    def _signed(self, prompt: Prompt) -> str:
+        """What a person says, under a line on who they are. A command of the engine is one only
+        when it comes first."""
+        who = self.introduction(prompt.author)
+        return (
+            f"[Message from {who}.]\n\n{prompt.text}"
+            if who and prompt.text[:1] != "/"
+            else prompt.text
+        )
 
     async def _start(self) -> None:
         self.state = "busy"
@@ -663,6 +682,8 @@ class LiveSession:
                 f"The session “{name}” answers your message “{_title(letter.answers)}”. "
                 "Nothing goes back to it unless you message it again."
             )
+        if who := self.introduction(letter.sender.author):
+            note += f" That session works for {who}."
         # A question is owed an answer when its turn ends. An answer is owed nothing.
         self._owes, self._said = (letter if letter.answers is None else None), []
         asked = Prompt(text=letter.text, sender=name, author=letter.sender.author)

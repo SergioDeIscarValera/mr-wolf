@@ -17,7 +17,7 @@ ALONE = (
     "[Scheduled job “{name}”, started by its schedule: nobody is watching this session now, "
     "and it knows nothing of the conversation that scheduled it. Do the work, then say "
     "plainly what you did and what you found: it is read later. Ask a question only when "
-    "you cannot go on without the answer.]\n\n{prompt}"
+    "you cannot go on without the answer.{who}]\n\n{prompt}"
 )
 
 
@@ -31,7 +31,9 @@ async def run(wolf: Context, job: Job) -> LiveSession | None:
         spec = spec_for(wolf.settings, request)
         session = LiveSession(job.project, spec, wolf.engine.open, job=job.name, owner=job.owner)
         wolf.registry.add(session)
-        await session.send(prompt, told=ALONE.format(name=job.name, prompt=job.prompt))
+        who = session.introduction(job.owner)
+        who = f" It was scheduled by {who}." if who else ""
+        await session.send(prompt, told=ALONE.format(name=job.name, who=who, prompt=job.prompt))
     except (ApiError, EngineError) as error:
         log.warning("job %s (%s) did not start: %s", job.id, job.name, error)
         if session is not None:
