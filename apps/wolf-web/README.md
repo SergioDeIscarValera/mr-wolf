@@ -43,12 +43,13 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/hooks/useRemote.ts`, `src/hooks/useHand.ts` | The browser of the server: its picture and what it says, and the hand of the person on it |
 | `src/lib/voice/` | The microphone (`microphone`), its sound at the rate the server hears (`resample`, in the thread of `tap.worklet`) and what is said with it (`dictate`) |
 | `src/hooks/useDictation.ts` | What the person says, as text while they say it |
+| `src/lib/speech/` | A message in the pieces it is said in, without its code (`pieces`), and what plays them one after another (`speak`) |
 | `src/lib/notices/` | What runs with no page open (`sw`), a notice as the device shows it (`shown`) and signing up for them (`push`) |
 | `src/lib/look.ts` | Whether somebody is there to see the page |
 | `src/hooks/useNotices.ts` | The notices of this device: whether it gets them, of what, and what keeps it from them |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
 | `src/hooks/useWhole.ts` | A tool call and its result with all they said, read when one is opened |
-| `src/components/` | The screen: `Gate` (whether to ask for a login), `Login`, `Join` (an invitation), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
+| `src/components/` | The screen: `Gate` (whether to ask for a login), `Login`, `Join` (an invitation), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Listen`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
 | `src/components/people/` | The people of the deployment: `Team`, sharing a project (`Share`) and oneself (`You`), with the browsers logged in on |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
@@ -113,6 +114,14 @@ and says it all again, so no word is lost. Whoever leaves the chat halfway
 finds the text in the message when they come back. The screen of a phone is
 kept on meanwhile. A microphone left open closes by itself after ten minutes,
 and what it heard stays written.
+
+Where the server speaks, a button under the last message of the agent, once it
+is done, says it aloud. It can be paused or stopped, and goes on while the agent
+works on something else. The page asks for the
+sound of the first sentence alone, to be heard soon, and for each piece that
+follows while the one before plays, so what nobody stays to hear is never made.
+Code is not read, and a message is read in the language it is written in,
+English or Spanish. Leaving the chat, or starting to dictate, stops it.
 
 ## Notices
 

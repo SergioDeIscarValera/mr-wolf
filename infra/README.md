@@ -197,7 +197,7 @@ written down as they say it, by the machine itself: no service, nothing to pay,
 and the sound is not kept. A browser gives its microphone only to a page over
 [HTTPS](#https) or on localhost, so the button shows nowhere else.
 
-Under each message of the agent a button says it aloud, code aside, with a voice
+Under the last message of the agent a button says it aloud, code aside, with a voice
 made on the machine too. It works over plain HTTP as well.
 
 Without the models, because the machine could not reach them for instance, the
