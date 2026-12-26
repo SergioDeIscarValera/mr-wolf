@@ -364,6 +364,8 @@ class Options(Message):
     terminal: bool = False
     # Whether this machine turns what the person says into text.
     voice: bool = False
+    # Whether this machine says aloud what the agent writes.
+    speech: bool = False
 
 
 class Rewound(Message):
@@ -826,6 +828,13 @@ class Transcript(Message):
     done: bool = False
 
 
+class Speech(Message):
+    """Something to say aloud: a piece of a message, short enough to be heard soon."""
+
+    text: Annotated[str, StringConstraints(min_length=1, max_length=600)]
+    language: Literal["en", "es"]
+
+
 class _FieldsUntitled(GenerateJsonSchema):
     """A title on every field becomes a type of its own in generated code."""
 
@@ -852,6 +861,7 @@ def schema() -> dict[str, Any]:
         BrowserStatus,
         TerminalWritten,
         Transcript,
+        Speech,
         PushKey,
         Device,
         Notice,
