@@ -73,7 +73,9 @@ def test_a_model_slow_to_start_does_not_slow_the_text_that_follows(serve: Serve)
 
 def test_the_names_of_the_projects_are_among_the_words_expected(serve: Serve) -> None:
     echo = "from wolf_voice.frames import serve; import sys; "
-    echo += "serve(lambda _, words: '/'.join(words), sys.stdin.buffer, sys.stdout.buffer)"
+    echo += (
+        "serve(lambda words, _: words.replace(b'\\n', b'/'), sys.stdin.buffer, sys.stdout.buffer)"
+    )
     voice = Transcriber((sys.executable, "-c", echo))
     with serve(voice).websocket_connect("/dictation") as socket:
         socket.send_bytes(SECOND)

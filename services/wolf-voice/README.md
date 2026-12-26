@@ -15,7 +15,8 @@ await dictation.text()  # all that was said so far
 | --- | --- |
 | `model` | The files of the model, each pinned by its SHA-256. `python -m wolf_voice.model` fetches them, once |
 | `worker` | The process that hears. It alone loads the model |
-| `transcriber` | `Transcriber`: starts that process for the first sound and ends it a minute after the last, so at rest it holds no memory |
+| `helper` | `Helper`: starts a process for the first thing asked of it and ends it a while after the last, so at rest it holds no memory |
+| `transcriber` | `Transcriber`: asks that process for the text of a sound |
 | `dictation` | `Dictation`: the text of somebody who is still speaking. What was said is settled at each silence, or at the quietest moment before ten seconds, and not heard again |
 | `frames` | What goes between the two processes |
 | `fake` | A process that hears with no model, for the tests of whatever holds a `Transcriber` |

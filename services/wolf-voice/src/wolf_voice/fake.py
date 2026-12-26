@@ -9,8 +9,8 @@ LINE = "Clean the car, line the back seat with blankets and be out of here befor
 COMMAND = (sys.executable, "-m", "wolf_voice.fake")
 
 
-def said(sound: bytes, _words: list[str]) -> str:
-    return " ".join(LINE.split()[: len(sound) * 2 // BYTES_A_SECOND])
+def said(_words: bytes, sound: bytes) -> bytes:
+    return " ".join(LINE.split()[: len(sound) * 2 // BYTES_A_SECOND]).encode()
 
 
 if __name__ == "__main__":
