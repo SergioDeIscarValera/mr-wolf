@@ -9,12 +9,11 @@ import os
 import sys
 from array import array
 from collections.abc import Iterable
-from pathlib import Path
 
 import sherpa_onnx
 
-from wolf_voice import model
 from wolf_voice.frames import BYTES_A_SECOND, RATE, SAMPLE, Hear, serve
+from wolf_voice.model import HEARING, PIECES
 
 # Past four, each thread costs more than it saves.
 THREADS = min(4, os.cpu_count() or 1)
@@ -30,20 +29,22 @@ def spellable(words: Iterable[str], letters: frozenset[str]) -> list[str]:
     return [word for word in words if word.strip() and letters.issuperset(word.replace(" ", ""))]
 
 
-def recogniser(where: Path) -> Hear:
+def recogniser() -> Hear:
+    where = HEARING.folder()
+    spelling = where / "bpe.vocab"
     listening = sherpa_onnx.OfflineRecognizer.from_transducer(
-        encoder=str(where / model.ENCODER),
-        decoder=str(where / model.DECODER),
-        joiner=str(where / model.JOINER),
-        tokens=str(where / model.PIECES),
-        bpe_vocab=str(where / model.SPELLING),
+        encoder=str(where / "encoder.int8.onnx"),
+        decoder=str(where / "decoder.int8.onnx"),
+        joiner=str(where / "joiner.int8.onnx"),
+        tokens=str(where / PIECES),
+        bpe_vocab=str(spelling),
         modeling_unit="bpe",
         model_type="nemo_transducer",
         decoding_method="modified_beam_search",
         hotwords_score=PULL,
         num_threads=THREADS,
     )
-    pieces = (line.split("\t")[0] for line in (where / model.SPELLING).read_text().splitlines())
+    pieces = (line.split("\t")[0] for line in spelling.read_text().splitlines())
     letters = frozenset(piece for piece in pieces if len(piece) == 1)
 
     def hear(sound: bytes, words: list[str]) -> str:
@@ -62,7 +63,7 @@ def main() -> None:
     # The libraries of the model may print: that goes to the log, never among the frames.
     sink = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-    hear = recogniser(model.folder())
+    hear = recogniser()
     # Loading takes twice the memory of the model, and glibc would keep it.
     ctypes.CDLL(None).malloc_trim(0)
     serve(hear, sys.stdin.buffer, sink)

@@ -37,7 +37,7 @@ from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
 from wolf_contracts.api import DiskRole
-from wolf_voice import model
+from wolf_voice.model import HEARING
 from wolf_voice.transcriber import Transcriber
 
 log = logging.getLogger(__name__)
@@ -121,7 +121,7 @@ def create_app(
     elif terminals is None:
         log.warning("no terminal for the sessions: this machine has no setsid")
     if voice is None and settings.voice:
-        if model.installed(model.folder()):
+        if HEARING.installed():
             voice = Transcriber()
         else:
             log.warning("no voice: the speech model is not on this machine, run `./wolf up`")
