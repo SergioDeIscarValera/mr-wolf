@@ -17,29 +17,32 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 
-from wolf_voice import model
 from wolf_voice.dictation import Dictation
 from wolf_voice.frames import BYTES_A_SECOND, RATE
+from wolf_voice.model import HEARING, Model
 from wolf_voice.transcriber import Transcriber
 
 pytestmark = [
     pytest.mark.voice,
     pytest.mark.asyncio(loop_scope="module"),
-    pytest.mark.skipif(not model.installed(model.folder()), reason="the model is not here"),
+    pytest.mark.skipif(not HEARING.installed(), reason="the model is not here"),
 ]
-RECORDINGS = {
-    "es.wav": "49fd2cfa4b62db7068143c582b35de9d31ec2733495ece3611105131d21de06c",
-    "en.wav": "148b936b43ce7c546a866e64da059f0458aee2d65e617f16e9d94f06e8d99ed6",
-}
+RECORDINGS = Model(
+    "recordings",
+    f"{HEARING.source}/test_wavs",
+    {
+        "es.wav": "49fd2cfa4b62db7068143c582b35de9d31ec2733495ece3611105131d21de06c",
+        "en.wav": "148b936b43ce7c546a866e64da059f0458aee2d65e617f16e9d94f06e8d99ed6",
+    },
+)
 SPANISH = "No preguntes qué puede hacer tu país por ti, pregunta qué puedes hacer tú por tu país."
 ENGLISH = "Ask not what your country can do for you, ask what you can do for your country."
 
 
 @pytest.fixture(scope="module")
 def recordings() -> dict[str, bytes]:
-    where = model.folder().parent / "recordings"
-    model.fetch(where, f"{model.SOURCE}/test_wavs", RECORDINGS)
-    return {name: _sound(where / name) for name in RECORDINGS}
+    RECORDINGS.fetch()
+    return {name: _sound(RECORDINGS.folder() / name) for name in RECORDINGS.files}
 
 
 # One process for them all: loading the model takes longer than any of them.
