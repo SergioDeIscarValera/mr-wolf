@@ -13,7 +13,7 @@ from wolf_api.context import Me, Wolf, require_login
 from wolf_api.sessions import projects
 from wolf_contracts.api import Transcript
 from wolf_voice.dictation import Dictation
-from wolf_voice.transcriber import VoiceError
+from wolf_voice.helper import VoiceError
 
 router = APIRouter(dependencies=[Depends(require_login)])
 NO_VOICE = 4404
