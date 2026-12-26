@@ -2,7 +2,7 @@
 name = "wolf-api"
 version = "0.1.0"
 description = "Agent sessions over HTTP and WebSocket"
-requires-python = ">=3.14,<3.15"
+requires-python = ">=3.14.8,<3.15"
 dependencies = [
     "cryptography==50.0.2",
     "fastapi==0.165.0",

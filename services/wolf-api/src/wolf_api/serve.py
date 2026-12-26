@@ -10,6 +10,9 @@ import uvicorn
 from uvicorn.protocols.websockets.websockets_sansio_impl import WebSocketsSansIOProtocol
 
 log = logging.getLogger("uvicorn.error")
+# How long, in seconds, a stop waits for the requests under way. A phone out of reach or a video
+# on pause never ends its own, and the sessions are closed only after them.
+ENDS_WITHIN = 5
 
 
 def renewing(files: tuple[Path, Path], load: Callable[[], ssl.SSLContext]) -> ssl.SSLContext:
@@ -59,6 +62,7 @@ def main() -> None:
         factory=True,
         host=args.host,
         port=args.port,
+        timeout_graceful_shutdown=ENDS_WITHIN,
         ssl_certfile=args.cert,
         ssl_keyfile=args.key,
         ssl_context_factory=(lambda _, load: renewing((args.cert, args.key), load))
