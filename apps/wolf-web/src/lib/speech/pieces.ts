@@ -1,0 +1,58 @@
+import { language } from '@/lib/i18n'
+
+type Language = ReturnType<typeof language>
+
+/** A piece is asked for while the one before is heard: long enough to cover it, short enough to be soon. */
+const LONG = 200
+const LONGEST = 400
+const UNSAID = 'pre, button'
+const BLOCK = 'p, li, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, div, table, tr, br, hr'
+const CELL = 'td, th'
+const ENDED = /[.!?…:;]$/
+
+const COMMON: Record<Language, RegExp> = {
+  en: /\b(the|of|and|to|is|it|in|for|with|that|this|are|you|not)\b/gi,
+  es: /\b(el|la|los|las|de|que|y|en|un|una|por|con|es|se|del|no)\b/gi,
+}
+
+/** The language a text is written in, by its commonest words; the one of the screen when it has none. */
+export function languageOf(text: string): Language {
+  const count = (one: Language) => text.match(COMMON[one])?.length ?? 0
+  const [en, es] = [count('en'), count('es')]
+  return en === es ? language() : en > es ? 'en' : 'es'
+}
+
+function read(node: Node, lines: string[]): string[] {
+  for (const child of node.childNodes) {
+    if (!(child instanceof Element)) {
+      lines[lines.length - 1] += child.textContent
+      continue
+    }
+    if (child.matches(UNSAID)) continue
+    const apart = child.matches(BLOCK)
+    if (apart) lines.push('')
+    read(child, lines)
+    if (apart) lines.push('')
+    if (child.matches(CELL)) lines[lines.length - 1] += ', '
+  }
+  return lines
+}
+
+function* sentences(line: string): Generator<string> {
+  const said = line.replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim()
+  if (!said) return
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(ENDED.test(said) ? said : `${said}.`))
+    yield* segment.match(new RegExp(`.{1,${LONGEST}}(?:\\s|$)|.{1,${LONGEST}}`, 'g')) ?? []
+}
+
+/** What a message drawn on the page says, without its code, in the pieces it is said in. */
+export function piecesOf(message: Element): string[] {
+  const pieces: string[] = []
+  for (const sentence of read(message, ['']).flatMap((line) => [...sentences(line)])) {
+    const last = pieces.length - 1
+    // The first goes alone: it is the one somebody waits for.
+    if (last > 0 && pieces[last].length + sentence.length < LONG) pieces[last] += ` ${sentence.trim()}`
+    else pieces.push(sentence.trim())
+  }
+  return pieces
+}
