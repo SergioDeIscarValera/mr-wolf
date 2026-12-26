@@ -74,7 +74,7 @@ The rest is in [infra/README.md](infra/README.md): the settings, the other comma
 
 ## Status
 
-Let's not start sucking each other's dicks quite yet. It runs every day on a real server: sessions, jobs, files, a browser and a terminal for each session, and a phone to reach it all. What is left is in [ROADMAP.md](ROADMAP.md): a notice when a job ends with the page closed, a second engine, the open internet. I tick a box when the thing runs, and not before. What each release brought is in [CHANGELOG.md](CHANGELOG.md).
+Let's not start sucking each other's dicks quite yet. It runs every day on a real server: sessions, jobs, files, a browser and a terminal for each session, and a phone to reach it all. What is left is in [ROADMAP.md](ROADMAP.md): a second engine, the open internet. I tick a box when the thing runs, and not before. What each release brought is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Questions
 
