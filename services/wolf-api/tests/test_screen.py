@@ -34,6 +34,7 @@ from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
+from wolf_api.auth import hash_password
 from wolf_api.browser import ManagedBrowser
 from wolf_api.cdp import Cdp
 from wolf_api.push.devices import Devices
@@ -83,6 +84,7 @@ const by = (what, name) => [...document.querySelectorAll(what)].find((one) =>
     : (one.textContent || '').includes(name));
 const middle = (one) => one && (({ x, y, width, height }) =>
   [x + width / 2, y + height / 2])(one.getBoundingClientRect());
+const asked = (name) => by('label', name)?.control;
 const gap = (one) => one.scrollHeight - one.scrollTop - one.clientHeight;
 """
 VIEW = "section[aria-label='The browser of the server']"
@@ -201,6 +203,12 @@ class Screen:
                 text=text,
             )
 
+    async def write(self, element: str, text: str) -> None:
+        """Puts the keys on what `element` finds and writes there, over whatever it held."""
+        await self.press(element)
+        await self.js(f"{element}.select()")
+        await self.page.call("Input.insertText", text=text)
+
     async def press(self, element: str) -> None:
         """Presses the middle of what `element` finds, once it is there."""
         await self.press_at(*await self.until(f"middle({element})"))
@@ -310,11 +318,17 @@ async def staged(
     data: Path | None = None,
     voice: Transcriber | None = None,
     herald: Herald | None = None,
+    password: str | None = None,
 ) -> AsyncIterator[Stage]:
     (root / "projects" / "car").mkdir(parents=True)
     engine = engine or FakeEngine(*[USAGE] * 50)
     settings = Settings(
-        projects_root=root / "projects", browsers={browser: "x"}, web_dist=DIST, data_dir=data
+        projects_root=root / "projects",
+        browsers={browser: "x"},
+        web_dist=DIST,
+        data_dir=data,
+        password_hash=hash_password(password) if password else None,
+        secret="pretty please" if password else None,
     )
     guarded = GuardedEngine(engine, UsageGuard(limits=LIMITS))
     # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,
@@ -812,12 +826,14 @@ async def test_screen_an_archived_project_is_read_from_the_archive_and_stays_the
         assert await screen.js("!!by('[role=status]', 'Archived: here to read')")
         assert await screen.js("!document.querySelector('textarea')")
         await asyncio.sleep(0.5)
-        assert (await stage.http.get("/api/projects")).json() == [{"name": "car", "archived": True}]
+        assert (await stage.http.get("/api/projects")).json() == [
+            {"name": "car", "archived": True, "owner": "admin", "members": []}
+        ]
 
         await screen.press("by('[role=status] button', 'Bring back')")
         await screen.until("!!document.querySelector('textarea')")
         assert (await stage.http.get("/api/projects")).json() == [
-            {"name": "car", "archived": False}
+            {"name": "car", "archived": False, "owner": "admin", "members": []}
         ]
 
 
@@ -2310,3 +2326,86 @@ async def test_screen_the_notices_of_a_phone_are_chosen_with_a_finger_and_stay_c
         await screen.page.call("Page.reload")
         await told.settings()
         await screen.until(f"{chosen} === 'false'")
+
+
+# A window comes and goes with a movement, and is pressed once it is still, or gone.
+STILL = "document.querySelector('[role=dialog]')?.getAnimations().length === 0"
+GONE = "!document.querySelector('[role=dialog]')"
+
+
+async def test_screen_a_project_shared_by_e_mail_is_there_for_whoever_takes_the_invitation(
+    tmp_path: Path,
+) -> None:
+    secret, hers = "lots of cream, lots of sugar", "royale with cheese"
+    async with staged(tmp_path, data=tmp_path / "data", password=secret) as stage:
+        (tmp_path / "projects" / "house").mkdir()
+        screen = stage.screen
+        address = str(stage.http.base_url)
+        await screen.page.call("Page.navigate", url=address)
+        await screen.write("asked('Password')", secret)
+        await screen.enter()
+
+        # Nobody comes to a server without knowing whose it is.
+        await screen.press("by('nav button', 'Account: Administrator')")
+        await screen.until(STILL)
+        await screen.write("asked('Name')", "Winston Wolfe")
+        await screen.write("asked('E-mail')", "wolf@example.com")
+        await screen.press("by('button', 'Save')")
+        await screen.until("!!by('[role=status]', 'Saved.')")
+        await screen.press("by('button', 'Close')")
+        await screen.until(GONE)
+        await screen.until("!!by('nav button', 'Account: Winston Wolfe')")
+
+        # What a row does comes out under the pointer.
+        await screen.press("by('nav button', 'car')")
+        await screen.press("by('button', 'Share car')")
+        await screen.until(STILL)
+        await screen.write("asked('E-mail of whoever you add')", "mia@example.com")
+        await screen.enter()
+        link = await screen.until("by('input:read-only', 'Invitation for mia@example.com')?.value")
+        assert link.startswith(f"{address.rstrip('/')}/#join=")
+        await screen.until("!!by('nav span', 'Shared with mia@example.com')")
+        # On a phone the window is whole: nothing of it hangs out of the screen.
+        await screen.phone()
+        window = "document.querySelector('[role=dialog]')"
+        assert await screen.js(f"{window}.scrollWidth - {window}.clientWidth") == 0
+        assert await screen.js(f"{window}.getBoundingClientRect().right <= innerWidth")
+        await screen.page.call("Emulation.clearDeviceMetricsOverride")
+        await screen.page.call("Emulation.setTouchEmulationEnabled", enabled=False)
+        # Wide again, the projects slide back in.
+        await screen.until("document.querySelector('nav').getAnimations().length === 0")
+        await screen.press("by('button', 'Close')")
+        await screen.until(GONE)
+        await screen.press("by('nav button', 'Log out')")
+        # From now on it asks who.
+        await screen.until("!!asked('E-mail')")
+
+        # Opened in a page that was already there, as a link from a message may be.
+        await screen.js(f"location.assign({json.dumps(link)})")
+        await screen.write("asked('Your name')", "Mia Wallace")
+        await screen.write("asked('A password of your own')", hers)
+        await screen.enter()
+        await screen.until("!!by('nav button', 'Account: Mia Wallace')")
+        await screen.until("!!by('nav span', 'Shared by Winston Wolfe')")
+        assert await screen.js("location.href") == address + ("" if address.endswith("/") else "/")
+        assert await screen.js(
+            "[!!by('nav button', 'house'), !!by('nav button', 'Rename car')]"
+        ) == [
+            False,
+            False,
+        ]
+
+        # Whoever owns it gives it to her, and may leave it to her then.
+        await screen.press("by('nav button', 'Log out')")
+        await screen.write("asked('E-mail')", "wolf@example.com")
+        await screen.write("asked('Password')", secret)
+        await screen.enter()
+        await screen.press("by('nav button', 'car')")
+        await screen.press("by('button', 'Share car')")
+        await screen.until(STILL)
+        await screen.press("by('button', 'Make Mia Wallace the owner of car')")
+        await screen.press("by('[role=alertdialog] button', 'Make them the owner')")
+        await screen.until("!!by('nav span', 'Shared by Mia Wallace')")
+        await screen.until("!document.querySelector('[role=alertdialog]')")
+        await screen.press("by('button', 'Leave the project')")
+        await screen.until("!by('nav button', 'car') && !!by('nav button', 'house')")

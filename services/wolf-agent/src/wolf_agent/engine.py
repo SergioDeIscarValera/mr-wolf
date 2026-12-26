@@ -1,6 +1,6 @@
 """What every agent engine offers, whatever runs underneath."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
@@ -70,6 +70,15 @@ class Session(Protocol):
     async def close(self) -> None: ...
 
 
+# Who had an engine session work at a moment, in seconds since 1970: by its id, a person's id,
+# or nothing when it was not noted.
+type AskedBy = Callable[[str, float], str]
+
+
+def unnoted(_session: str, _at: float) -> str:
+    return ""
+
+
 class Engine(Protocol):
     """Each call raises `EngineError` when the engine itself fails."""
 
@@ -79,8 +88,8 @@ class Engine(Protocol):
 
     async def models(self) -> list[ModelOption]: ...
 
-    async def spending(self, under: Path) -> list[Spend]:
-        """The tokens its sessions in `under`, or below it, spent by hour and model."""
+    async def spending(self, under: Path, asked_by: AskedBy = unnoted) -> list[Spend]:
+        """The tokens its sessions in `under`, or below it, spent by hour, model and person."""
         ...
 
     async def forget(self, cwd: Path) -> None:

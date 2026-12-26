@@ -39,6 +39,7 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/options.ts` | The names a reader sees for a model and an effort |
 | `src/lib/i18n.ts` | Every word the screen says, in English and Spanish, and `t` to say them in the language of the browser |
 | `src/hooks/useWorkspace.ts` | Projects, sessions and usage, refreshed on a timer while the page is looked at and after a turn; the options, once |
+| `src/hooks/usePeople.ts` | Who uses the deployment, and which of them is here |
 | `src/hooks/useRemote.ts`, `src/hooks/useHand.ts` | The browser of the server: its picture and what it says, and the hand of the person on it |
 | `src/lib/voice/` | The microphone (`microphone`), its sound at the rate the server hears (`resample`, in the thread of `tap.worklet`) and what is said with it (`dictate`) |
 | `src/hooks/useDictation.ts` | What the person says, as text while they say it |
@@ -47,7 +48,8 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/hooks/useNotices.ts` | The notices of this device: whether it gets them, of what, and what keeps it from them |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
 | `src/hooks/useWhole.ts` | A tool call and its result with all they said, read when one is opened |
-| `src/components/` | The screen: `Gate` (the login), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
+| `src/components/` | The screen: `Gate` (whether to ask for a login), `Login`, `Join` (an invitation), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
+| `src/components/people/` | The people of the deployment: `Team`, sharing a project (`Share`) and oneself (`You`), with the browsers logged in on |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look

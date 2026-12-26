@@ -6,6 +6,8 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 VERSION = 1
+# The person every deployment has: whoever set it up, and anyone at all where there is no login.
+ADMIN = "admin"
 
 
 class Message(BaseModel):
@@ -218,6 +220,8 @@ class Job(Message):
     last_at: float | None = None
     # The session its last run opened.
     last_session: str | None = None
+    # Who scheduled it, by id: its runs are theirs.
+    owner: str = ADMIN
 
 
 class JobsRequest(Message):
@@ -264,7 +268,8 @@ class Tokens(Message):
 
 
 class Spend(Message):
-    """What the sessions an engine ran in one directory spent on one model within one hour."""
+    """What a person had the sessions of an engine spend in one directory, on one model, within
+    one hour."""
 
     cwd: str
     # The start of the hour, in seconds since 1970.
@@ -272,6 +277,8 @@ class Spend(Message):
     model: str
     replies: int = Field(ge=0)
     tokens: Tokens
+    # Who asked for it, by id. Empty: nobody noted it, as before there were people.
+    person: str = ""
 
 
 class Prompt(Message):
@@ -284,6 +291,8 @@ class Prompt(Message):
     sender: str = ""
     # Whether that sender is a job that came due, and not a session.
     job: bool = False
+    # The person who says it, by id. Set by whoever knows who is asking, never taken from them.
+    author: str = ""
     # Given by the session it is said to: what `prompt.taken` names it by.
     id: str = ""
     # Said while the agent was at work: it waits until the agent takes it in.

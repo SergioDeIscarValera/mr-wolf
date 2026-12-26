@@ -55,10 +55,10 @@ async def test_a_session_tells_when_what_it_says_of_itself_changes_not_at_every_
     assert told == [("busy", True), ("idle", True)]
 
     # Somebody opens the stream and reads it all.
-    session.readers += 1
-    session.read(5)
-    session.tell()
-    engine.session.queue.put_nowait(Text(text="One more thing."))
-    assert (await anext(frames)).seq == 6
-    # What is recorded with a stream open is on its way to somebody: not unread.
-    assert told == [("busy", True), ("idle", True), ("idle", False), ("busy", False)]
+    with session.watched():
+        session.read(5)
+        session.tell()
+        engine.session.queue.put_nowait(Text(text="One more thing."))
+        assert (await anext(frames)).seq == 6
+        # What is recorded with a stream open is on its way to somebody: not unread.
+        assert told == [("busy", True), ("idle", True), ("idle", False), ("busy", False)]

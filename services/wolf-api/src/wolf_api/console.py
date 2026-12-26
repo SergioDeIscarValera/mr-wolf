@@ -10,7 +10,7 @@ import contextlib
 from fastapi import APIRouter, Depends, WebSocket
 from pydantic import ValidationError
 
-from wolf_api.context import Wolf, require_login
+from wolf_api.context import Me, Wolf, require_login, session_for
 from wolf_api.errors import ApiError
 from wolf_api.terminal import Shell, Viewer
 from wolf_contracts.api import TERMINAL_INPUT, TerminalCommand, TerminalSize, TerminalWritten
@@ -57,10 +57,10 @@ async def _take(socket: WebSocket, shell: Shell) -> None:
 
 
 @router.websocket("/sessions/{session_id}/terminal")
-async def terminal(socket: WebSocket, session_id: str, wolf: Wolf) -> None:
+async def terminal(socket: WebSocket, session_id: str, me: Me, wolf: Wolf) -> None:
     await socket.accept()
     try:
-        session = wolf.registry.get(session_id)
+        session = session_for(wolf, me, session_id)
     except ApiError as error:
         await socket.close(NO_TERMINAL, error.problem.code)
         return

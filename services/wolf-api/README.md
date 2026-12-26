@@ -39,14 +39,21 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `PUT /push/devices/{name}`, `DELETE /push/devices/{name}` | Sets where a device is reached and what it is told, or forgets it. The name is the device's own |
 | `GET /browser/status` | Whether the Claude extension of the browser of this machine is signed in, as last seen, and whether the browser is open for a person to sign in |
 | `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys, where to go, and the answer to a dialog or a list |
-| `WS /changes` | Says which list changed, `projects`, `sessions` or `jobs`, each time one does, and `browser` when the browser of this machine signs in or out or opens for a person to sign in |
+| `WS /changes` | Says which list changed, `projects`, `sessions`, `jobs` or `people`, each time one does, and `browser` when the browser of this machine signs in or out or opens for a person to sign in |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /analytics` | What the agents of this deployment did and spent, as tables by hour: see [Analytics](#analytics) |
 | `DELETE /machine/sessions/{id}/processes` | Ends what a session runs while it is not working: its engine, which starts again at its next prompt, and whatever it left running. Of a closed session, what it left behind. `409 session_busy` during a turn |
 | `WS /machine` | Sends a `MachineReading` a second while it is open: see [The machine](#the-machine) |
 | `GET /health` | Says the service is up |
-| `GET /access` | Says whether a login is asked for, and whether the caller is logged in |
-| `POST /login`, `POST /logout` | Takes the password and sets the session cookie; clears it |
+| `GET /access` | Says whether a login is asked for, whether several people use the deployment, and who the caller is |
+| `POST /login`, `POST /logout` | Takes an address and a password and sets the session cookie; closes that login. With no address, it is the administrator |
+| `POST /invitation`, `POST /join` | Whose an invitation is; takes it, with the name and the password chosen, and logs in |
+| `GET /people`, `POST /people` | Lists everybody; invites an address, which only the administrator does |
+| `DELETE /people/{id}`, `POST /people/{id}/invitation` | Takes somebody out; makes them a new invitation, for a forgotten password. The administrator's alone |
+| `PATCH /me` | Changes the name, the address or the password of the caller |
+| `GET /me/logins`, `DELETE /me/logins/{id}` | Lists the browsers the caller is logged in on; closes one, with its streams and its notices |
+| `PUT /projects/{name}/owner/{id}` | Makes a member the owner, of the sessions and jobs its last one had in it too. That one stays as a member |
+| `POST /projects/{name}/members`, `DELETE /projects/{name}/members/{id}` | Shares a project by address; takes somebody out of it, or oneself |
 
 Commands go in by HTTP and events come out by the stream. A command fails with
 a status and a `Problem`: `engine_failed` (502) carries what the engine said,
@@ -110,7 +117,7 @@ take it skips the ones it missed.
 | `WOLF_PACED` | `seven_day` | The windows whose limit is earned as they go by: a day's worth from the reset, the whole limit only at the end. Empty paces none |
 | `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
 | `WOLF_MODEL` | the login's default | The model every session runs on |
-| `WOLF_PASSWORD_HASH`, `WOLF_SECRET` | unset | The hash of the password and the key that signs the session cookie. Set both and every route asks for the cookie, except `/health`, `/access`, `/login` and `/logout`. `./wolf password` writes them. Read once at start and taken out of the environment of the API: no session, terminal or browser it starts inherits them |
+| `WOLF_PASSWORD_HASH`, `WOLF_SECRET` | unset | The hash of the administrator's password, and the key `./wolf` signs a pass of one minute with, to ask the API whether a session works. Set both and every route asks for the cookie, except `/health`, `/access`, `/login`, `/logout`, `/invitation` and `/join`. `./wolf password` writes them. Read once at start and taken out of the environment of the API: no session, terminal or browser it starts inherits them |
 | `WOLF_PERMISSIONS` | `auto` | `auto`: the engine judges each tool call, runs what it finds safe and asks about the rest. `ask`: every tool the settings do not allow waits for an answer in the chat |
 | `WOLF_BROWSERS` | unset | The browsers a session may be given: `server=<device id>,laptop=<device id>`, or `on` for any that is connected, unnamed. Unset or `off`, sessions have no browser |
 | `WOLF_BROWSER` | the first of them | The browser a session gets when it asks for none by name, and the one every job gets |
@@ -151,7 +158,8 @@ take it skips the ones it missed.
 | `push/` | The [notices](#notices): what is worth telling and when (`herald`), whom (`devices`), sealed for each (`seal`) and handed to its push service (`post`) |
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
-| `auth` | The password hash, the signed token and the limit on wrong attempts |
+| `auth` | The password hash, the cookie and the limit on wrong attempts |
+| `people/` | The [people](#people): the `database`, who they are (`accounts`), where they are logged in (`logins`), whose each project is (`sharing`) and what an agent is told of them (`introductions`) |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
 | `site` | `Site`: the built web and the API on one port |
 | `settings`, `main` | The environment, and the service assembled on the Claude engine |
@@ -362,12 +370,49 @@ is gone is forgotten. The key and the devices are in `devices.json` under
 
 ## Login
 
-One password, for one user. It is kept as an scrypt hash. A right password
-sets `wolf_session`, a cookie scripts cannot read and other sites cannot send,
-which says until when it holds (30 days) and is signed with `WOLF_SECRET`.
-HTTP routes answer `unauthenticated` (401) without it and the stream closes
-with code 4401. Five wrong passwords in a minute close the login for that
-minute, with `too_many_attempts` (429).
+Passwords are kept as scrypt hashes. A right one sets `wolf_session`, a cookie
+scripts cannot read and other sites cannot send: a random token, good for 30
+days, of which only the digest is kept. HTTP routes answer `unauthenticated`
+(401) without it and the streams close with code 4401. Closing a login ends its
+streams at once. Five wrong passwords for one person in a minute
+close the login to them for that minute, with `too_many_attempts` (429).
+
+The administrator's password comes from `WOLF_PASSWORD_HASH`. When it is not the
+one of the last start, their logins are closed.
+
+## People
+
+Without a login everybody is the administrator, and nothing below shows.
+
+- **Whose things are.** A project belongs to whoever made it, a session and a job
+  to whoever opened or scheduled them, and what has no owner is the
+  administrator's. A person is given their own projects and those shared with
+  them, with every session and job inside; anything else answers as if it did not
+  exist. Temporary chats are their owner's alone.
+- **Giving one away.** An owner makes a member the owner in their place. Their
+  sessions and jobs in it go too, so what those spend is no longer theirs. What
+  was spent before there were people has nobody noted for it: it counts for
+  whoever owns the project now. Whoever is taken out of a project, or leaves it,
+  leaves their sessions and jobs in it to its owner.
+- **Who may do what.** Whoever a project is shared with works in it. Its owner
+  also renames, archives, deletes and shares it. Only the administrator brings in
+  or takes out people. What is not allowed answers 403.
+- **What the agent knows.** Once more than one person comes in, each prompt
+  reaches the engine under the name of who writes it, in brackets. The first time
+  it also says what they are: the administrator, the owner of the project or a
+  member of it. That is said again only when it changes, or when the agent may no
+  longer know it: its context was compacted, the conversation went back, a turn
+  did not complete, or the API started again. The transcript keeps the prompt as
+  written. A message of another session says whom that one works for, and a job
+  who scheduled it. A prompt that starts with `/` is a command of the engine and
+  goes as it is.
+- **What is shared.** The Claude login and its limits, the browser of the server,
+  and the board of the machine, which names every process but no session of
+  somebody else.
+
+It is kept in `people.db`, a SQLite database in the data directory that only its
+owner can read. Who shares what is also held in memory, so no request waits for
+the disk to know it. `MIGRATIONS` only ever grows: each entry runs once.
 
 ## TLS
 
@@ -378,10 +423,12 @@ read, or that does not match its key, is logged and the last good one stays.
 
 ## Where it breaks
 
-- A session cookie cannot be withdrawn one by one: logging out clears it in
-  that browser only. Changing `WOLF_SECRET` ends every session.
-- The limit on wrong passwords counts everybody together, so somebody on the
-  network can keep the owner out for as long as they keep trying.
+- People are kept apart by the API, not by the machine: every agent and every
+  terminal runs as the same user, and can read what belongs to anybody.
+- A notice of a shared session is held back while anybody is looking at it, the
+  person it was for or another.
+- The limit on wrong passwords counts for each person whoever tries, so somebody
+  on the network can keep one out for as long as they keep trying.
 - Over plain HTTP the cookie travels readable. Keep it on a private network
   that encrypts, or give it a certificate.
 - Without `WOLF_DATA_DIR` a restart forgets the sessions.
@@ -393,8 +440,8 @@ read, or that does not match its key, is logged and the last good one stays.
   not picked up, only ended in the transcript.
 - A session whose project directory is gone is not brought back. Its files
   stay on disk and a warning is logged.
-- The journal is written inside the event loop, a line at a time. Fine for one
-  user; a busy deployment would want it off the loop.
+- The journal is written inside the event loop, a line at a time. Fine for a
+  few people; a busy deployment would want it off the loop.
 - A session keeps every event on disk until it is closed, and in memory too
   without `WOLF_DATA_DIR`. A very long one grows without bound.
 - Transcripts are plain text on disk, and hold what the agent read.

@@ -11,14 +11,15 @@ import { Recent } from '@/components/Recent'
 import { type Board, Sidebar } from '@/components/Sidebar'
 import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
-import type { SessionChange, SessionInfo } from '@/contracts.gen'
+import type { Person, SessionChange, SessionInfo } from '@/contracts.gen'
 import { useChoice } from '@/hooks/useChoice'
 import { useAddress } from '@/hooks/useAddress'
-import { readAnalytics } from '@/hooks/useAnalytics'
+import { forgetAnalytics, readAnalytics } from '@/hooks/useAnalytics'
 import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
 import { reachMachine } from '@/hooks/useMachine'
 import { useNotices } from '@/hooks/useNotices'
+import { Crew } from '@/hooks/usePeople'
 import { useTemporary } from '@/hooks/useTemporary'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import type { Address } from '@/lib/address'
@@ -49,9 +50,18 @@ const WIDE = '(min-width: 1024px)'
 // How many conversations are kept to show at once when opened again.
 const KEPT = 8
 
-export default function App({ onLogout }: { onLogout?: () => void }) {
+interface Props {
+  /** Left out where the deployment has no login, as who came in is. */
+  onLogout?: () => void
+  person?: Person
+}
+
+export default function App({ onLogout, person }: Props) {
   const [conversations] = useState(() => new Conversations(KEPT))
-  const { projects, sessions, jobs, usage, options, browser: extension, error, loaded, read, refresh } = useWorkspace()
+  const { projects, sessions, jobs, usage, options, browser: extension, people, error, loaded, read, refresh } = useWorkspace()
+  const crew = useMemo(() => ({ me: person && (people.find(({ id }) => id === person.id) ?? person), people }), [person, people])
+  // Whoever comes in next does not see what this person was shown.
+  useEffect(() => forgetAnalytics, [])
   const [selected, setSelected] = useState<string>()
   const notices = useNotices()
   const [noticing, setNoticing] = useState(false)
@@ -236,7 +246,7 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
     })
 
   const problem = failure ?? error
-  return (
+  const page = (
     <div className="flex h-(--screen) flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4">
         <button
@@ -406,4 +416,5 @@ export default function App({ onLogout }: { onLogout?: () => void }) {
       <Confirm asking={asking} onDone={() => setAsking(undefined)} />
     </div>
   )
+  return <Crew value={crew}>{page}</Crew>
 }

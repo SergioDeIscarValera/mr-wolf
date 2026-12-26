@@ -1,29 +1,37 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
-import { Icon } from '@/components/Icon'
-import { Logo, Wordmark } from '@/components/Logo'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { Join } from '@/components/Join'
+import { Login } from '@/components/Login'
 import { Spinner } from '@/components/Spinner'
-import { Button } from '@/components/ui/button'
-import type { Access } from '@/contracts.gen'
+import type { Access, Person } from '@/contracts.gen'
 import { UNAUTHENTICATED, api } from '@/lib/api'
-import { t } from '@/lib/i18n'
+import { dropInvitation, invitationHeld } from '@/lib/invitation'
 
 interface Props {
-  /** The app, handed the way out when this deployment has a login. */
-  children: (logout?: () => void) => ReactNode
+  /** The app, handed the way out and who came in when this deployment has a login. */
+  children: (logout?: () => void, person?: Person) => ReactNode
 }
 
 /** Stands in front of the app until the API says who is asking may come in. */
 export function Gate({ children }: Props) {
   const [access, setAccess] = useState<Access>()
   const [error, setError] = useState<string>()
+  const [invitation, setInvitation] = useState(invitationHeld)
+
+  // Asked again each time: whether more than one person comes in may have changed since.
+  const ask = useCallback(() => void api.access().then(setAccess, (thrown: Error) => setError(thrown.message)), [])
 
   useEffect(() => {
-    api.access().then(setAccess, (thrown: Error) => setError(thrown.message))
+    ask()
     // Any call may find the session gone: back to the door.
-    const closed = () => setAccess({ login: true, authenticated: false })
-    window.addEventListener(UNAUTHENTICATED, closed)
-    return () => window.removeEventListener(UNAUTHENTICATED, closed)
-  }, [])
+    window.addEventListener(UNAUTHENTICATED, ask)
+    // A link opened where the page already is changes its address alone.
+    const invited = () => setInvitation(invitationHeld())
+    window.addEventListener('hashchange', invited)
+    return () => {
+      window.removeEventListener(UNAUTHENTICATED, ask)
+      window.removeEventListener('hashchange', invited)
+    }
+  }, [ask])
 
   if (!access) {
     return (
@@ -32,54 +40,18 @@ export function Gate({ children }: Props) {
       </main>
     )
   }
-  if (!access.authenticated) return <Login onDone={setAccess} />
-  const logout = () => void api.logout().then(() => setAccess({ login: true, authenticated: false }))
-  return children(access.login ? logout : undefined)
-}
-
-function Login({ onDone }: { onDone: (access: Access) => void }) {
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string>()
-  const [sending, setSending] = useState(false)
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    setSending(true)
-    api
-      .login(password)
-      .then(onDone, (thrown: Error) => setError(thrown.message))
-      .finally(() => setSending(false))
+  if (invitation) {
+    const leave = () => {
+      dropInvitation()
+      setInvitation(undefined)
+    }
+    const come = (joined: Access) => {
+      setAccess(joined)
+      leave()
+    }
+    return <Join key={invitation} token={invitation} onDone={come} onLeave={leave} />
   }
-
-  return (
-    <main className="grid h-(--screen) place-items-center p-6">
-      <form onSubmit={submit} className="flex w-full max-w-xs flex-col gap-3">
-        <h1 className="mb-4 flex flex-col items-center gap-4 text-4xl">
-          <Logo tie className="size-20" />
-          <Wordmark />
-        </h1>
-        <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-          {t('login.password')}
-          <input
-            autoFocus
-            type="password"
-            autoComplete="current-password"
-            aria-invalid={error !== undefined}
-            className="h-9 rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus:border-ring/60 aria-invalid:border-destructive"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
-        {error && (
-          <p role="alert" className="flex items-center gap-1.5 text-xs text-destructive">
-            <Icon name="error" className="text-[1rem]!" />
-            {error}
-          </p>
-        )}
-        <Button type="submit" disabled={!password || sending}>
-          {sending ? <Spinner className="size-4" /> : t('login.submit')}
-        </Button>
-      </form>
-    </main>
-  )
+  if (!access.authenticated) return <Login shared={access.shared} onDone={setAccess} />
+  const logout = () => void api.logout().then(ask)
+  return children(access.login ? logout : undefined, access.person ?? undefined)
 }

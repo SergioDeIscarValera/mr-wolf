@@ -11,6 +11,9 @@ from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
+from wolf_api.people.accounts import People
+from wolf_api.people.database import connect
+from wolf_api.people.sharing import Sharing
 from wolf_api.push import herald as rules
 from wolf_api.push.devices import Devices
 from wolf_api.push.fake import Phone
@@ -19,7 +22,7 @@ from wolf_api.push.seal import decode
 from wolf_api.sessions import Letter, LiveSession
 from wolf_api.settings import Settings
 from wolf_contracts import engine as wire
-from wolf_contracts.api import Notice
+from wolf_contracts.api import Notice, PersonChange
 
 DONE = wire.TurnFinished(outcome="completed")
 ASKED = wire.QuestionRequest(request_id="q1", questions=[wire.Question(question="Oak or pine?")])
@@ -268,3 +271,29 @@ def test_an_end_sent_to_a_page_cut_off_is_told_and_one_seen_before_leaving_is_no
             assert client.portal.call(phone.quiet)
             stream.close(code)
         assert client.portal.call(phone.quiet) is not told
+
+
+async def test_a_notice_reaches_whoever_opened_the_session_and_still_sees_it(
+    engine: FakeEngine, phone: Phone
+) -> None:
+    database = connect()
+    people = People(database)
+    people.change("admin", PersonChange(email="wolf@example.com"))
+    mia = people.invite("mia@example.com").person.id
+    herald = Herald(Devices(), phone.post)
+    herald.sharing = sharing = Sharing(database)
+    herald.devices.put("her-phone", phone.device(), mia)
+    session = LiveSession("car", SessionSpec(cwd=Path("/srv/car")), engine.open)
+    session.hearing = herald.hear
+    await session.connect()
+
+    sharing.share("car", mia)
+    await turn(session, engine, DONE)
+    assert await phone.quiet()
+    session.read(session.said, mia)
+    await turn(session, engine, DONE)
+    assert (await phone.next()).kind == "finished"
+    sharing.unshare("car", mia)
+    await turn(session, engine, DONE)
+    assert await phone.quiet()
+    await session.close()

@@ -17,8 +17,12 @@ const NARROW = { shown: 6, step: 2.2, pad: 8, names: 72, letters: 14 }
 const TALLEST = 7
 const HIGHEST = 230
 
+/** What was spent out of the reach of whoever looks is told, but not where. */
+const projectName = (project: string) => project || t('analytics.elsewhere')
+
 interface Column {
   project: string
+  name: string
   total: number
   /** Bottom up, the largest last, each with the share of the column under it and its own. */
   layers: { model: string; tokens: number; under: number; share: number }[]
@@ -47,6 +51,7 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
       const shares = stacked.map((model) => (spent.get(model) ?? 0) / Math.max(1, total))
       return {
         project,
+        name: projectName(project),
         total,
         layers: stacked.map((model, index) => ({
           model,
@@ -73,7 +78,7 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
   const used = ranked(totalBy(data.tokens, ({ model }) => model, ({ tokens }) => tokenSum(tokens)))
   const table = {
     head: [t('analytics.project'), t('analytics.tile.tokens'), t('analytics.commits'), t('analytics.tile.pulls')],
-    rows: ranked(totals).map((project) => [project, totals.get(project) ?? 0, commits.get(project) ?? 0, pulls.get(project) ?? 0]),
+    rows: ranked(totals).map((project) => [projectName(project), totals.get(project) ?? 0, commits.get(project) ?? 0, pulls.get(project) ?? 0]),
   }
   const lit = held && shown.find(({ project }) => project === held.mark)
   return (
@@ -108,7 +113,7 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
                     </text>
                     <g transform={`rotate(-30 ${baseX - 4} ${baseY + 10})`} className="pointer-events-none">
                       <text x={baseX - 4} y={baseY + 10} textAnchor="end" className="fill-foreground text-[0.6875rem]">
-                        {column.project.length > letters ? `${column.project.slice(0, letters - 1)}…` : column.project}
+                        {column.name.length > letters ? `${column.name.slice(0, letters - 1)}…` : column.name}
                       </text>
                       {!narrow && (column.commits > 0 || column.pulls > 0) && (
                         <text x={baseX - 4} y={baseY + 22} textAnchor="end" className="fill-muted-foreground font-mono text-[0.5625rem]">
@@ -124,7 +129,7 @@ export const Podium = memo(function Podium({ data, models }: { data: Analytics; 
               <Readout
                 at={held}
                 width={width}
-                title={lit.project}
+                title={lit.name}
                 lines={[
                   { value: compact(lit.total), label: t('analytics.tile.tokens') },
                   ...lit.layers.map(({ model, share }) => ({ value: percent(share), label: modelName(model), colour: hueOf(models, model) })),

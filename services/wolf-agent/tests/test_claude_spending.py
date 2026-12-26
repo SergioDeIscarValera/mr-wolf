@@ -149,3 +149,26 @@ def test_the_engine_reads_them_away_from_its_loop(tmp_path: Path) -> None:
     write(tmp_path / FILED / "s1.jsonl", reply("m1"))
     engine = ClaudeEngine(transcripts=tmp_path)
     assert asyncio.run(engine.spending(ROOT)) == [spent(1, 10)]
+
+
+def test_each_reply_counts_for_whoever_had_its_session_work_then(tmp_path: Path) -> None:
+    root, kept = tmp_path / "projects", tmp_path / "spending.json"
+    write(root / FILED / "s1.jsonl", reply("m1"), reply("m2", at="2026-12-07T18:50:00Z"))
+    write(root / FILED / "s1" / "subagents" / "a.jsonl", reply("m3", output=7))
+
+    def asked_by(session: str, at: float) -> str:
+        assert session == "s1"
+        return "mia" if at >= HOUR + 49 * 60 else "admin"
+
+    spends = Transcripts(root, kept).spending(ROOT, asked_by)
+    assert [(one.person, one.tokens.output) for one in spends] == [("admin", 17), ("mia", 10)]
+    # Told once, and kept: who asks later has no say in it.
+    assert Transcripts(root, kept).spending(ROOT) == spends
+
+
+def test_what_was_counted_before_there_were_people_is_nobodys_yet(tmp_path: Path) -> None:
+    kept = tmp_path / "spending.json"
+    before = {"spent": {f"{HOUR} claude-opus-5-5 /srv/projects/my car": [1, 1, 10, 100, 20]}}
+    kept.write_text(json.dumps({"gone.jsonl": before}))
+    [spend] = Transcripts(tmp_path / "projects", kept).spending(ROOT)
+    assert (spend.cwd, spend.person, spend.tokens.output) == ("/srv/projects/my car", "", 10)

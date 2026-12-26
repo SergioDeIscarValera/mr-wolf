@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { HealthView } from '@/components/health/HealthView'
 import type { MachineReading, SessionInfo } from '@/contracts.gen'
+import { Crew } from '@/hooks/usePeople'
 import { api } from '@/lib/api'
 
 type Socket = { onopen?: () => void; onmessage?: (message: { data: string }) => void; onclose?: () => void; close: () => void }
@@ -67,4 +68,17 @@ test('a session at work cannot have its processes ended from the board', () => {
   render(<HealthView sessions={SESSIONS} onSelect={() => {}} />)
   act(() => socket.onmessage?.({ data: JSON.stringify(READING) }))
   expect((screen.getByRole('button', { name: 'End the processes of Render the car' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('a session of somebody else is known by its owner, and is not mine to end', () => {
+  const loads = [{ session: 's9', processes: 4, cpu: 1, memory: GiB, busiest: 'blender', owner: 'm1' }]
+  render(
+    <Crew value={{ me: { id: 'admin' }, people: [{ id: 'admin' }, { id: 'm1', name: 'Mia' }] }}>
+      <HealthView sessions={SESSIONS} onSelect={() => {}} />
+    </Crew>,
+  )
+  act(() => socket.onmessage?.({ data: JSON.stringify({ ...READING, sessions: loads }) }))
+  const sessions = screen.getByRole('region', { name: 'Sessions' })
+  expect(within(sessions).getByText('A session of Mia')).toBeTruthy()
+  expect(within(sessions).queryByRole('button', { name: /^End/ })).toBeNull()
 })

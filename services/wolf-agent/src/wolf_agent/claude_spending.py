@@ -5,13 +5,16 @@ import os
 import re
 import threading
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import claude_agent_sdk as sdk
 from pydantic import BaseModel, RootModel, ValidationError
 
+from wolf_agent.engine import AskedBy, unnoted
 from wolf_contracts import engine as wire
 
 # Each reply of the model is a line of this type; one that only quotes it is parsed and let go.
@@ -24,7 +27,8 @@ ID = re.compile(rb'"message":\{[^{}\[\]]*?"id":"([^"]+)"')
 # The CLI cuts the name of a directory of transcripts here, and adds a mark to it.
 LONGEST = 200
 
-type Bucket = tuple[str, int, str]
+# Where, when, on which model and for whom.
+type Bucket = tuple[str, int, str, str]
 
 
 def transcripts_root() -> Path:
@@ -36,7 +40,7 @@ class _Transcript(BaseModel):
     offset: int = 0
     # The replies counted here: one is counted once, wherever it is copied.
     replies: set[str] = set()
-    # Replies, input, output, cache read and cache write, by `hour model directory`.
+    # Replies, input, output, cache read and cache write, by `hour model person directory`.
     spent: dict[str, list[int]] = {}
 
 
@@ -44,7 +48,9 @@ class _Kept(RootModel[dict[str, _Transcript]]):
     """Every transcript read, by where it is under the root."""
 
 
-def _counted(entry: dict[str, Any]) -> tuple[str, Bucket, list[int]] | None:
+def _counted(
+    entry: dict[str, Any], asked_by: Callable[[float], str]
+) -> tuple[str, Bucket, list[int]] | None:
     """The id of a reply of a session the SDK started, where and when it was given, and its
     tokens. None for anything else: the person's own CLI says `cli`."""
     message = entry.get("message") or {}
@@ -65,7 +71,15 @@ def _counted(entry: dict[str, Any]) -> tuple[str, Bucket, list[int]] | None:
         usage.get("cache_read_input_tokens") or 0,
         usage.get("cache_creation_input_tokens") or 0,
     ]
-    return str(message.get("id") or entry.get("uuid")), (cwd, int(at) // 3600 * 3600, model), tokens
+    bucket = cwd, int(at) // 3600 * 3600, model, asked_by(at)
+    return str(message.get("id") or entry.get("uuid")), bucket, tokens
+
+
+def _bucket(kept: str) -> Bucket:
+    hour, model, rest = kept.split(" ", 2)
+    # Before there were people the directory, which is absolute, came right after the model.
+    person, cwd = ("", rest) if rest.startswith("/") else rest.split(" ", 1)
+    return cwd, int(hour), model, person
 
 
 class Transcripts:
@@ -87,12 +101,12 @@ class Transcripts:
         self._counted = {reply for known in self._read.values() for reply in known.replies}
         self._lock = threading.Lock()
 
-    def spending(self, under: Path) -> list[wire.Spend]:
+    def spending(self, under: Path, asked_by: AskedBy = unnoted) -> list[wire.Spend]:
         # The CLI files a session by the directory it started in, and cuts short a long name.
         key = sdk.project_key_for_directory(under)[:LONGEST]
         with self._lock:
             changed = [
-                self._follow(path)
+                self._follow(path, asked_by)
                 for pattern in PATTERNS
                 for path in self._root.glob(f"{key}{pattern}")
             ]
@@ -100,7 +114,7 @@ class Transcripts:
                 self._save()
             return self._spent(under)
 
-    def _follow(self, path: Path) -> bool:
+    def _follow(self, path: Path, asked_by: AskedBy) -> bool:
         try:
             stat = path.stat()
         except OSError:
@@ -112,6 +126,8 @@ class Transcripts:
             known = self._read[name] = _Transcript(inode=stat.st_ino)
         if stat.st_size == known.offset:
             return False
+        # A sub-agent writes in a directory named as the session that sent it.
+        session = Path(name).parts[1].removesuffix(".jsonl")
         with path.open("rb") as lines:
             lines.seek(known.offset)
             for line in lines:
@@ -119,23 +135,23 @@ class Transcripts:
                     break
                 known.offset += len(line)
                 if REPLY in line:
-                    self._count(known, line)
+                    self._count(known, line, partial(asked_by, session))
         return True
 
-    def _count(self, known: _Transcript, line: bytes) -> None:
+    def _count(self, known: _Transcript, line: bytes, asked_by: Callable[[float], str]) -> None:
         # Each part of a reply is a line that says its id and its tokens again.
         if (named := ID.search(line)) and named[1].decode() in self._counted:
             return
         try:
-            counted = _counted(json.loads(line))
+            counted = _counted(json.loads(line), asked_by)
         except ValueError:
             return
         if counted is None or counted[0] in self._counted:
             return
-        reply, (cwd, hour, model), tokens = counted
+        reply, (cwd, hour, model, person), tokens = counted
         self._counted.add(reply)
         known.replies.add(reply)
-        held = known.spent.setdefault(f"{hour} {model} {cwd}", [0] * 5)
+        held = known.spent.setdefault(f"{hour} {model} {person} {cwd}", [0] * 5)
         for at, value in enumerate(tokens):
             held[at] += value
 
@@ -143,11 +159,10 @@ class Transcripts:
         total: defaultdict[Bucket, list[int]] = defaultdict(lambda: [0] * 5)
         for known in self._read.values():
             for bucket, counts in known.spent.items():
-                hour, model, cwd = bucket.split(" ", 2)
-                held = total[cwd, int(hour), model]
+                held = total[_bucket(bucket)]
                 for at, value in enumerate(counts):
                     held[at] += value
-        inside = {cwd for cwd in {cwd for cwd, _, _ in total} if Path(cwd).is_relative_to(under)}
+        inside = {cwd for cwd in {cwd for cwd, *_ in total} if Path(cwd).is_relative_to(under)}
         return [
             wire.Spend(
                 cwd=cwd,
@@ -157,8 +172,11 @@ class Transcripts:
                 tokens=wire.Tokens(
                     input=fresh, output=output, cache_read=read, cache_write=written
                 ),
+                person=person,
             )
-            for (cwd, hour, model), (replies, fresh, output, read, written) in sorted(total.items())
+            for (cwd, hour, model, person), (replies, fresh, output, read, written) in sorted(
+                total.items()
+            )
             if cwd in inside
         ]
 

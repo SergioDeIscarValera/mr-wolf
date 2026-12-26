@@ -22,8 +22,8 @@ def test_one_port_serves_the_built_web_and_the_api_under_its_prefix(
         assert "cache-control" not in site.get("/assets/missing.js").headers
         assert site.get("/api/health").json() == {"status": "ok"}
         assert site.get("/api/projects").json() == [
-            {"name": "car", "archived": False},
-            {"name": "house", "archived": False},
+            {"name": "car", "archived": False, "owner": "admin", "members": []},
+            {"name": "house", "archived": False, "owner": "admin", "members": []},
         ]
         # Without the prefix there is no API: the web owns every other path.
         assert site.get("/health").status_code == 404

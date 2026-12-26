@@ -11,8 +11,8 @@ from wolf_contracts.engine import Prompt
 
 def test_projects_are_the_visible_directories_under_the_root(client: TestClient) -> None:
     assert client.get("/projects").json() == [
-        {"name": "car", "archived": False},
-        {"name": "house", "archived": False},
+        {"name": "car", "archived": False, "owner": "admin", "members": []},
+        {"name": "house", "archived": False, "owner": "admin", "members": []},
     ]
 
 
@@ -36,6 +36,7 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
             "unread": False,
             "waiting": False,
             "archived": False,
+            "owner": "admin",
         },
     )
     spec = engine.opened[0][0]
@@ -65,11 +66,13 @@ def test_a_command_reaches_the_session_and_a_second_prompt_waits_its_turn(
     session = client.post("/sessions", json={"project": "car"}).json()["id"]
     prompt = {"type": "prompt", "text": "Clean the car."}
     assert client.post(f"/sessions/{session}/commands", json=prompt).status_code == 202
-    assert engine.session.received == [Prompt(text="Clean the car.").model_copy(update={"id": ANY})]
+    assert engine.session.received == [
+        Prompt(text="Clean the car.", author="admin").model_copy(update={"id": ANY})
+    ]
     assert client.get(f"/sessions/{session}").json()["state"] == "busy"
 
     # Whatever it says, the session names a prompt that waits.
-    again = prompt | {"id": "mine", "queued": False}
+    again = prompt | {"id": "mine", "queued": False, "author": "somebody-else"}
     assert client.post(f"/sessions/{session}/commands", json=again).status_code == 202
     waiting = engine.session.received[-1]
     assert isinstance(waiting, Prompt) and waiting.queued and waiting.id != "mine"

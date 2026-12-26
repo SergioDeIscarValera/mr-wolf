@@ -115,3 +115,24 @@ def test_a_journal_cut_back_after_a_crash_is_folded_again(tmp_path: Path) -> Non
     (directory / "frames.jsonl").write_text("".join(TURN[:1]) + TURN[-1])
     [folded] = ledger.refresh()
     assert [(turn.tools, folded.pulls) for turn in folded.turns] == [(0, [])]
+
+
+def test_who_had_a_session_work_changes_with_each_prompt_once_it_is_taken_in(
+    tmp_path: Path,
+) -> None:
+    prompt = {"type": "prompt", "text": "Clean it."}
+    journal(
+        tmp_path,
+        "s1",
+        frame(0, {"type": "session.started", "session_id": "e1"}, HOUR),
+        frame(1, prompt | {"author": "vincent"}, HOUR + 10),
+        frame(2, prompt | {"author": "jules", "id": "p2", "queued": True}, HOUR + 20),
+        frame(3, {"type": "prompt.taken", "prompt_id": "p2"}, HOUR + 30),
+        frame(4, {"type": "turn.finished", "outcome": "completed"}, HOUR + 40),
+    )
+    ledger = Ledger(tmp_path)
+    [folded] = ledger.refresh()
+    asked = [ledger.person("e1", HOUR + at) for at in (5, 15, 25, 35)]
+    assert asked == ["", "vincent", "vincent", "jules"]
+    assert ledger.person("another", HOUR + 35) == ""
+    assert [turn.person for turn in folded.turns] == ["vincent"]

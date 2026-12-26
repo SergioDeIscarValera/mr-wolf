@@ -2,9 +2,10 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Request
 
-from wolf_api.context import Wolf, require_login
+from wolf_api.context import Me, Wolf, require_login, token_of
+from wolf_api.people.logins import entry_of
 from wolf_contracts.api import Device, PushKey
 
 router = APIRouter(prefix="/push", dependencies=[Depends(require_login)])
@@ -18,8 +19,8 @@ async def key(wolf: Wolf) -> PushKey:
 
 
 @router.put("/devices/{name}", status_code=204)
-async def put(name: Name, device: Device, wolf: Wolf) -> None:
-    if wolf.herald.devices.put(name, device):
+async def put(name: Name, device: Device, me: Me, request: Request, wolf: Wolf) -> None:
+    if wolf.herald.devices.put(name, device, me, entry_of(token_of(request))):
         wolf.herald.greet(name, device)
 
 

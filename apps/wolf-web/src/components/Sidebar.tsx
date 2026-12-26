@@ -3,10 +3,13 @@ import { Archive, type Shelf } from '@/components/Archive'
 import { type Asking, Confirm } from '@/components/Confirm'
 import { Icon, type SymbolName } from '@/components/Icon'
 import { Name } from '@/components/Name'
+import { Account } from '@/components/people/Account'
+import { Share } from '@/components/people/Share'
 import { ProjectGroup } from '@/components/ProjectGroup'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Project, SessionInfo } from '@/contracts.gen'
 import { useOrder } from '@/hooks/useOrder'
+import { nameOf, usePeople } from '@/hooks/usePeople'
 import { pinnedFirst, usePins } from '@/hooks/usePins'
 import { useStored } from '@/hooks/useStored'
 import { type Order, ORDERS, alphabet, ordered } from '@/lib/order'
@@ -57,6 +60,11 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   // A project shows its sessions unless it was folded, and hides an empty list unless unfolded.
   const [toggled, setToggled] = useStored<Record<string, boolean>>('wolf.sidebar.projects', {})
   const [asking, setAsking] = useState<Asking>()
+  const { me } = usePeople()
+  const [account, setAccount] = useState(false)
+  const [sharing, setSharing] = useState<string>()
+  const shared = projects.find(({ name }) => name === sharing)
+  const mine = new Set(projects.filter(({ owner }) => !me || owner === me.id).map(({ name }) => name))
   const { pins, toggle, rename: repin } = usePins()
   const { ordering, sortBy, move, rename: replace } = useOrder()
   /** What this browser keeps of a project goes by its name, so it follows it to the new one. */
@@ -69,13 +77,15 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
 
   const wanted = filter.trim().toLowerCase()
   const found = (text?: string | null) => Boolean(text?.toLowerCase().includes(wanted))
-  const working = new Set(projects.filter(({ archived }) => !archived).map(({ name }) => name))
+  const active = projects.filter(({ archived }) => !archived)
+  const working = new Set(active.map(({ name }) => name))
   const listed = ordered(
-    [...working].map((name) => ({
-      name,
-      pinned: pins.projects.includes(name),
+    active.map((project) => ({
+      name: project.name,
+      project,
+      pinned: pins.projects.includes(project.name),
       sessions: sessions
-        .filter(({ project, archived }) => project === name && !archived)
+        .filter((session) => session.project === project.name && !session.archived)
         .sort(pinnedFirst(({ id }) => pins.sessions.includes(id))),
     })),
     ordering.by,
@@ -194,10 +204,10 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
             </Select>
           )}
         </li>
-        {groups.map(({ name, pinned, sessions }, index) => (
+        {groups.map(({ name, project, pinned, sessions }, index) => (
           <ProjectGroup
             key={name}
-            name={name}
+            project={project}
             move={
               ordering.by === 'manual'
                 ? {
@@ -226,10 +236,12 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
             onRename={(next) => void rename(name, next)}
             onArchive={() => on.onArchive(name, true)}
             onDelete={() => askBin(name)}
+            onShare={() => setSharing(name)}
           />
         ))}
         <Archive
           shelves={shelves}
+          mine={mine}
           unfolded={Boolean(wanted)}
           selected={selected}
           onSelect={onSelect}
@@ -246,21 +258,26 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
       </ul>
       <div className="border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <FootRow icon={on.noticed ? 'notifications' : 'notifications_off'} label={t('notices.title')} onClick={on.onNotices} />
+        {me && <FootRow icon="account_circle" label={nameOf(me)} hint={t('people.account')} onClick={() => setAccount(true)} />}
         {on.onLogout && <FootRow icon="logout" label={t('app.logout')} onClick={on.onLogout} />}
       </div>
       <Confirm asking={asking} onDone={() => setAsking(undefined)} />
+      {account && <Account onClose={() => setAccount(false)} />}
+      {shared && <Share project={shared} onClose={() => setSharing(undefined)} />}
     </nav>
   )
 }
 
-function FootRow({ icon, label, onClick }: { icon: SymbolName; label: string; onClick: () => void }) {
+function FootRow({ icon, label, hint, onClick }: { icon: SymbolName; label: string; hint?: string; onClick: () => void }) {
   return (
     <button
+      title={hint}
+      aria-label={hint && `${hint}: ${label}`}
       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2.5"
       onClick={onClick}
     >
       <Icon name={icon} className="text-[1.125rem]!" />
-      {label}
+      <span className="truncate">{label}</span>
     </button>
   )
 }

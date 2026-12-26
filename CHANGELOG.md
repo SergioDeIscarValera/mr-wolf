@@ -4,6 +4,27 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.23.0 (2026-12-26)
+
+More than one person on the same server, each with their own projects.
+
+- **Everybody logs in once more** after this update.
+- **Invite people.** From "Account", the administrator writes an e-mail and
+  hands over the link it gives. Whoever opens it chooses a name and a password.
+  Everybody has their own projects, chats, jobs and notices, sees which browsers
+  they are logged in on, and can log any of them out.
+- **A project starts private.** Its owner shares it by e-mail, or gives it to
+  one of its members. Projects from before this version belong to the
+  administrator until given away, and what they had spent goes with them.
+- **Who spends what.** Analytics ranks people by tokens and splits them by model.
+- **The agent knows who writes.** It is told once what each person is in the
+  project, and from then on only their name.
+- **Apart, not locked away.** They all share the Claude login of the server and
+  its limits, and an agent can still read the whole disk. Invite only people you
+  would give a shell to.
+- **A new five hour window stops nobody.** The turns running as it reset could
+  be cancelled for an "unknown" usage.
+
 ## v0.22.0 (2026-12-26)
 
 Your phone tells you when the agent needs you, with the page closed.

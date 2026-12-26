@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from wolf_agent.engine import Engine, Session, SessionSpec
+from wolf_agent.engine import AskedBy, Engine, Session, SessionSpec, unnoted
 from wolf_contracts import engine as wire
 
 type Reading = wire.UsageReported | Exception | None
@@ -54,7 +54,7 @@ class FakeEngine(Engine):
     async def models(self) -> list[wire.ModelOption]:
         return [wire.ModelOption(id="haiku", name="Haiku", efforts=["low", "medium"])]
 
-    async def spending(self, under: Path) -> list[wire.Spend]:
+    async def spending(self, under: Path, asked_by: AskedBy = unnoted) -> list[wire.Spend]:
         return [spend for spend in self.spends if Path(spend.cwd).is_relative_to(under)]
 
     async def forget(self, cwd: Path) -> None:

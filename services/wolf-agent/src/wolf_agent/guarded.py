@@ -5,7 +5,7 @@ import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from wolf_agent.engine import Engine, Session, SessionSpec
+from wolf_agent.engine import AskedBy, Engine, Session, SessionSpec, unnoted
 from wolf_agent.usage import UsageGuard
 from wolf_contracts import engine as wire
 
@@ -65,8 +65,8 @@ class GuardedEngine(Engine):
     async def models(self) -> list[wire.ModelOption]:
         return await self._inner.models()
 
-    async def spending(self, under: Path) -> list[wire.Spend]:
-        return await self._inner.spending(under)
+    async def spending(self, under: Path, asked_by: AskedBy = unnoted) -> list[wire.Spend]:
+        return await self._inner.spending(under, asked_by)
 
     async def forget(self, cwd: Path) -> None:
         await self._inner.forget(cwd)

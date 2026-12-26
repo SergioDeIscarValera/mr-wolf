@@ -14,7 +14,9 @@ export async function copy(text: string): Promise<boolean> {
     field.setAttribute('readonly', '')
     field.style.position = 'fixed'
     field.style.opacity = '0'
-    document.body.append(field)
+    // An open window takes the focus back from anything outside it.
+    const place = was?.closest('[role=dialog]') ?? document.body
+    place.append(field)
     field.focus()
     field.select()
     const copied = document.execCommand('copy')

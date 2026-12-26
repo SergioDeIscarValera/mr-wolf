@@ -25,6 +25,7 @@ class Ledger:
     def __init__(self, sessions: Path | None, path: Path | None = None) -> None:
         self._sessions, self._path = sessions, path
         self._kept = self._load()
+        self._by_engine: dict[str, Folded] = {}
 
     def refresh(self) -> list[Folded]:
         changed = False
@@ -32,7 +33,14 @@ class Ledger:
             changed |= self._fold(directory)
         if changed:
             self._save()
-        return list(self._kept.sessions.values())
+        folded = list(self._kept.sessions.values())
+        self._by_engine = {engine: one for one in folded for engine in one.engines}
+        return folded
+
+    def person(self, engine: str, at: float) -> str:
+        """Who had that engine session work at that moment, by id, if it was noted."""
+        folded = self._by_engine.get(engine)
+        return folded.person_at(at) if folded else ""
 
     def _journals(self) -> list[Path]:
         if self._sessions is None or not self._sessions.is_dir():

@@ -80,12 +80,13 @@ async def test_a_command_is_left_at_the_prompt_and_runs_only_on_a_key_of_the_per
 async def test_no_command_is_written_into_a_program_open_in_the_shell(shell: Shell) -> None:
     with shell.watched() as viewer:
         await heard(viewer, b"ready$ ")
-        shell.write(b"cat\n")
-        await asyncio.sleep(0.3)
+        # Said by the program itself: it is open.
+        shell.write(b"sh -c 'echo open-$((6*7)); cat'\n")
+        await heard(viewer, b"open-42")
         assert not shell.leave_at_prompt("sudo apt install jq")
-        shell.write(b"\x03")
+        # The end of its input: unlike a signal, it waits for whoever reads it.
+        shell.write(b"\x04")
         await heard(viewer, b"ready$ ")
-        await asyncio.sleep(0.1)
         assert shell.leave_at_prompt("sudo apt install jq")
 
 
@@ -179,7 +180,11 @@ def test_a_session_has_a_terminal_that_outlives_its_viewer_until_it_closes(
         socket.send_bytes(b"echo first-$((6*7)) && stty size\n")
         received_until(socket, b"30 100")
     with client.websocket_connect(f"/sessions/{session}/terminal") as socket:
-        assert b"first-42" in received_until(socket, b"first-42")
+        said = b""
+        # Once its prompt follows, the shell has no more to say: what comes next is the answer.
+        while b"ready$ " not in said.partition(b"30 100")[2]:
+            said += socket.receive_bytes()
+        assert b"first-42" in said
         socket.send_text(json.dumps({"type": "command", "command": "ls"}))
         assert json.loads(socket.receive_text()) == {"type": "written", "written": True}
         # A command of two lines would run its first: it is not taken at all.

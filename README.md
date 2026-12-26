@@ -100,9 +100,18 @@ Nothing on top of your Claude plan. It runs on the Claude Code login of the serv
 </details>
 
 <details>
+<summary><b>Can my team use it too?</b></summary>
+
+Yes. Run `./wolf password`, then invite each person by e-mail from **Account**: Mr. Wolf makes a link and you hand it over. Everybody has their own login, projects, chats and jobs. A project starts private and its owner shares it, or gives it away. The agent is told who writes each message and what they are there, and Analytics says who spends what.
+
+They all share the Claude login of the server and its limits, and any agent can still read the whole disk. This keeps people out of each other's way. It does not protect them from each other.
+
+</details>
+
+<details>
 <summary><b>Can I put it on the open internet?</b></summary>
 
-Not yet. One password is all that stands between it and a shell of your user. Keep it on a private network, with [HTTPS](infra/README.md#https) if you have a domain; the open internet is on the [roadmap](ROADMAP.md).
+Not yet. A password is all that stands between it and a shell of your user. Keep it on a private network, with [HTTPS](infra/README.md#https) if you have a domain; the open internet is on the [roadmap](ROADMAP.md).
 
 </details>
 
@@ -128,7 +137,7 @@ Pretty please, with sugar on top: read [CONTRIBUTING.md](CONTRIBUTING.md) before
 ## Security
 
 > [!WARNING]
-> An agent of mine can do whatever your user can. Out of the box I listen on localhost and ask nobody who they are; to reach me from another machine, set a password and keep me on a private network.
+> An agent of mine can do whatever your user can. Out of the box I listen on localhost and ask nobody who they are; to reach me from another machine, set a password and keep me on a private network. Invite only people you would give a shell to.
 
 The rest, and how to report a problem in private, is in [SECURITY.md](SECURITY.md).
 

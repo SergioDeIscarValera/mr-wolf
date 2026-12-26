@@ -17,6 +17,6 @@ document.documentElement.lang = language()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Gate>{(logout) => <App onLogout={logout} />}</Gate>
+    <Gate>{(logout, person) => <App key={person?.id} onLogout={logout} person={person} />}</Gate>
   </StrictMode>,
 )
