@@ -7,6 +7,11 @@
 
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Email".
+ */
+export type Email = string;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Bytes".
  */
 export type Bytes = number;
@@ -14,7 +19,7 @@ export type Bytes = number;
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Changed".
  */
-export type Changed = "projects" | "sessions" | "jobs" | "browser";
+export type Changed = "projects" | "sessions" | "jobs" | "browser" | "people";
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Cores".
@@ -66,6 +71,16 @@ export type Event =
   | UsageReported;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PersonName".
+ */
+export type PersonName = string;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "NewPassword".
+ */
+export type NewPassword = string;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "SessionName".
  */
 export type SessionName = string;
@@ -91,7 +106,7 @@ export interface MrWolfApiV1 {
   [k: string]: unknown;
 }
 /**
- * Whether this deployment asks for a login, and whether the caller is logged in.
+ * Whether this deployment asks for a login, and who the caller is once logged in.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Access".
@@ -99,6 +114,30 @@ export interface MrWolfApiV1 {
 export interface Access {
   login: boolean;
   authenticated: boolean;
+  shared?: boolean;
+  person?: Person | null;
+}
+/**
+ * Somebody who uses this deployment.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Person".
+ */
+export interface Person {
+  id: string;
+  name?: string;
+  email?: string;
+  invited?: boolean;
+  gone?: boolean;
+}
+/**
+ * The person meant, by their e-mail address.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Address".
+ */
+export interface Address {
+  email: Email;
 }
 /**
  * What the agents of this deployment did, and what it cost, as tables a reader slices.
@@ -143,9 +182,10 @@ export interface TurnRecord {
   outcome: "completed" | "cancelled" | "failed" | "refused";
   tools: number;
   sender: "person" | "job" | "session";
+  person?: string;
 }
 /**
- * What the sessions of a project spent on one model within one hour.
+ * What a person spent in a project on one model within one hour.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "TokenSpend".
@@ -156,6 +196,7 @@ export interface TokenSpend {
   model: string;
   replies: number;
   tokens: Tokens;
+  person?: string;
 }
 /**
  * Tokens of the model: read fresh, written, and read again from or written to its cache.
@@ -393,6 +434,19 @@ export interface DiskReading {
   total: Bytes;
   used: Bytes;
   roles: DiskRole[];
+}
+/**
+ * A browser a person is logged in on.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Entry".
+ */
+export interface Entry {
+  id: string;
+  agent: string;
+  created_at: number;
+  seen_at: number;
+  current?: boolean;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -652,6 +706,7 @@ export interface Prompt {
   media?: Media[];
   sender?: string;
   job?: boolean;
+  author?: string;
   id?: string;
   queued?: boolean;
 }
@@ -712,6 +767,18 @@ export interface GroupReading {
   oom_kills: number;
 }
 /**
+ * What lets a person in to choose a name and a password, once. Whoever made it hands it
+ * over: this deployment sends no mail.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Invitation".
+ */
+export interface Invitation {
+  person: Person;
+  token: string;
+  expires_at: number;
+}
+/**
  * A prompt that runs by itself: each time it is due, in a new session of its project.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -729,6 +796,7 @@ export interface Job {
   next_at?: number | null;
   last_at?: number | null;
   last_session?: string | null;
+  owner?: string;
 }
 /**
  * What a person changes of a job from the list: whether it is paused, and the model and
@@ -741,6 +809,15 @@ export interface JobChange {
   paused?: boolean | null;
   model?: string | null;
   effort?: Effort | null;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Joining".
+ */
+export interface Joining {
+  token: string;
+  name: PersonName;
+  password: NewPassword;
 }
 /**
  * A model and an effort under one plain name, for whoever does not want to pick both.
@@ -758,6 +835,7 @@ export interface Level {
  * via the `definition` "Login".
  */
 export interface Login {
+  email?: string;
   password: string;
 }
 /**
@@ -845,6 +923,7 @@ export interface SessionLoad {
   memory: Bytes;
   gpu?: Share | null;
   busiest: string;
+  owner?: string | null;
 }
 /**
  * A model an engine can run a session on, and the efforts it accepts.
@@ -889,6 +968,19 @@ export interface Options {
   voice?: boolean;
 }
 /**
+ * What a person says of themselves. A new password asks for the one they have. A field
+ * left out stays as it is.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "PersonChange".
+ */
+export interface PersonChange {
+  name?: PersonName | null;
+  email?: Email | null;
+  password?: NewPassword | null;
+  current?: string;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Problem".
  */
@@ -903,6 +995,8 @@ export interface Problem {
 export interface Project {
   name: string;
   archived?: boolean;
+  owner?: string;
+  members?: string[];
 }
 /**
  * The new name of a project, and whether it is archived. A field left out stays as it is.
@@ -975,6 +1069,7 @@ export interface SessionInfo {
   unread?: boolean;
   waiting?: boolean;
   archived?: boolean;
+  owner?: string;
 }
 /**
  * Unset, the model and the effort are the ones the deployment set.
@@ -990,6 +1085,16 @@ export interface SessionRequest {
   browser?: string | null;
 }
 /**
+ * A project shared, and the invitation to hand over when the person is new here.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Shared".
+ */
+export interface Shared {
+  project: Project;
+  invitation?: Invitation | null;
+}
+/**
  * Whether a `command` was left at the prompt, or the shell had a program open in it.
  *
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
@@ -998,6 +1103,15 @@ export interface SessionRequest {
 export interface TerminalWritten {
   type?: "written";
   written: boolean;
+}
+/**
+ * An invitation as the person holding it brings it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Ticket".
+ */
+export interface Ticket {
+  token: string;
 }
 /**
  * All that was said so far in a dictation. Its end may still read otherwise, until `done`.

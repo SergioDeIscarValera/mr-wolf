@@ -136,6 +136,7 @@ def test_a_job_that_is_due_tells_its_prompt_to_a_new_session_of_its_project(
             "job": True,
             "id": ANY,
             "queued": False,
+            "author": "",
         }
     read = told(client, wolf.engine.session, Prompt).text
     assert read.startswith("[Scheduled job “Morning”") and read.endswith("\n\nCheck the oil.")

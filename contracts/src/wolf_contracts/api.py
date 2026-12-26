@@ -8,6 +8,7 @@ from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 from pydantic_core import CoreSchema
 
 from wolf_contracts.engine import (
+    ADMIN,
     COMMAND,
     EVENT,
     Effort,
@@ -29,6 +30,9 @@ class Project(Message):
     name: str
     # Put away as concluded: kept whole, listed apart from the projects at work.
     archived: bool = False
+    # Whose it is, and who else it is shared with, by id.
+    owner: str = ADMIN
+    members: list[str] = Field(default_factory=list)
 
 
 # A project is a directory: its name is one path segment, never hidden, never a way out.
@@ -98,6 +102,8 @@ class SessionInfo(Message):
     waiting: bool = False
     # Put away as concluded: it holds no engine and is listed apart.
     archived: bool = False
+    # Who opened it, by id. A temporary chat is theirs alone.
+    owner: str = ADMIN
 
 
 class JobChange(Message):
@@ -110,7 +116,7 @@ class JobChange(Message):
 
 
 # What a listener is told has changed. It then reads that list again.
-type Changed = Literal["projects", "sessions", "jobs", "browser"]
+type Changed = Literal["projects", "sessions", "jobs", "browser", "people"]
 
 
 class Change(Message):
@@ -453,14 +459,17 @@ class UsageStatus(Message):
 
 
 class TokenSpend(Message):
-    """What the sessions of a project spent on one model within one hour."""
+    """What a person spent in a project on one model within one hour."""
 
     # The start of the hour, in seconds since 1970, as every `hour` of these tables.
     hour: int
+    # Empty: projects the reader does not reach, told only by who spent it.
     project: str
     model: str
     replies: int = Field(ge=0)
     tokens: Tokens
+    # Who asked for it, by id.
+    person: str = ADMIN
 
 
 class ToolUse(Message):
@@ -503,6 +512,8 @@ class TurnRecord(Message):
     outcome: Literal["completed", "cancelled", "failed", "refused"]
     tools: int = Field(ge=0)
     sender: Literal["person", "job", "session"]
+    # The person behind it, by id.
+    person: str = ADMIN
 
 
 class SessionRecord(Message):
@@ -571,6 +582,8 @@ class SessionLoad(Message):
     gpu: Share | None = None
     # Its busiest process, by name: what a person recognizes.
     busiest: str
+    # Whose session it is, by id. None: it is closed.
+    owner: str | None = None
 
 
 class CpuReading(Message):
@@ -671,14 +684,102 @@ class MachineReading(Message):
     sessions: list[SessionLoad]
 
 
+# As typed in a form: enough to catch a slip, since nothing is ever sent to it.
+type Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, to_lower=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$"
+    ),
+]
+type PersonName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
+]
+# As long as the one `./wolf password` takes.
+type NewPassword = Annotated[str, StringConstraints(min_length=12, max_length=1024)]
+
+
+class Person(Message):
+    """Somebody who uses this deployment."""
+
+    id: str
+    # Both empty until they say them: an invitation knows only the address, and the
+    # administrator of a deployment nobody else uses, neither.
+    name: str = ""
+    email: str = ""
+    # Invited, and yet to take the invitation.
+    invited: bool = False
+    # No longer here: known only for what they did.
+    gone: bool = False
+
+
+class PersonChange(Message):
+    """What a person says of themselves. A new password asks for the one they have. A field
+    left out stays as it is."""
+
+    name: PersonName | None = None
+    email: Email | None = None
+    password: NewPassword | None = None
+    current: str = ""
+
+
+class Address(Message):
+    """The person meant, by their e-mail address."""
+
+    email: Email
+
+
+class Invitation(Message):
+    """What lets a person in to choose a name and a password, once. Whoever made it hands it
+    over: this deployment sends no mail."""
+
+    person: Person
+    token: str
+    expires_at: float
+
+
+class Ticket(Message):
+    """An invitation as the person holding it brings it."""
+
+    token: str
+
+
+class Joining(Ticket):
+    name: PersonName
+    password: NewPassword
+
+
+class Shared(Message):
+    """A project shared, and the invitation to hand over when the person is new here."""
+
+    project: Project
+    invitation: Invitation | None = None
+
+
+class Entry(Message):
+    """A browser a person is logged in on."""
+
+    id: str
+    # What it said it is when it logged in.
+    agent: str
+    created_at: float
+    seen_at: float
+    # Whether it is the one asking.
+    current: bool = False
+
+
 class Access(Message):
-    """Whether this deployment asks for a login, and whether the caller is logged in."""
+    """Whether this deployment asks for a login, and who the caller is once logged in."""
 
     login: bool
     authenticated: bool
+    # Whether several people use it: the login then asks who comes in.
+    shared: bool = False
+    person: Person | None = None
 
 
 class Login(Message):
+    # Empty: the administrator.
+    email: str = ""
     password: str
 
 
@@ -763,6 +864,14 @@ def schema() -> dict[str, Any]:
         MachineReading,
         Access,
         Login,
+        Person,
+        PersonChange,
+        Address,
+        Invitation,
+        Ticket,
+        Joining,
+        Shared,
+        Entry,
         Problem,
     )
     _, served = models_json_schema(

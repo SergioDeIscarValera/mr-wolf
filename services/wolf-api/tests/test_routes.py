@@ -11,8 +11,8 @@ from wolf_contracts.engine import Prompt
 
 def test_projects_are_the_visible_directories_under_the_root(client: TestClient) -> None:
     assert client.get("/projects").json() == [
-        {"name": "car", "archived": False},
-        {"name": "house", "archived": False},
+        {"name": "car", "archived": False, "owner": "admin", "members": []},
+        {"name": "house", "archived": False, "owner": "admin", "members": []},
     ]
 
 
@@ -36,6 +36,7 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
             "unread": False,
             "waiting": False,
             "archived": False,
+            "owner": "admin",
         },
     )
     spec = engine.opened[0][0]

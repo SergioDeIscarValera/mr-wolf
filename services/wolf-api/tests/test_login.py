@@ -15,6 +15,8 @@ from wolf_api.settings import Settings
 # Lines from the film, not secrets.
 PASSWORD = "lots of cream, lots of sugar"  # noqa: S105
 SECRET = "pretty please"  # noqa: S105
+OPEN = {"login": False, "authenticated": True, "shared": False, "person": None}
+SHUT = {"login": True, "authenticated": False, "shared": False, "person": None}
 
 
 @pytest.fixture
@@ -29,13 +31,13 @@ def locked(engine: FakeEngine, tmp_path: Path) -> Iterator[TestClient]:
 
 
 def test_a_deployment_with_no_password_is_open(client: TestClient) -> None:
-    assert client.get("/access").json() == {"login": False, "authenticated": True}
+    assert client.get("/access").json() == OPEN
     assert client.get("/projects").status_code == 200
 
 
 def test_nothing_but_the_door_answers_before_the_login(locked: TestClient) -> None:
     assert locked.get("/health").status_code == 200
-    assert locked.get("/access").json() == {"login": True, "authenticated": False}
+    assert locked.get("/access").json() == SHUT
     for refused in (
         locked.get("/projects"),
         locked.get("/sessions"),
@@ -60,10 +62,12 @@ def test_the_password_opens_it_with_a_cookie_scripts_cannot_read(locked: TestCli
     assert COOKIE not in locked.cookies
 
     opened = locked.post("/login", json={"password": PASSWORD})
-    assert opened.json() == {"login": True, "authenticated": True}
+    assert opened.json() == SHUT | {"authenticated": True}
     cookie = opened.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "max-age=2592000" in cookie
-    assert locked.get("/projects").json() == [{"name": "car", "archived": False}]
+    assert locked.get("/projects").json() == [
+        {"name": "car", "archived": False, "owner": "admin", "members": []}
+    ]
     with locked.websocket_connect("/sessions/nope/stream") as stream:
         assert stream.receive()["code"] == 4404
 
