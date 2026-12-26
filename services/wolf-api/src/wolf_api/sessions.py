@@ -6,8 +6,16 @@ import binascii
 import contextlib
 import logging
 import time
-from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable, Iterator
+from collections import Counter, deque
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Iterable,
+    Iterator,
+    Mapping,
+)
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +28,7 @@ from wolf_api import leftovers
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
+from wolf_api.people.sharing import Sharing
 from wolf_api.recall import Recalled
 from wolf_api.scratch import Scratch
 from wolf_api.settings import Settings
@@ -32,6 +41,7 @@ from wolf_contracts.api import (
     VersionRequest,
 )
 from wolf_contracts.engine import (
+    ADMIN,
     Command,
     Event,
     Job,
@@ -180,13 +190,18 @@ class LiveSession:
         frames: Iterable[Frame] = (),
         active_at: float | None = None,
         job: str | None = None,
-        read: int = 0,
+        read: Mapping[str, int] | None = None,
         title: str | None = None,
         archived: bool = False,
         journal: Journal | None = None,
+        owner: str = ADMIN,
     ) -> None:
         self.id = session_id or uuid4().hex
         self.project, self.spec = project, spec
+        # Who opened it, and who last had it work, by id.
+        self.owner = self.author = owner
+        # What says which other sessions and jobs its agent may know of.
+        self.sharing: Sharing | None = None
         # The job that opened it, by name, and where the jobs are once it is among the sessions.
         self.job = job
         self.archived = archived
@@ -196,12 +211,13 @@ class LiveSession:
         self.hearing: Callable[[LiveSession, Entry], None] | None = None
         # Called when what the session says of itself changes, and what it last said.
         self.changed: Callable[[], None] | None = None
-        self._told: SessionInfo | None = None
-        # How many streams carry the session to somebody right now.
-        self.readers = 0
+        self._told: tuple[SessionInfo, frozenset[str]] | None = None
+        # How many streams carry the session to each person right now.
+        self._readers = Counter[str]()
         self._left_at = time.monotonic()
-        # How far into the transcript a person has read, and the requests that wait for one.
-        self._seen = read
+        # How far into the transcript each person who ever opened it has read, and the requests
+        # that wait for one of them.
+        self._seen = {owner: 0} | dict(read or {})
         self._waits: set[str] = set()
         # The tasks the agent left running beside its turns: they end with its engine.
         self._tasks: set[str] = set()
@@ -261,7 +277,7 @@ class LiveSession:
         if rewind is not None:
             await self._record(Rewound(prompt_id=rewind.prompt, left=resume, files=rewind.files))
 
-    async def rewind(self, request: RewindRequest) -> None:
+    async def rewind(self, request: RewindRequest, author: str = ADMIN) -> None:
         """Says a prompt again, as it was or edited, from the point of the conversation it was
         said: what came after it is left as a version to come back to."""
         self._still()
@@ -273,7 +289,7 @@ class LiveSession:
                 await self.connect()
             finally:
                 self._rewind = None
-        await self.send(Prompt(text=request.text, media=request.media))
+        await self.send(Prompt(text=request.text, media=request.media, author=author))
 
     async def show(self, request: VersionRequest) -> None:
         """Brings back a version of the conversation that was left, in place of the one shown."""
@@ -387,7 +403,16 @@ class LiveSession:
         return self._count
 
     @property
+    def readers(self) -> int:
+        """How many streams carry it to somebody right now, whoever they are."""
+        return self._readers.total()
+
+    @property
     def info(self) -> SessionInfo:
+        """What it says of itself to whoever opened it."""
+        return self.seen_by(self.owner)
+
+    def seen_by(self, person: str) -> SessionInfo:
         return SessionInfo(
             id=self.id,
             project=self.project,
@@ -398,11 +423,32 @@ class LiveSession:
             active_at=self.active_at,
             browser=self.spec.browser.name if self.spec.browser else "",
             job=self.job,
-            # With a stream open, what was just recorded is on its way to somebody.
-            unread=self._count > self._seen and self.readers == 0,
+            unread=person in self._unread(),
             waiting=bool(self._waits),
             archived=self.archived,
+            owner=self.owner,
         )
+
+    def _unread(self) -> frozenset[str]:
+        """Who has something of it to read. Nobody who never opened it: a session somebody else
+        has in a shared project is not news. With a stream open, what was just recorded is on its
+        way to them."""
+        return frozenset(
+            person
+            for person, seen in self._seen.items()
+            if self._count > seen and not self._readers[person]
+        )
+
+    def followed_by(self, person: str) -> bool:
+        """Whether they opened it, now or ever."""
+        return person in self._seen
+
+    def hand_over(self, person: str) -> None:
+        """Whoever had it left: it is that person's from now on."""
+        self.owner = person
+        self._seen.setdefault(person, self._count)
+        if self.journal is not None:
+            self.journal.describe(self.info)
 
     def rename(self, title: str) -> None:
         """Takes the name a person gives it: what it is listed by, and what the other
@@ -442,21 +488,21 @@ class LiveSession:
         if ended := await leftovers.end(self.id):
             log.info("session %s ended %d processes it left running", self.id, ended)
 
-    def read(self, seq: int) -> None:
+    def read(self, seq: int, person: str = ADMIN) -> None:
         """Notes that a person was shown the transcript up to that frame."""
-        if seq > self._seen:
-            self._seen = seq
+        if seq > self._seen.get(person, 0):
+            self._seen[person] = seq
             if self.journal is not None:
-                self.journal.mark(seq)
+                self.journal.mark(self._seen)
 
     @contextlib.contextmanager
-    def watched(self) -> Iterator[None]:
-        """Somebody looks at the session for as long as this lasts."""
-        self.readers += 1
+    def watched(self, person: str = ADMIN) -> Iterator[None]:
+        """That person looks at the session for as long as this lasts."""
+        self._readers[person] += 1
         try:
             yield
         finally:
-            self.readers -= 1
+            self._readers[person] -= 1
             self._left_at = time.monotonic()
             self.tell()
 
@@ -470,7 +516,7 @@ class LiveSession:
     def tell(self) -> None:
         """Lets whoever listens know, when what the session says of itself is not what it
         last said. When it was last active does not count: that moves with every frame."""
-        said = self.info.model_copy(update={"active_at": 0})
+        said = self.info.model_copy(update={"active_at": 0}), self._unread()
         if said != self._told and self.changed is not None:
             self._told = said
             self.changed()
@@ -500,6 +546,7 @@ class LiveSession:
                 self._queued.add(command.id)
             else:
                 await self._start()
+            self.author = command.author or self.owner
             await self._record(kept)
         if isinstance(command, PermissionAnswer | QuestionAnswer):
             self._waits.discard(command.request_id)
@@ -574,7 +621,22 @@ class LiveSession:
         await self._record()
 
     def _peers(self) -> list[LiveSession]:
-        return [other for other in (self.board.all() if self.board else []) if other is not self]
+        """The other sessions its owner sees: an agent finds no more than its person would."""
+        others = self.board.all() if self.board else []
+        return [
+            other
+            for other in others
+            if other is not self
+            and (self.sharing is None or self.sharing.sees(self.owner, other.project, other.owner))
+        ]
+
+    def _reachable(self) -> list[Job]:
+        """The jobs its owner sees."""
+        return [
+            job
+            for job in (self.jobs.all() if self.jobs else [])
+            if self.sharing is None or self.sharing.reaches(self.owner, job.project)
+        ]
 
     async def deliver(self, letter: Letter) -> bool:
         """Takes a message from another session: read at once when idle, when its turn ends
@@ -603,7 +665,8 @@ class LiveSession:
             )
         # A question is owed an answer when its turn ends. An answer is owed nothing.
         self._owes, self._said = (letter if letter.answers is None else None), []
-        await self.send(Prompt(text=letter.text, sender=name), told=f"[{note}]\n\n{letter.text}")
+        asked = Prompt(text=letter.text, sender=name, author=letter.sender.author)
+        await self.send(asked, told=f"[{note}]\n\n{letter.text}")
 
     def _post(self, to: LiveSession, letter: Letter) -> None:
         """Hands a message to another session without waiting on it. One that closed gets none."""
@@ -666,8 +729,11 @@ class LiveSession:
                     order.schedule or "",
                     self.spec.model,
                     self.spec.effort,
+                    self.owner,
                 )
                 text = f"Scheduled “{job.name}”, job {job.id}, in the project {job.project}."
+            elif self.jobs.get(order.job) not in self._reachable():
+                raise ApiError(404, "job_not_found", f"No job {order.job}.")
             elif order.action == "change":
                 job = self.jobs.change(
                     order.job, order.name, order.prompt, order.schedule, order.paused
@@ -731,8 +797,8 @@ class LiveSession:
                 self._soon(self._relay(session, event))
                 continue
             if isinstance(event, JobsRequest):
-                jobs = self.jobs.all() if self.jobs else []
-                await session.send(JobsAnswer(request_id=event.request_id, jobs=jobs))
+                known = JobsAnswer(request_id=event.request_id, jobs=self._reachable())
+                await session.send(known)
                 continue
             if isinstance(event, JobOrder):
                 await session.send(self._ordered(event))

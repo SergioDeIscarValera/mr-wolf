@@ -9,7 +9,7 @@ from uuid import uuid4
 from wolf_api.errors import ApiError
 from wolf_api.files import write_whole
 from wolf_api.schedule import next_after
-from wolf_contracts.engine import Effort, Job
+from wolf_contracts.engine import ADMIN, Effort, Job
 
 
 class Jobs:
@@ -43,6 +43,7 @@ class Jobs:
         schedule: str,
         model: str | None = None,
         effort: Effort | None = None,
+        owner: str = ADMIN,
     ) -> Job:
         if not name.strip() or not prompt.strip():
             raise ApiError(422, "invalid_request", "A job needs a name and a prompt.")
@@ -58,6 +59,7 @@ class Jobs:
             model=model,
             effort=effort,
             next_at=due,
+            owner=owner,
         )
         return self._put(job)
 
@@ -95,6 +97,13 @@ class Jobs:
         for job in self.all():
             if job.project == project:
                 self._jobs[job.id] = job.model_copy(update={"project": new})
+        self._save()
+
+    def hand_over(self, person: str, to: str) -> None:
+        """Whoever scheduled them left: from now on they run for somebody else."""
+        for job in self.all():
+            if job.owner == person:
+                self._jobs[job.id] = job.model_copy(update={"owner": to})
         self._save()
 
     def due(self) -> list[Job]:

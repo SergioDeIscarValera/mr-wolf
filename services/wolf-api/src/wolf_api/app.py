@@ -26,6 +26,7 @@ from wolf_api.people import routes as people_routes
 from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
 from wolf_api.people.logins import Logins
+from wolf_api.people.sharing import Sharing
 from wolf_api.push import routes as push
 from wolf_api.push.devices import Devices
 from wolf_api.push.herald import Herald
@@ -100,6 +101,8 @@ def create_app(
     database = connect(data / "people.db" if data else None)
     # The first: every other table names one of them.
     people = People(database, settings.password_hash)
+    sharing = Sharing(database)
+    registry.sharing = sharing
     registry.jobs = jobs or Jobs(data / "jobs.json" if data else None)
     registry.changes = changes = Changes()
     registry.jobs.changed = lambda: changes.tell("jobs")
@@ -138,6 +141,7 @@ def create_app(
         herald,
         people,
         Logins(database),
+        sharing,
         browser,
         terminals,
         voice,

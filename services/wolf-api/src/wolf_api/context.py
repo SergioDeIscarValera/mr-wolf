@@ -19,6 +19,7 @@ from wolf_api.jobs import Jobs
 from wolf_api.machine.watch import Watch
 from wolf_api.people.accounts import People
 from wolf_api.people.logins import UNAUTHENTICATED, Logins
+from wolf_api.people.sharing import Sharing
 from wolf_api.push.herald import Herald
 from wolf_api.registry import SessionRegistry
 from wolf_api.settings import Settings
@@ -41,6 +42,7 @@ class Context:
     herald: Herald
     people: People
     logins: Logins
+    sharing: Sharing
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, when the deployment gives them one.
