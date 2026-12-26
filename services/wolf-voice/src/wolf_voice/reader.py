@@ -21,6 +21,10 @@ STEPS = 5
 SPEED = 1.1
 # The voice of Mr. Wolf: the second and third male voices of the model, blended into one of his own.
 BLEND = {6: 0.6, 7: 0.4}
+# The model speaks low, with half a second of nothing at each end.
+GAIN, LOUDEST = 1.7, 0.95
+FAINT = 0.01
+BEFORE, AFTER = 0.03, 0.25
 SHAPES = Struct("<6q")
 FLOAT = 4
 
@@ -37,6 +41,16 @@ def blended(voices: bytes) -> bytes:
         )
         at += count * size * FLOAT
     return SHAPES.pack(1, *style, 1, rows, columns) + traits.tobytes()
+
+
+def dressed(samples: list[float], rate: int) -> list[float]:
+    """The sound at the level of any other, with only the silence of a breath around it."""
+    loud = [at for at, sample in enumerate(samples) if abs(sample) > FAINT]
+    if not loud:
+        return []
+    heard = samples[max(0, loud[0] - int(BEFORE * rate)) : loud[-1] + int(AFTER * rate)]
+    gain = min(GAIN, LOUDEST / max(map(abs, heard)))
+    return [sample * gain for sample in heard]
 
 
 def speaker() -> Answer:
@@ -68,8 +82,9 @@ def speaker() -> Answer:
         how = sherpa_onnx.GenerationConfig()
         how.num_steps, how.speed, how.extra = STEPS, SPEED, {"lang": language.decode()}
         sound = speaking.generate(words, how)
+        samples = dressed(sound.samples, sound.sample_rate)
         with tempfile.NamedTemporaryFile(suffix=".wav") as file:
-            sherpa_onnx.write_wave(file.name, sound.samples, sound.sample_rate)
+            sherpa_onnx.write_wave(file.name, samples, sound.sample_rate)
             return Path(file.name).read_bytes()
 
     return say
