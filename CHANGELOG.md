@@ -4,6 +4,15 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.24.1 (2026-12-26)
+
+An update no longer says that finished work failed.
+
+- **No false notice after an update.** Updating or stopping the service ends the
+  agents at rest too, and each of those chats was marked as failed and told its
+  person "It stopped halfway". Work that was already done now stays done. A turn
+  that is really cut is told as before.
+
 ## v0.24.0 (2026-12-26)
 
 Mr. Wolf speaks.
