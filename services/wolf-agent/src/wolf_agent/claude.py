@@ -23,7 +23,16 @@ from wolf_agent.claude_spending import Transcripts, transcripts_root
 from wolf_agent.claude_terminal import suggester
 from wolf_agent.claude_traces import erase, scratch_root
 from wolf_agent.coauthor import git_env
-from wolf_agent.engine import MARK, Engine, EngineError, Rewind, Session, SessionSpec
+from wolf_agent.engine import (
+    MARK,
+    AskedBy,
+    Engine,
+    EngineError,
+    Rewind,
+    Session,
+    SessionSpec,
+    nobody_else,
+)
 from wolf_contracts import engine as wire
 
 # The largest message read from the CLI: the largest file, as base64, with room to spare.
@@ -433,8 +442,8 @@ class ClaudeEngine(Engine):
     async def models(self) -> list[wire.ModelOption]:
         return models(await _ask_cli(lambda client: client.get_server_info()))
 
-    async def spending(self, under: Path) -> list[wire.Spend]:
-        return await asyncio.to_thread(self._transcripts.spending, under)
+    async def spending(self, under: Path, asked_by: AskedBy = nobody_else) -> list[wire.Spend]:
+        return await asyncio.to_thread(self._transcripts.spending, under, asked_by)
 
     async def forget(self, cwd: Path) -> None:
         await asyncio.to_thread(erase, cwd, self._root, self._scratch)
