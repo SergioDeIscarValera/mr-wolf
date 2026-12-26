@@ -19,6 +19,8 @@ It needs [uv](https://docs.astral.sh/uv/), systemd, a user logged in to Claude
 Code (`claude`, then `/login`), and one of two: Docker with Compose, which that
 user can run, or Node 24 with pnpm for `WOLF_WEB=built`.
 
+uv downloads the Python it runs on when the one of the machine is too old.
+
 ```bash
 ./wolf up        # the first run writes infra/.env and stops: set the projects root in it
 ./wolf up        # builds, starts both, and waits until the web answers

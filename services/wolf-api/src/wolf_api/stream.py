@@ -5,8 +5,9 @@ the tools come cut: each frame is read whole from `/sessions/{id}/frames/{seq}`.
 say with a `Look` whether somebody is there to see it."""
 
 import asyncio
+import contextlib
 
-from fastapi import APIRouter, Depends, WebSocket
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from wolf_api import closing
 from wolf_api.brief import brief
@@ -41,14 +42,11 @@ async def stream(
     except ApiError as error:
         await socket.close(UNKNOWN_SESSION, error.problem.code)
         return
-    sending = asyncio.create_task(_send(socket, session, me, after, batch, brief))
-    leaving = asyncio.create_task(_looks(socket, session, wolf.herald))
-    done, pending = await asyncio.wait({sending, leaving}, return_when=asyncio.FIRST_COMPLETED)
-    for task in pending:
-        task.cancel()
-    if sending in done:
-        await socket.close()
-    elif leaving.result() == PAGE_GONE:
+    async with asyncio.TaskGroup() as tasks:
+        sending = tasks.create_task(_send(socket, session, me, after, batch, brief))
+        code = await _looks(socket, session, wolf.herald)
+        sending.cancel()
+    if code == PAGE_GONE:
         await closing.close_left(wolf, session)
 
 
@@ -76,8 +74,8 @@ def _shortened(lines: list[str]) -> list[str]:
 async def _send(
     socket: WebSocket, session: LiveSession, person: str, after: int, batch: bool, short: bool
 ) -> None:
-    # Whoever has the stream open is looking at the session.
-    with session.watched(person):
+    # Whoever has the stream open is looking at the session. How they leave, `_looks` hears.
+    with contextlib.suppress(WebSocketDisconnect), session.watched(person):
         if batch and after >= session.said:
             await socket.send_text("[]")
         async for ready in session.batches(after):
@@ -89,6 +87,7 @@ async def _send(
                 await socket.send_text(text)
             session.read(after, person)
             session.tell()
+        await socket.close()
 
 
 @router.websocket("/changes")

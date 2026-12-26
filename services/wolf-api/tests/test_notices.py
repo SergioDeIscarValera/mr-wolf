@@ -1,15 +1,24 @@
+import asyncio
+import json
+import logging
 import shutil
+import sys
 from collections import namedtuple
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
+import httpx
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
+from websockets.asyncio import client as socket
 
 from wolf_agent.engine import SessionSpec
 from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
+from wolf_api import serve
 from wolf_api.app import create_app
 from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
@@ -271,6 +280,47 @@ def test_an_end_sent_to_a_page_cut_off_is_told_and_one_seen_before_leaving_is_no
             assert client.portal.call(phone.quiet)
             stream.close(code)
         assert client.portal.call(phone.quiet) is not told
+
+
+async def test_an_end_is_soon_told_to_whoever_stopped_answering_before_it(
+    engine: FakeEngine,
+    phone: Phone,
+    herald: Herald,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    given: dict[str, Any] = {}
+    monkeypatch.setattr(uvicorn, "run", lambda _, **options: given.update(options))
+    monkeypatch.setattr(sys, "argv", ["wolf-api", "--port", "0"])
+    serve.main()
+    given |= {"factory": False, "log_config": None, "ws_ping_interval": 0.1, "ws_ping_timeout": 0.5}
+
+    (tmp_path / "car").mkdir()
+    guarded = GuardedEngine(engine, UsageGuard(limits={}))
+    app = create_app(guarded, Settings(projects_root=tmp_path), herald=herald)
+    server = uvicorn.Server(uvicorn.Config(app, **given))
+    serving = asyncio.create_task(server.serve())
+    while not server.started:  # noqa: ASYNC110, uvicorn has no event to wait on
+        await asyncio.sleep(0.01)
+    place = f"127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}"
+
+    async with httpx.AsyncClient(base_url=f"http://{place}") as client:
+        session = (await client.post("/sessions", json={"project": "car"})).json()["id"]
+        stream = f"ws://{place}/sessions/{session}/stream?batch=true"
+        async with socket.connect(stream, compression=None) as page:
+            await page.recv()
+            await page.send(json.dumps({"type": "look", "on": True}))
+            # Out of reach, and with more on its way than the connection holds.
+            page.transport.pause_reading()
+            prompt = {"type": "prompt", "text": "x" * 10_000_000}
+            await client.post(f"/sessions/{session}/commands", json=prompt)
+            engine.session.queue.put_nowait(DONE)
+            assert (await phone.next()).kind == "finished"
+            page.transport.abort()
+    server.should_exit = True
+    await serving
+    assert [entry for entry in caplog.records if entry.levelno >= logging.ERROR] == []
 
 
 async def test_a_notice_reaches_whoever_opened_the_session_and_still_sees_it(

@@ -7,8 +7,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 import uvicorn
+from uvicorn.protocols.websockets.websockets_sansio_impl import WebSocketsSansIOProtocol
 
 log = logging.getLogger("uvicorn.error")
+# How long, in seconds, a stop waits for the requests under way. A phone out of reach or a video
+# on pause never ends its own, and the sessions are closed only after them.
+ENDS_WITHIN = 5
 
 
 def renewing(files: tuple[Path, Path], load: Callable[[], ssl.SSLContext]) -> ssl.SSLContext:
@@ -36,6 +40,14 @@ def renewing(files: tuple[Path, Path], load: Callable[[], ssl.SSLContext]) -> ss
     return front
 
 
+class PromptWebSocket(WebSocketsSansIOProtocol):
+    """Cuts whoever leaves a ping without an answer, instead of waiting for their goodbye: over
+    TLS that is 30 seconds more of taking them for present."""
+
+    def keepalive_timeout(self) -> None:
+        self.transport.abort()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="wolf-api", description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
@@ -50,9 +62,11 @@ def main() -> None:
         factory=True,
         host=args.host,
         port=args.port,
+        timeout_graceful_shutdown=ENDS_WITHIN,
         ssl_certfile=args.cert,
         ssl_keyfile=args.key,
         ssl_context_factory=(lambda _, load: renewing((args.cert, args.key), load))
         if args.cert
         else None,
+        ws=PromptWebSocket,
     )
