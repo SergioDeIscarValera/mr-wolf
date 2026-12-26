@@ -85,6 +85,7 @@ What the trial on a real server found, with Brave from a snap on Ubuntu:
 ## Voice
 
 - [x] What a person says, written in the chat by a model on the server
+- [x] What the agent writes, said aloud by another
 
 ## Notices
 

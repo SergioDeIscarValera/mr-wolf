@@ -264,9 +264,9 @@ def lingers() -> bool:
 
 
 def fetch_voice() -> None:
-    """A machine out of reach of the model starts all the same, with no microphone in the chat."""
+    """A machine out of reach of the models starts all the same, and the chat lacks what they do."""
     if subprocess.run((python(), "-m", "wolf_voice.model"), cwd=REPO).returncode:
-        print("No microphone in the chat until `./wolf up` gets the speech model.")
+        print("The chat may not hear or speak until `./wolf up` gets the speech models.")
 
 
 def up() -> None:

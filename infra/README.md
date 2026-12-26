@@ -191,13 +191,16 @@ same, but is not shown.
 
 ## Voice
 
-Set `WOLF_VOICE=on` and run `./wolf up`: it fetches a speech model once, 640 MB
-in `~/.cache/mr-wolf`, and the chat gets a microphone. What a person says is
+Set `WOLF_VOICE=on` and run `./wolf up`: it fetches two speech models once, 780 MB
+in `~/.cache/mr-wolf`, and the chat gets a microphone and a voice. What a person says is
 written down as they say it, by the machine itself: no service, nothing to pay,
 and the sound is not kept. A browser gives its microphone only to a page over
 [HTTPS](#https) or on localhost, so the button shows nowhere else.
 
-Without the model, because the machine could not reach it for instance, the
+Under the last message of the agent a button says it aloud, code aside, with a voice
+made on the machine too. It works over plain HTTP as well.
+
+Without the models, because the machine could not reach them for instance, the
 rest starts as always and `./wolf up` says so.
 
 ## Notices

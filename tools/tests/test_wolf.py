@@ -65,7 +65,7 @@ class WolfTest(unittest.TestCase):
         failed = subprocess.CompletedProcess((), 1)
         with mock.patch.object(subprocess, "run", return_value=failed), redirect_stdout(said):
             wolf.fetch_voice()
-        self.assertIn("No microphone", said.getvalue())
+        self.assertIn("may not hear or speak", said.getvalue())
 
     def test_only_what_serves_the_web_gets_the_certificate(self) -> None:
         tls = (Path("/srv/100%/cert.pem"), Path("/srv/key.pem"))
