@@ -322,9 +322,9 @@ def git(*arguments: str) -> str:
 
 def working(env: dict[str, str]) -> bool:
     """Whether a session is in the middle of a turn. An API that does not answer has none."""
-    url = f"http://{LOCAL}:{env['WOLF_API_PORT']}/sessions"
+    url = f"http://{LOCAL}:{env['WOLF_API_PORT']}/working"
     if built(env):
-        url = f"{address(env)}/api/sessions"
+        url = f"{address(env)}/api/working"
     headers = {}
     if secret := env.get("WOLF_SECRET"):
         # The API signs its own way in: the same code that checks the cookie writes this one.
@@ -337,7 +337,7 @@ def working(env: dict[str, str]) -> bool:
     try:
         request = urllib.request.Request(url, headers=headers)  # noqa: S310 -- built here
         with urllib.request.urlopen(request, timeout=5, context=itself()) as response:  # noqa: S310
-            return any(session["state"] == "busy" for session in json.load(response))
+            return bool(json.load(response))
     except OSError:
         return False
 
@@ -464,7 +464,7 @@ def password() -> None:
         text=True,
         check=True,
     ).stdout.strip()
-    # A new key ends every session opened under the old password.
+    # The API turns away every browser that came in with the last one.
     values = {"WOLF_PASSWORD_HASH": hashed, "WOLF_SECRET": secrets.token_hex(32)}
     ENV.write_text(set_env(ENV.read_text(), values))
     ENV.chmod(0o600)
