@@ -409,6 +409,19 @@ async def test_a_session_whose_engine_goes_away_ends_its_turn_and_takes_another(
     assert engine.opened[-1][0].resume == "engine-1"
 
 
+async def test_an_engine_that_dies_at_rest_fails_no_turn() -> None:
+    """A deploy ends the agents before the API: the ones at rest left nothing halfway."""
+    session, inner = await live()
+    heard: list[object] = []
+    session.hearing = lambda _, entry: heard.append(entry)
+    await session.send(PROMPT)
+    died = TurnFinished(outcome="failed", detail="Command failed with exit code 143")
+    for event in (DONE, died, None):
+        inner.queue.put_nowait(event)
+    await session.close()
+    assert heard == [ASKED, DONE]
+
+
 def marks(session: LiveSession) -> tuple[bool, bool]:
     return session.info.unread, session.info.waiting
 

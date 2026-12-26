@@ -841,6 +841,9 @@ class LiveSession:
                 # The agent works with nobody asking, on what waited or what a task brought back.
                 self.state = "busy"
             if isinstance(event, TurnFinished):
+                if event.outcome == "failed" and not self.working:
+                    # The engine died at rest, as in a deploy: no turn was left halfway.
+                    continue
                 self.state = "idle"
             await self._record(event)
             if isinstance(event, TurnFinished):
