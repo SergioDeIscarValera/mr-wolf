@@ -64,3 +64,8 @@ test('a full swap and memory waited for are told', () => {
   )
   expect(found.map(({ key }) => key)).toEqual(['health.finding.memory', 'health.finding.swap', 'health.finding.stalled.memory'])
 })
+
+test('a session of somebody else is not taken for a closed one', () => {
+  const load = { session: 's9', processes: 136, cpu: 3, memory: GiB, busiest: 'blender', owner: 'm1' }
+  expect(findings(reading({ sessions: [load] }), [])).toEqual([])
+})

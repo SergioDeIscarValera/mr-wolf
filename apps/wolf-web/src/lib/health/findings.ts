@@ -76,6 +76,8 @@ function left(reading: MachineReading, open: SessionInfo[]): Finding[] {
   return reading.sessions.flatMap((load): Finding[] => {
     const session = known.get(load.session)
     const values = { title: session?.title ?? '', processes: load.processes, memory: bytes(load.memory), busiest: load.busiest }
+    // Of somebody else, who may well be at work: not for whoever looks to end.
+    if (!session && load.owner) return []
     if (!session) return [{ level: 'warning', key: 'health.finding.left.closed', values, session: load.session }]
     if (session.state === 'idle' && restless(load)) return [{ level: 'warning', key: 'health.finding.left.idle', values, session: load.session }]
     return []

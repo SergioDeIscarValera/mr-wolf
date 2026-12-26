@@ -3,6 +3,7 @@ import { Arsenal } from '@/components/analytics/Arsenal'
 import { Briefcase } from '@/components/analytics/Briefcase'
 import { City } from '@/components/analytics/City'
 import { Clock } from '@/components/analytics/Clock'
+import { Crew } from '@/components/analytics/Crew'
 import { Currents } from '@/components/analytics/Currents'
 import { Reveal } from '@/components/analytics/Panel'
 import { Podium } from '@/components/analytics/Podium'
@@ -15,6 +16,7 @@ import { Spinner } from '@/components/Spinner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Analytics } from '@/contracts.gen'
 import { useAnalytics } from '@/hooks/useAnalytics'
+import { usePeople } from '@/hooks/usePeople'
 import { useStored } from '@/hooks/useStored'
 import { moment } from '@/lib/analytics/format'
 import { hues } from '@/lib/analytics/palette'
@@ -54,6 +56,7 @@ function daysWorked({ tokens, turns, tools, pulls, files }: Analytics): number[]
 /** What the agents of this deployment did and spent, as charts over one slice of time and projects. */
 export function AnalyticsView() {
   const { analytics, readAt, reading, error } = useAnalytics()
+  const { several } = usePeople()
   const [range, setRange] = useStored<Range>('wolf.analytics.range', 'month')
   const [project, setProject] = useState<string>()
   const palette = useMemo(() => analytics && colours(analytics), [analytics])
@@ -145,6 +148,11 @@ export function AnalyticsView() {
             <Reveal chapter={9} title={t('analytics.swarm')}>
               <Swarm data={data} models={palette.models} />
             </Reveal>
+            {several && (
+              <Reveal chapter={10} title={t('analytics.crew')}>
+                <Crew data={data} models={palette.models} />
+              </Reveal>
+            )}
           </div>
         )}
       </div>

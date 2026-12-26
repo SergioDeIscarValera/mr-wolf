@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Section } from '@/components/health/Gauges'
-import type { ProcessLoad, SessionInfo } from '@/contracts.gen'
+import type { ProcessLoad, SessionInfo, SessionLoad } from '@/contracts.gen'
+import { nameOf, usePeople } from '@/hooks/usePeople'
 import { bytes, share } from '@/lib/health/format'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -18,16 +19,22 @@ const measure: Record<Order, (load: ProcessLoad) => number> = {
 
 interface Props {
   loads: ProcessLoad[]
+  /** The sessions with processes, which say whose each one is. */
+  owned: SessionLoad[]
   count: number
   sessions: SessionInfo[]
   onSelect: (id: string) => void
 }
 
 /** The busiest processes of the machine, and whose each one is. */
-export function Processes({ loads, count, sessions, onSelect }: Props) {
+export function Processes({ loads, owned, count, sessions, onSelect }: Props) {
   const [order, setOrder] = useState<Order>('cpu')
   const [whole, setWhole] = useState(false)
   const titles = new Map(sessions.map(({ id, title }) => [id, title ?? t('side.session.new')]))
+  const { person } = usePeople()
+  const others = new Map(
+    owned.flatMap(({ session, owner }) => (owner && !titles.has(session) ? [[session, t('health.sessions.other', { name: nameOf(person(owner)) })]] : [])),
+  )
   const sorted = [...loads].sort((one, other) => measure[order](other) - measure[order](one))
   const rows = whole ? sorted : sorted.slice(0, SHOWN)
   return (
@@ -74,7 +81,7 @@ export function Processes({ loads, count, sessions, onSelect }: Props) {
                   <span className="block truncate text-[0.65rem] text-muted-foreground">{load.command}</span>
                 </td>
                 <td className="w-40 max-w-40 px-2">
-                  <Owner load={load} title={load.session ? titles.get(load.session) : undefined} onSelect={onSelect} />
+                  <Owner load={load} title={load.session ? titles.get(load.session) : undefined} other={load.session ? others.get(load.session) : undefined} onSelect={onSelect} />
                 </td>
                 <td className="w-16 px-2 text-right">{share(load.cpu)}</td>
                 <td className="w-20 px-2 text-right">{bytes(load.memory)}</td>
@@ -98,7 +105,15 @@ export function Processes({ loads, count, sessions, onSelect }: Props) {
   )
 }
 
-function Owner({ load, title, onSelect }: { load: ProcessLoad; title?: string; onSelect: (id: string) => void }) {
+interface OwnerProps {
+  load: ProcessLoad
+  /** The name of its session, when whoever looks sees it; when they do not, whose it is. */
+  title?: string
+  other?: string
+  onSelect: (id: string) => void
+}
+
+function Owner({ load, title, other, onSelect }: OwnerProps) {
   const chip = 'inline-block max-w-full truncate rounded-full px-2 py-0.5 font-sans text-[0.7rem]'
   if (load.session && title !== undefined)
     return (
@@ -106,6 +121,7 @@ function Owner({ load, title, onSelect }: { load: ProcessLoad; title?: string; o
         {title}
       </button>
     )
+  if (other) return <span className={cn(chip, 'bg-secondary text-muted-foreground')}>{other}</span>
   if (load.session) return <span className={cn(chip, 'bg-destructive/15 text-destructive')}>{t('health.sessions.closed')}</span>
   if (load.wolf) return <span className={cn(chip, 'bg-secondary text-foreground')}>Mr. Wolf</span>
   return <span className="block truncate font-sans text-muted-foreground">{load.user}</span>
