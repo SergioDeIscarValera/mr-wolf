@@ -4,6 +4,20 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.24.0 (2026-12-26)
+
+Mr. Wolf speaks.
+
+- **Listen to the last message.** A button under it says it aloud, code aside,
+  in Spanish or English. Pause it, stop it, or let it go on while the agent
+  works on something else. Dictating silences it.
+- **A voice of his own.** Deep, unhurried, and with the accent of Spain. Figures,
+  units, dates, paths and initials are said as a person would say them.
+- **Nothing leaves the machine.** No service and nothing to pay. It takes no
+  memory at rest and up to 0.4 GB while somebody listens.
+- **To have it,** `WOLF_VOICE=on`, the same that brings the microphone. Whoever
+  has it on already gets the voice with this update, which fetches 140 MB once.
+
 ## v0.23.0 (2026-12-26)
 
 More than one person on the same server, each with their own projects.
