@@ -23,6 +23,8 @@ export interface Said {
   sender: string
   job?: boolean
   id?: string
+  /** Who said it, by id, when a person did. */
+  author?: string
   dropped?: boolean
 }
 
@@ -172,6 +174,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
           media: event.media ?? [],
           sender: event.sender ?? '',
           ...(event.job ? { job: true } : {}),
+          ...(event.author ? { author: event.author } : {}),
         }
         if (event.id) said.id = event.id
         if (event.queued) {

@@ -22,6 +22,7 @@ import type {
   SessionChange,
   SessionInfo,
   SessionRequest,
+  Shared,
   UsageStatus,
   VersionRequest,
 } from '@/contracts.gen'
@@ -94,6 +95,10 @@ export const api = {
   changeProject: (name: string, change: ProjectChange) =>
     call<Project>('PATCH', `/projects/${encodeURIComponent(name)}`, change),
   deleteProject: (name: string) => call<void>('DELETE', `/projects/${encodeURIComponent(name)}`),
+  share: (project: string, email: string) =>
+    call<Shared>('POST', `/projects/${encodeURIComponent(project)}/members`, { email }),
+  unshare: (project: string, person: string) =>
+    call<void>('DELETE', `/projects/${encodeURIComponent(project)}/members/${person}`),
   options: () => call<Options>('GET', '/options'),
   usage: () => call<UsageStatus>('GET', '/usage'),
   browserStatus: () => call<BrowserStatus>('GET', '/browser/status'),

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Sidebar } from '@/components/Sidebar'
 import type { SessionInfo } from '@/contracts.gen'
+import { Crew } from '@/hooks/usePeople'
 
 afterEach(() => {
   cleanup()
@@ -358,4 +359,38 @@ test('the way out is at the foot, only where there is a login to leave', async (
   render(<Sidebar open projects={PROJECTS} sessions={SESSIONS} jobs={0} {...handlers()} onLogout={onLogout} />)
   await user.click(screen.getByRole('button', { name: 'Log out' }))
   expect(onLogout).toHaveBeenCalledOnce()
+})
+
+test('a project shared says with whom, and only its owner renames, archives or bins it', async () => {
+  const user = userEvent.setup()
+  const winston = { id: 'admin', name: 'Winston' }
+  const mia = { id: 'm1', name: 'Mia' }
+  const projects = [
+    { name: 'car', owner: 'admin', members: ['m1'] },
+    { name: 'house', owner: 'm1', members: ['admin'] },
+    { name: 'shed', owner: 'm1', members: ['admin'], archived: true },
+  ]
+  render(
+    <Crew value={{ me: winston, people: [winston, mia] }}>
+      <Sidebar open projects={projects} sessions={[]} jobs={0} {...handlers()} />
+    </Crew>,
+  )
+  expect(screen.getByText('Shared with Mia')).toBeTruthy()
+  expect(screen.getByText('Shared by Mia')).toBeTruthy()
+  for (const tool of ['Rename', 'Archive', 'Bin']) {
+    expect(screen.getByRole('button', { name: `${tool} car` })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: `${tool} house` })).toBeNull()
+  }
+  await user.click(screen.getByRole('button', { name: /archived/i }))
+  expect(screen.queryByRole('button', { name: 'Bin shed' })).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Share house' }))
+  expect(await screen.findByRole('dialog', { name: 'Share house' })).toBeTruthy()
+})
+
+test('with no login there is nobody to share with, and no account', () => {
+  sidebar()
+  expect(screen.queryByRole('button', { name: /^Share/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Account/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Rename car' })).toBeTruthy()
 })
