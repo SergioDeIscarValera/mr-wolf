@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-from wolf_contracts.engine import UsageReported
+from wolf_contracts.engine import UsageReported, Window
 
 LIMITS: Mapping[str, float] = {"five_hour": 0.8, "seven_day": 0.5}
 # How long each window of the account lasts, in seconds.
@@ -26,7 +26,14 @@ class UsageGuard:
     _read_at: float | None = None
 
     def record(self, usage: UsageReported) -> None:
-        self.last, self._read_at = usage, self.clock()
+        now = self.clock()
+        # The account leaves out a window that has just reset, until something is spent in the next.
+        reset = {
+            name: Window(used=0, resets_at=window.resets_at)
+            for name, window in (self.last.windows if self.last else {}).items()
+            if window.resets_at is not None and 0 <= now - window.resets_at <= self.max_age
+        }
+        self.last, self._read_at = UsageReported(windows=reset | usage.windows), now
 
     def read_within(self, seconds: float) -> bool:
         """Whether the last reading is that recent: measuring starts a process, so not twice."""
