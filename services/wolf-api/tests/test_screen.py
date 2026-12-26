@@ -59,7 +59,14 @@ pytestmark = [
 
 # With no window: it runs the same on a server, and opens nothing on a desk.
 # In English, whatever the machine speaks: the scenarios find things by what they say.
-HEADLESS = ("--headless=new", "--window-size=1400,900", "--lang=en-US", "--accept-lang=en-US")
+# Silent: whoever runs the tests may be listening to something else.
+HEADLESS = (
+    "--headless=new",
+    "--mute-audio",
+    "--window-size=1400,900",
+    "--lang=en-US",
+    "--accept-lang=en-US",
+)
 # A microphone that beeps, given to whoever asks: nobody is there to allow it.
 MICROPHONE = ("--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream")
 LIMITS = {"five_hour": 0.8, "seven_day": 0.8}
