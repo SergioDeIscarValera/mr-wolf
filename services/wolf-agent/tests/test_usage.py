@@ -34,6 +34,27 @@ def test_unknown_usage_refuses() -> None:
     assert guard.refusal() == "The usage of the account is unknown."
 
 
+def test_a_window_left_out_as_it_resets_is_empty_and_not_unknown() -> None:
+    now = [0.0]
+    guard = UsageGuard(limits={"five_hour": 0.8}, max_age=60, clock=lambda: now[0])
+    without = UsageReported(windows={})
+    guard.record(UsageReported(windows={"five_hour": Window(used=0.8, resets_at=100)}))
+    # Left out before its time, nothing says how much of it is spent.
+    now[0] = 99
+    held = guard.last
+    guard.record(without)
+    assert guard.refusal() == "The usage of the five_hour window is unknown."
+
+    guard.last = held
+    for now[0] in (105, 135, 160):
+        guard.record(without)
+        assert guard.refusal() is None, now[0]
+    # Left out for longer than a reading is good for, it is unknown again.
+    now[0] = 165
+    guard.record(without)
+    assert guard.refusal() == "The usage of the five_hour window is unknown."
+
+
 WEEK, DAY = 7 * 86400, 86400
 
 

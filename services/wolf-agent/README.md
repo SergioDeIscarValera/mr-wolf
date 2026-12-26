@@ -149,6 +149,7 @@ watch = asyncio.create_task(engine.watch(every=300))
   time it opens again. `UsageGuard(paced=frozenset())` turns that off.
 - Unknown counts as spent. With no reading newer than `max_age`, or a limited
   window missing from the reading, prompts are refused and running turns stop.
+  A window missing because it has just reset is empty, for as long as `max_age`.
 
 The limits apply to the whole account, whoever spent it: other sessions on the
 same login count.
