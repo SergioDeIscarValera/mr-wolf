@@ -80,12 +80,13 @@ async def test_a_command_is_left_at_the_prompt_and_runs_only_on_a_key_of_the_per
 async def test_no_command_is_written_into_a_program_open_in_the_shell(shell: Shell) -> None:
     with shell.watched() as viewer:
         await heard(viewer, b"ready$ ")
-        shell.write(b"cat\n")
-        await asyncio.sleep(0.3)
+        # Said by the program itself: it is open.
+        shell.write(b"sh -c 'echo open-$((6*7)); cat'\n")
+        await heard(viewer, b"open-42")
         assert not shell.leave_at_prompt("sudo apt install jq")
-        shell.write(b"\x03")
+        # The end of its input: unlike a signal, it waits for whoever reads it.
+        shell.write(b"\x04")
         await heard(viewer, b"ready$ ")
-        await asyncio.sleep(0.1)
         assert shell.leave_at_prompt("sudo apt install jq")
 
 
