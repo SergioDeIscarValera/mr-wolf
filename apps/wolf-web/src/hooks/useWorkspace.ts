@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BrowserStatus, Change, Job, Options, Project, SessionInfo, UsageStatus } from '@/contracts.gen'
+import type { BrowserStatus, Change, Job, Options, Person, Project, SessionInfo, UsageStatus } from '@/contracts.gen'
 import { api } from '@/lib/api'
 
 // Nothing waits on this timer but the usage: every list is read again when the API says it changed.
@@ -15,8 +15,8 @@ const unchanged =
 /**
  * The projects, the sessions, the jobs, the usage and whether the browser of the server is
  * signed in. Each list is read again the moment the API says it changed, and all of it on a
- * slow timer while the page is looked at, and on demand; the options, until read; the browser,
- * once listening and then when told.
+ * slow timer while the page is looked at, and on demand; the options, until read; the browser and
+ * the people, once listening and then when told.
  */
 export function useWorkspace() {
   const [projects, setProjects] = useState<Project[]>([])
@@ -25,6 +25,7 @@ export function useWorkspace() {
   const [usage, setUsage] = useState<UsageStatus>()
   const [options, setOptions] = useState<Options>()
   const [browser, setBrowser] = useState<BrowserStatus>()
+  const [people, setPeople] = useState<Person[]>([])
   const [error, setError] = useState<string>()
   // Whether the lists were read once: until then an empty list says nothing.
   const [loaded, setLoaded] = useState(false)
@@ -36,6 +37,7 @@ export function useWorkspace() {
     if (what === 'projects') setProjects(unchanged(await api.projects()))
     if (what === 'sessions') setSessions(unchanged(await api.sessions()))
     if (what === 'jobs') setJobs(unchanged(await api.jobs()))
+    if (what === 'people') setPeople(unchanged(await api.people()))
     if (what === 'browser') {
       const read = ++asked.current
       const status = await api.browserStatus()
@@ -84,6 +86,7 @@ export function useWorkspace() {
       // What changed while nobody listened was never told: read it all once back.
       socket.onopen = () => {
         read('browser').catch(() => {})
+        read('people').catch(() => {})
         if (dropped) void refresh()
       }
       socket.onmessage = (message) => {
@@ -104,5 +107,5 @@ export function useWorkspace() {
     }
   }, [read, refresh])
 
-  return { projects, sessions, jobs, usage, options, browser, error, loaded, read, refresh }
+  return { projects, sessions, jobs, usage, options, browser, people, error, loaded, read, refresh }
 }

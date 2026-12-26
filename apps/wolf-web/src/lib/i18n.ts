@@ -19,6 +19,12 @@ const en = {
   'login.submit': 'Log in',
   'login.email': 'E-mail',
   'login.wrong': 'That e-mail and that password do not go together.',
+  'join.about': 'Somebody wants you here. Say who you are, and we get to work.',
+  'join.name': 'Your name',
+  'join.password': 'A password of your own',
+  'join.password.hint': 'At least 12 characters.',
+  'join.submit': 'Come in',
+  'join.login': 'Log in instead',
   'temporary.title': 'Temporary chat',
   'temporary.hint': 'Temporary chat: it ends when you leave it',
   'temporary.empty.title': 'None of this is kept.',
@@ -76,6 +82,8 @@ const en = {
   'confirm.bin.body':
     'Its sessions are closed and its scheduled jobs deleted, for good. Its files are kept in .trash under the projects folder, where a shell can bring them back.',
   'confirm.bin.action': 'Bin it',
+  'people.admin': 'Administrator',
+  'people.unknown': 'Somebody who left',
   'chat.label': 'Session in {project}',
   'chat.path': 'Where this session is',
   'chat.empty.title': 'Nothing said yet.',
@@ -469,6 +477,7 @@ const en = {
   'problem.session_closed': 'This session is closed.',
   'problem.turn_running': 'Wait for the turn to end, or stop it.',
   'problem.session_busy': 'The session is working: stop its turn first.',
+  'problem.invitation_not_found': 'That invitation was used already, or is too old. Ask for another.',
   'problem.internal_error': 'The server failed. Its log says why.',
 }
 
@@ -490,6 +499,12 @@ const es: Record<Key, string> = {
   'login.submit': 'Entrar',
   'login.email': 'Correo',
   'login.wrong': 'Ese correo y esa contraseña no van juntos.',
+  'join.about': 'Alguien le quiere aquí. Diga quién es y nos ponemos a trabajar.',
+  'join.name': 'Su nombre',
+  'join.password': 'Una contraseña suya',
+  'join.password.hint': 'Al menos 12 caracteres.',
+  'join.submit': 'Pasar',
+  'join.login': 'Entrar con mi contraseña',
   'temporary.title': 'Chat temporal',
   'temporary.hint': 'Chat temporal: termina al salir de él',
   'temporary.empty.title': 'Nada de esto se guarda.',
@@ -547,6 +562,8 @@ const es: Record<Key, string> = {
   'confirm.bin.body':
     'Sus sesiones se cierran y sus tareas programadas se borran, sin vuelta atrás. Sus ficheros se guardan en .trash dentro de la carpeta de proyectos, de donde una terminal puede recuperarlos.',
   'confirm.bin.action': 'Tirarlo',
+  'people.admin': 'Administrador',
+  'people.unknown': 'Alguien que ya no está',
   'chat.label': 'Sesión en {project}',
   'chat.path': 'Dónde está esta sesión',
   'chat.empty.title': 'Aún no se ha dicho nada.',
@@ -940,6 +957,7 @@ const es: Record<Key, string> = {
   'problem.session_closed': 'Esta sesión está cerrada.',
   'problem.turn_running': 'Espere a que acabe el turno, o párelo.',
   'problem.session_busy': 'La sesión está trabajando: pare antes su turno.',
+  'problem.invitation_not_found': 'Esa invitación ya se usó, o es demasiado vieja. Pida otra.',
   'problem.internal_error': 'El servidor falló. Su registro dice por qué.',
 }
 

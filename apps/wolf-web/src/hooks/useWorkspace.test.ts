@@ -15,6 +15,7 @@ beforeEach(() => {
   vi.spyOn(api, 'projects').mockResolvedValue([{ name: 'car' }])
   vi.spyOn(api, 'sessions').mockResolvedValue([])
   vi.spyOn(api, 'jobs').mockResolvedValue([])
+  vi.spyOn(api, 'people').mockResolvedValue([])
   vi.spyOn(api, 'browserStatus').mockResolvedValue({ signed_in: true })
   vi.spyOn(api, 'usage').mockResolvedValue({ usage: null, limits: {}, ceilings: {} })
   vi.spyOn(api, 'options').mockResolvedValue({ models: [], model: null, effort: 'medium', levels: [] })
@@ -86,4 +87,14 @@ test('a page nobody looks at asks for nothing, and reads it all when looked at a
   await act(() => vi.advanceTimersByTimeAsync(30_000))
   expect(api.usage).toHaveBeenCalledTimes(3)
   vi.useRealTimers()
+})
+
+test('the people are read once listening, and again when one changes', async () => {
+  const { result } = renderHook(() => useWorkspace())
+  vi.mocked(api.people).mockResolvedValue([{ id: 'admin' }])
+  act(() => sockets[0].onopen?.())
+  await waitFor(() => expect(result.current.people).toEqual([{ id: 'admin' }]))
+  vi.mocked(api.people).mockResolvedValue([{ id: 'admin' }, { id: 'm1', name: 'Mia' }])
+  act(() => sockets[0].onmessage?.({ data: JSON.stringify({ changed: 'people' }) }))
+  await waitFor(() => expect(result.current.people).toHaveLength(2))
 })

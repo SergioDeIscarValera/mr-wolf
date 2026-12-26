@@ -14,6 +14,10 @@ interface Read {
 let last: Read | undefined
 let coming: Promise<Read> | undefined
 
+export function forgetAnalytics() {
+  last = undefined
+}
+
 /** What a reading holds besides the moment it was taken: the same tables read twice say the same. */
 const content = (analytics: Analytics) => JSON.stringify({ ...analytics, generated_at: 0 })
 
