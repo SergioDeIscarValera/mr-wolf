@@ -11,8 +11,14 @@ type State = Phase | 'silent' | 'failed'
 const button =
   'inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-full px-1.5 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-9 pointer-coarse:min-w-9'
 
+interface Props {
+  to: RefObject<HTMLElement | null>
+  /** What is being said goes on, with its controls, though it is no longer offered. */
+  offered?: boolean
+}
+
 /** Says a message aloud: one button, and while it speaks, what pauses it, stops it and tells how far it got. */
-export function Listen({ to }: { to: RefObject<HTMLElement | null> }) {
+export function Listen({ to, offered }: Props) {
   const [state, setState] = useState<State>('silent')
   const speaking = useRef<Speaking>(undefined)
   const bar = useRef<HTMLSpanElement>(null)
@@ -31,7 +37,7 @@ export function Listen({ to }: { to: RefObject<HTMLElement | null> }) {
   }
 
   if (state === 'silent' || state === 'failed')
-    return (
+    return offered && (
       <div className="mt-1 -mb-2 -ml-1.5 flex items-center gap-1 text-xs text-muted-foreground">
         <button className={cn(button, 'group/listen')} aria-label={t('speech.listen')} onClick={start}>
           <Icon name="volume_up" className="text-[1.125rem]!" />

@@ -2194,7 +2194,7 @@ async def test_screen_a_message_is_heard_to_its_end_or_until_it_is_stopped(tmp_p
     lines = [f"This is the line number {at} of what was done in the car." for at in range(8)]
     told = "The car is clean. " + " ".join(lines) + "\n\n```\nrm -rf blankets\n```"
     async with staged(tmp_path, speaker=Speaker(SPEAKS)) as stage:
-        session = await stage.session(wire.Text(text=told), wire.Text(text="Short one."))
+        session = await stage.session(wire.Text(text="Let me look."), wire.Text(text=told))
         screen = stage.screen
         await screen.page.call("Page.enable")
         await screen.page.call("Page.addScriptToEvaluateOnNewDocument", source=EARS)
@@ -2209,16 +2209,23 @@ async def test_screen_a_message_is_heard_to_its_end_or_until_it_is_stopped(tmp_p
         await screen.tap("by('button', 'Go on')")
         await screen.until("!player.paused")
 
-        # One voice at a time: the second message quiets the first, and ends by itself.
-        await screen.js("window.first = player")
-        await screen.tap("[...document.querySelectorAll('[aria-label=Listen]')].at(-1)")
-        await screen.until("first.paused && player !== first")
-        await screen.until("document.querySelectorAll('[aria-label=Listen]').length === 2")
+        # The work goes on, and so does the voice, until the person stops it.
+        await stage.http.post(
+            f"/api/sessions/{session}/commands", json={"type": "prompt", "text": "And the seat?"}
+        )
+        await screen.until("!!by('p', 'Working')")
+        assert await screen.js("!player.paused")
+        await screen.tap("by('button', 'Be quiet')")
+        await screen.until("player.paused && !by('button', 'Listen')")
 
+        # Only the last message offers it, once the agent is done, and it ends by itself.
+        stage.engine.session.queue.put_nowait(wire.Text(text="Short one."))
+        stage.engine.session.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+        await screen.until("!!by('button', 'Listen')")
+        assert await screen.js("document.querySelectorAll('[aria-label=Listen]').length") == 1
+        await screen.js("window.heard = []")
         await screen.tap("by('button', 'Listen')")
-        await screen.until("!player.paused")
-        await screen.tap("by('button', 'Stop')")
-        await screen.until("player.paused && !by('button', 'Stop')")
+        await screen.until("heard.length === 1 && !!by('button', 'Listen')")
 
 
 class Told:

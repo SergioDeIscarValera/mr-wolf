@@ -79,6 +79,8 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   // Only what was said, without the tools it took: for whoever wants the answer, not the work.
   const [quiet, setQuiet] = useKept('wolf.quiet')
   const read = useMemo(() => (quiet ? items.filter(({ kind }) => kind !== 'tool') : items), [items, quiet])
+  // Only the answer offers to be said aloud, and only once it is whole.
+  const aloud = options?.speech && !busy ? read.findLast(({ kind }) => kind === 'text')?.seq : undefined
   // The newest there was when the reader left the end: unset while they are at it.
   const [left, setLeft] = useState<number>()
   const away = left !== undefined
@@ -317,7 +319,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
                 onAnswer={answer}
                 onReply={reply}
                 onTerminal={onTerminal}
-                speaks={options?.speech}
+                offered={item.seq === aloud}
                 versions={item.kind === 'prompt' && item.id ? versions[item.id] : undefined}
                 onRewind={rewritable ? rewind : undefined}
                 onVersion={rewritable ? version : undefined}

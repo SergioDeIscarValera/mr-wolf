@@ -41,8 +41,8 @@ interface Props {
   onReply: (requestId: string, answers: Record<string, string>) => void
   /** Set when the session has a terminal: opens it with a command written at its prompt. */
   onTerminal?: (command: string) => void
-  /** Whether this machine says aloud what the agent writes. */
-  speaks?: boolean
+  /** Whether the words of the agent offer to be said aloud. */
+  offered?: boolean
   /** Said during the work, it waits for the agent to take it in. */
   queued?: boolean
   /** For a prompt of the person: the prompts that start each version of the conversation there. */
@@ -59,7 +59,7 @@ export const TranscriptItem = memo(function TranscriptItem({
   onAnswer,
   onReply,
   onTerminal,
-  speaks,
+  offered,
   queued,
   versions,
   onRewind,
@@ -98,7 +98,7 @@ export const TranscriptItem = memo(function TranscriptItem({
     case 'command':
       return <Command item={item} onTerminal={onTerminal} />
     case 'text':
-      return <Words item={item} speaks={speaks} />
+      return <Words item={item} offered={offered} />
     case 'tool':
       return (
         <div className="space-y-2">
@@ -165,14 +165,14 @@ export const TranscriptItem = memo(function TranscriptItem({
   }
 })
 
-function Words({ item, speaks }: { item: Extract<Item, { kind: 'text' }>; speaks?: boolean }) {
+function Words({ item, offered }: { item: Extract<Item, { kind: 'text' }>; offered?: boolean }) {
   const words = useRef<HTMLDivElement>(null)
   return (
     <div className="text-sm">
       <div ref={words}>
         <Markdown of={item} />
       </div>
-      {speaks && <Listen to={words} />}
+      <Listen to={words} offered={offered} />
     </div>
   )
 }
