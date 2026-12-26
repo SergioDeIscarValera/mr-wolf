@@ -28,7 +28,7 @@ from wolf_api import leftovers
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
-from wolf_api.people.introductions import Introductions
+from wolf_api.people.introductions import Introduced, Introductions
 from wolf_api.people.sharing import Sharing
 from wolf_api.recall import Recalled
 from wolf_api.scratch import Scratch
@@ -44,6 +44,7 @@ from wolf_contracts.api import (
 from wolf_contracts.engine import (
     ADMIN,
     Command,
+    ContextReported,
     Event,
     Job,
     JobOrder,
@@ -205,6 +206,7 @@ class LiveSession:
         self.sharing: Sharing | None = None
         # What says who a person is, for the agent to know who it works for.
         self.introductions: Introductions | None = None
+        self._introduced = Introduced()
         # The job that opened it, by name, and where the jobs are once it is among the sessions.
         self.job = job
         self.archived = archived
@@ -563,18 +565,20 @@ class LiveSession:
             await self._session.send(command)
 
     def introduction(self, person: str) -> str:
-        """Who a person is, in words for the agent. Empty when there is nobody to tell apart."""
-        return self.introductions.of(person, self.project) if self.introductions else ""
+        """Who a person is, in words for the agent: only their name once it knows the rest.
+        Empty when there is nobody to tell apart."""
+        if self.introductions is None:
+            return ""
+        return self._introduced.say(*self.introductions.of(person, self.project))
 
     def _signed(self, prompt: Prompt) -> str:
         """What a person says, under a line on who they are. A command of the engine is one only
-        when it comes first."""
+        when it comes first, and may leave the agent with less than it knew."""
+        if prompt.text.startswith("/"):
+            self._introduced.forget()
+            return prompt.text
         who = self.introduction(prompt.author)
-        return (
-            f"[Message from {who}.]\n\n{prompt.text}"
-            if who and prompt.text[:1] != "/"
-            else prompt.text
-        )
+        return f"[{who}]\n\n{prompt.text}" if who else prompt.text
 
     async def _start(self) -> None:
         self.state = "busy"
@@ -872,6 +876,13 @@ class LiveSession:
         if isinstance(entry, TurnFinished):
             # Nothing waits for an answer once its turn is over.
             self._waits.clear()
+            if entry.outcome != "completed":
+                # What was said in it may never have reached the agent.
+                self._introduced.forget()
+        if isinstance(entry, Rewound):
+            self._introduced.forget()
+        if isinstance(entry, ContextReported) and entry.parent is None:
+            self._introduced.fills(entry.used)
         if isinstance(entry, TaskStarted):
             self._tasks.add(entry.task_id)
         if isinstance(entry, TaskFinished):
