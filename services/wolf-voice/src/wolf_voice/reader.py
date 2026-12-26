@@ -3,6 +3,7 @@
 A process of its own for the reasons of `worker`, and because all it holds goes with it.
 """
 
+import re
 import tempfile
 from array import array
 from pathlib import Path
@@ -16,9 +17,12 @@ from wolf_voice.spoken import spoken
 
 # Past two, a thread costs the processor more than it saves the listener.
 THREADS = 2
-# Fewer steps and words are lost; more, and nobody hears the difference.
-STEPS = 5
-SPEED = 1.1
+# With fewer, words lose their ends and a Spanish z slips into an s.
+STEPS = 8
+SPEED = 1.2
+# The model says half of the z of Spain as an s: it keeps to them when they are written in Greek.
+LISPED = {"c": "θz", "z": "θθh"}
+LISP = re.compile(r"c(?=[eiéí])|z", re.IGNORECASE)
 # The voice of Mr. Wolf: the second and third male voices of the model, blended into one of his own.
 BLEND = {6: 0.6, 7: 0.4}
 # The model speaks low, with half a second of nothing at each end.
@@ -41,6 +45,10 @@ def blended(voices: bytes) -> bytes:
         )
         at += count * size * FLOAT
     return SHAPES.pack(1, *style, 1, rows, columns) + traits.tobytes()
+
+
+def castilian(text: str) -> str:
+    return LISP.sub(lambda letter: LISPED[letter[0].lower()], text)
 
 
 def dressed(samples: list[float], rate: int) -> list[float]:
@@ -79,6 +87,8 @@ def speaker() -> Answer:
         words = spoken(text.decode(), language.decode())
         if not words:
             return b""
+        if language == b"es":
+            words = castilian(words)
         how = sherpa_onnx.GenerationConfig()
         how.num_steps, how.speed, how.extra = STEPS, SPEED, {"lang": language.decode()}
         sound = speaking.generate(words, how)

@@ -2,7 +2,7 @@ from array import array
 
 import pytest
 
-from wolf_voice.reader import BLEND, GAIN, LOUDEST, SHAPES, blended, dressed
+from wolf_voice.reader import BLEND, GAIN, LOUDEST, SHAPES, blended, castilian, dressed
 
 
 def test_the_voice_is_one_blended_from_those_of_the_file() -> None:
@@ -26,3 +26,7 @@ def test_a_sound_keeps_a_breath_around_it_and_is_raised_without_breaking() -> No
     assert max(low) == 0.2 * GAIN
     assert max(dressed([*silence, 0.9, *silence], rate)) == pytest.approx(LOUDEST)
     assert dressed(silence, rate) == []
+
+
+def test_every_z_of_spain_is_written_as_the_model_keeps_to_it() -> None:
+    assert castilian("Cinco casas, quizá luz") == "θzinco casas, quiθθhá luθθh"

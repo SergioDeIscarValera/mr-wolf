@@ -39,7 +39,9 @@ The model that speaks is [Supertonic 3](https://huggingface.co/Supertone/superto
 of Supertone, under [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE),
 which allows any use but the harmful ones it lists. The voice is nobody's: two
 of its presets blended into a deeper, brisker one, in `BLEND`. It reads words
-well and figures badly, so `spoken` writes every figure out first.
+well and figures badly, so `spoken` writes every figure out first. Left alone
+it says one Spanish z in five as an s; `castilian` spells them so that it says
+one in fifty.
 
 ## What it takes
 
