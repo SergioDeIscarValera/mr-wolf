@@ -22,6 +22,7 @@ from wolf_api.jobs import Jobs
 from wolf_api.machine import stream as machine_stream
 from wolf_api.machine.reader import Machine
 from wolf_api.machine.watch import Watch
+from wolf_api.people import routes as people_routes
 from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
 from wolf_api.people.logins import Logins
@@ -196,4 +197,6 @@ def create_app(
     app.include_router(dictation.router)
     app.include_router(machine_stream.router)
     app.include_router(push.router)
+    app.include_router(people_routes.door)
+    app.include_router(people_routes.router)
     return app
