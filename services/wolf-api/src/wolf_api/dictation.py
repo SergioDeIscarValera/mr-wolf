@@ -9,7 +9,7 @@ import contextlib
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
-from wolf_api.context import Wolf, require_login
+from wolf_api.context import Me, Wolf, require_login
 from wolf_api.sessions import projects
 from wolf_contracts.api import Transcript
 from wolf_voice.dictation import Dictation
@@ -61,13 +61,13 @@ async def _tell(socket: WebSocket, speech: Dictation, taking: asyncio.Task[bool]
 
 
 @router.websocket("/dictation")
-async def dictation(socket: WebSocket, wolf: Wolf) -> None:
+async def dictation(socket: WebSocket, me: Me, wolf: Wolf) -> None:
     await socket.accept()
     if (voice := wolf.voice) is None:
         await socket.close(NO_VOICE, "no_voice")
         return
-    names = (name.replace("-", " ") for name in projects(wolf.settings))
-    words = [*TRADE, *names]
+    known = (name for name in projects(wolf.settings) if wolf.sharing.reaches(me, name))
+    words = [*TRADE, *(name.replace("-", " ") for name in known)]
     speech = Dictation(lambda sound: voice.hear(sound, words))
     taking = asyncio.create_task(_take(socket, speech))
     try:

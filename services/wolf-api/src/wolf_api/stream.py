@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, WebSocket
 
 from wolf_api import closing
 from wolf_api.brief import brief
-from wolf_api.context import Wolf, require_login
+from wolf_api.context import Me, Wolf, require_login, session_for
 from wolf_api.errors import ApiError
 from wolf_api.push.herald import Herald
 from wolf_api.sessions import LiveSession
@@ -29,6 +29,7 @@ UNNOTICED = 45
 async def stream(
     socket: WebSocket,
     session_id: str,
+    me: Me,
     wolf: Wolf,
     after: int = 0,
     batch: bool = False,
@@ -36,11 +37,11 @@ async def stream(
 ) -> None:
     await socket.accept()
     try:
-        session = wolf.registry.get(session_id)
+        session = session_for(wolf, me, session_id)
     except ApiError as error:
         await socket.close(UNKNOWN_SESSION, error.problem.code)
         return
-    sending = asyncio.create_task(_send(socket, session, after, batch, brief))
+    sending = asyncio.create_task(_send(socket, session, me, after, batch, brief))
     leaving = asyncio.create_task(_looks(socket, session, wolf.herald))
     done, pending = await asyncio.wait({sending, leaving}, return_when=asyncio.FIRST_COMPLETED)
     for task in pending:
@@ -73,10 +74,10 @@ def _shortened(lines: list[str]) -> list[str]:
 
 
 async def _send(
-    socket: WebSocket, session: LiveSession, after: int, batch: bool, short: bool
+    socket: WebSocket, session: LiveSession, person: str, after: int, batch: bool, short: bool
 ) -> None:
     # Whoever has the stream open is looking at the session.
-    with session.watched():
+    with session.watched(person):
         if batch and after >= session.said:
             await socket.send_text("[]")
         async for ready in session.batches(after):
@@ -86,7 +87,7 @@ async def _send(
             # A page of before batches came a frame a message: it may still be open.
             for text in [f"[{','.join(ready)}]"] if batch else ready:
                 await socket.send_text(text)
-            session.read(after)
+            session.read(after, person)
             session.tell()
 
 

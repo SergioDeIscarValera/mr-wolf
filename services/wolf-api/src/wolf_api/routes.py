@@ -12,11 +12,13 @@ from wolf_api import projects as shelf
 from wolf_api.context import (
     Context,
     Me,
+    Reached,
     Wolf,
     caller,
     require_login,
     require_owner,
     require_project,
+    session_for,
     token_of,
 )
 from wolf_api.errors import ApiError
@@ -177,19 +179,21 @@ async def open_session(request: SessionRequest, me: Me, wolf: Wolf) -> SessionIn
 
 
 @router.get("/sessions")
-async def sessions(wolf: Wolf) -> list[SessionInfo]:
-    newest = sorted(wolf.registry.all(), key=lambda session: session.active_at, reverse=True)
-    return [session.info for session in newest]
+async def sessions(me: Me, wolf: Wolf) -> list[SessionInfo]:
+    seen = (one for one in wolf.registry.all() if wolf.sharing.sees(me, one.project, one.owner))
+    newest = sorted(seen, key=lambda session: session.active_at, reverse=True)
+    return [session.seen_by(me) for session in newest]
 
 
 @router.get("/sessions/{session_id}")
-async def session(session_id: str, wolf: Wolf) -> SessionInfo:
-    return wolf.registry.get(session_id).info
+async def session(session: Reached, me: Me) -> SessionInfo:
+    return session.seen_by(me)
 
 
 @router.patch("/sessions/{session_id}")
-async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> SessionInfo:
-    session = wolf.registry.get(session_id)
+async def change_session(
+    session: Reached, change: SessionChange, me: Me, wolf: Wolf
+) -> SessionInfo:
     if change.title is not None:
         session.rename(change.title)
     if change.archived is not None:
@@ -204,26 +208,25 @@ async def change_session(session_id: str, change: SessionChange, wolf: Wolf) -> 
             browser=session.info.browser if change.browser is None else change.browser,
         )
         await session.change(spec_for(wolf.settings, wanted, session.spec.cwd))
-    return session.info
+    return session.seen_by(me)
 
 
 @router.delete("/sessions/{session_id}", status_code=204)
-async def close_session(session_id: str, wolf: Wolf) -> None:
-    await closing.close(wolf, session_id)
+async def close_session(session: Reached, wolf: Wolf) -> None:
+    await closing.close(wolf, session.id)
 
 
 @router.post("/sessions/{session_id}/media", status_code=201)
-async def attach(session_id: str, request: Request, wolf: Wolf, name: str = "") -> Media:
+async def attach(session: Reached, request: Request, name: str = "") -> Media:
     """Takes one file, as the body of the request, to attach to a prompt by the id returned."""
-    session = wolf.registry.get(session_id)
     mime = request.headers.get("content-type", "application/octet-stream").split(";")[0]
     return session.upload(mime, name, await request.body())
 
 
 @router.get("/sessions/{session_id}/media/{media_id}")
-async def media(session_id: str, media_id: str, wolf: Wolf) -> FileResponse:
+async def media(session: Reached, media_id: str) -> FileResponse:
     """Read from disk a part at a time, and in the parts a player asks for to seek."""
-    known, path = wolf.registry.get(session_id).media(media_id)
+    known, path = session.media(media_id)
     return FileResponse(
         path,
         media_type=known.mime,
@@ -241,38 +244,40 @@ async def media(session_id: str, media_id: str, wolf: Wolf) -> FileResponse:
 
 
 @router.get("/sessions/{session_id}/frames/{seq}", response_model=Frame)
-async def frame(session_id: str, seq: int, wolf: Wolf) -> Response:
+async def frame(session: Reached, seq: int) -> Response:
     """One frame of the transcript, whole: what a brief stream cut of it."""
-    line = await wolf.registry.get(session_id).frame(seq)
+    line = await session.frame(seq)
     return Response(line, media_type="application/json")
 
 
 @router.post("/sessions/{session_id}/commands", status_code=202)
 async def command(
-    session_id: str, command: Annotated[Command, Body()], wolf: Wolf, device: From = ""
+    session: Reached, command: Annotated[Command, Body()], me: Me, wolf: Wolf, device: From = ""
 ) -> None:
-    session = wolf.registry.get(session_id)
+    if isinstance(command, Prompt):
+        command = command.model_copy(update={"author": me})
     await session.send(command)
     if isinstance(command, Prompt):
         _written(session, wolf, device)
 
 
 @router.post("/sessions/{session_id}/rewind", status_code=202)
-async def rewind(session_id: str, request: RewindRequest, wolf: Wolf, device: From = "") -> None:
-    session = wolf.registry.get(session_id)
-    await session.rewind(request)
+async def rewind(
+    session: Reached, request: RewindRequest, me: Me, wolf: Wolf, device: From = ""
+) -> None:
+    await session.rewind(request, me)
     _written(session, wolf, device)
 
 
 @router.post("/sessions/{session_id}/version", status_code=202)
-async def version(session_id: str, request: VersionRequest, wolf: Wolf) -> None:
-    await wolf.registry.get(session_id).show(request)
+async def version(session: Reached, request: VersionRequest) -> None:
+    await session.show(request)
 
 
 @router.post("/sessions/{session_id}/wake", status_code=202)
-async def wake(session_id: str, wolf: Wolf) -> None:
+async def wake(session: Reached) -> None:
     """A person is writing to the session: its engine is started before the prompt is sent."""
-    await wolf.registry.get(session_id).wake()
+    await session.wake()
 
 
 def _written(session: LiveSession, wolf: Wolf, device: str) -> None:
@@ -286,27 +291,41 @@ def _written(session: LiveSession, wolf: Wolf, device: str) -> None:
         wolf.changes.tell("projects")
 
 
+def job_for(wolf: Context, person: str, job_id: str) -> Job:
+    job = wolf.jobs.get(job_id)
+    if not wolf.sharing.reaches(person, job.project):
+        raise ApiError(404, "job_not_found", f"No job {job_id}.")
+    return job
+
+
 @router.get("/jobs")
-async def jobs(wolf: Wolf) -> list[Job]:
-    return wolf.jobs.all()
+async def jobs(me: Me, wolf: Wolf) -> list[Job]:
+    return [job for job in wolf.jobs.all() if wolf.sharing.reaches(me, job.project)]
 
 
 @router.patch("/jobs/{job_id}")
-async def change_job(job_id: str, change: JobChange, wolf: Wolf) -> Job:
-    return wolf.jobs.change(job_id, paused=change.paused, model=change.model, effort=change.effort)
+async def change_job(job_id: str, change: JobChange, me: Me, wolf: Wolf) -> Job:
+    job = job_for(wolf, me, job_id)
+    return wolf.jobs.change(job.id, paused=change.paused, model=change.model, effort=change.effort)
 
 
 @router.delete("/jobs/{job_id}", status_code=204)
-async def delete_job(job_id: str, wolf: Wolf) -> None:
-    wolf.jobs.delete(job_id)
+async def delete_job(job_id: str, me: Me, wolf: Wolf) -> None:
+    wolf.jobs.delete(job_for(wolf, me, job_id).id)
+
+
+@router.get("/working")
+async def working(wolf: Wolf) -> bool:
+    """Whether anybody's session is at work: what a restart would cut."""
+    return any(session.state == "busy" for session in wolf.registry.all())
 
 
 @router.get("/usage")
 async def usage(wolf: Wolf) -> UsageStatus:
     # Every open page asks, every half minute, and a measurement starts a process. While
     # turns run they report their own usage; with none running, the account barely moves.
-    working = any(session.state == "busy" for session in wolf.registry.all())
-    await wolf.engine.measure(fresh=USAGE_FRESH_WORKING if working else USAGE_FRESH_IDLE)
+    fresh = USAGE_FRESH_WORKING if await working(wolf) else USAGE_FRESH_IDLE
+    await wolf.engine.measure(fresh=fresh)
     guard = wolf.engine.guard
     return UsageStatus(
         usage=guard.last,
@@ -334,15 +353,14 @@ async def options(wolf: Wolf) -> Options:
 
 
 @router.delete("/machine/sessions/{session_id}/processes", status_code=204)
-async def end_processes(session_id: str, wolf: Wolf) -> None:
+async def end_processes(session_id: str, me: Me, wolf: Wolf) -> None:
     """Ends what a session runs while it does not work: its engine, which starts again at its
     next prompt, and whatever it left running. Of a session closed, what it left behind."""
-    try:
-        session = wolf.registry.get(session_id)
-    except ApiError:
+    if all(one.id != session_id for one in wolf.registry.all()):
         if ended := await leftovers.end(session_id):
             log.info("ended %d processes a closed session %s left running", ended, session_id)
         return
+    session = session_for(wolf, me, session_id)
     if session.state == "busy":
         raise ApiError(409, "session_busy", "The session is working: stop its turn first.")
     await session.rest(0, quiet=False)

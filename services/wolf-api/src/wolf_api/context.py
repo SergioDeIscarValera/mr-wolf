@@ -22,6 +22,7 @@ from wolf_api.people.logins import UNAUTHENTICATED, Logins
 from wolf_api.people.sharing import Sharing
 from wolf_api.push.herald import Herald
 from wolf_api.registry import SessionRegistry
+from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
@@ -88,6 +89,22 @@ async def require_login(connection: HTTPConnection, wolf: Wolf) -> AsyncIterator
 
 # The person asking, by id.
 Me = Annotated[str, Depends(require_login)]
+
+
+def session_for(wolf: Context, person: str, session_id: str) -> LiveSession:
+    """The session, for somebody who sees it. For anybody else there is none."""
+    session = wolf.registry.get(session_id)
+    if not wolf.sharing.sees(person, session.project, session.owner):
+        raise ApiError(404, "session_not_found", f"No session {session_id}.")
+    return session
+
+
+def _reached(session_id: str, me: Me, wolf: Wolf) -> LiveSession:
+    return session_for(wolf, me, session_id)
+
+
+# The session a route names, when the person asking sees it.
+Reached = Annotated[LiveSession, Depends(_reached)]
 
 
 def require_project(wolf: Context, person: str, project: str) -> None:

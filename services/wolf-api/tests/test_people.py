@@ -20,11 +20,18 @@ from wolf_api.people.logins import Logins
 from wolf_api.people.sharing import Sharing
 from wolf_api.settings import Settings
 from wolf_contracts.api import PersonChange
+from wolf_contracts.engine import (
+    JobsAnswer,
+    JobsRequest,
+    PeersAnswer,
+    PeersRequest,
+)
 
 # Lines from the film, not secrets.
 PASSWORD = "lots of cream, lots of sugar"  # noqa: S105
 HERS = "royale with cheese"
 MIA = "mia@example.com"
+PROMPT = {"type": "prompt", "text": "Clean the car."}
 
 
 @pytest.fixture
@@ -141,6 +148,30 @@ def test_a_project_is_private_until_it_is_shared(admin: TestClient, mia: TestCli
     assert opened(mia, "car")
 
 
+def test_nobody_reaches_a_session_they_do_not_see(admin: TestClient, mia: TestClient) -> None:
+    for session in (opened(admin, "car"), opened(admin, None)):
+        assert mia.get("/sessions").json() == []
+        at = f"/sessions/{session}"
+        for refused in (
+            mia.get(at),
+            mia.patch(at, json={"title": "Mine"}),
+            mia.delete(at),
+            mia.post(f"{at}/commands", json=PROMPT),
+            mia.post(f"{at}/media", content=b"x"),
+            mia.get(f"{at}/media/m1"),
+            mia.get(f"{at}/frames/1"),
+            mia.post(f"{at}/rewind", json={"prompt_id": "p1", "text": "Again."}),
+            mia.post(f"{at}/version", json={"prompt_id": "p1", "instead": "p2"}),
+            mia.post(f"{at}/wake"),
+            mia.delete(f"/machine{at}/processes"),
+        ):
+            assert code(refused) == (404, "session_not_found"), refused.request.url
+        for stream in ("stream", "terminal"):
+            with mia.websocket_connect(f"{at}/{stream}") as socket:
+                assert socket.receive()["code"] == 4404
+        assert admin.get(at).status_code == 200
+
+
 def test_nobody_reaches_a_project_they_do_not_see(admin: TestClient, mia: TestClient) -> None:
     for refused in (
         mia.post("/sessions", json={"project": "car"}),
@@ -157,6 +188,16 @@ def test_nobody_reaches_a_project_they_do_not_see(admin: TestClient, mia: TestCl
         mia.delete("/projects/car/members/admin"),
     ):
         assert code(refused) == (403, "not_the_owner")
+
+
+def test_a_project_no_longer_shared_is_gone_with_its_sessions(
+    admin: TestClient, mia: TestClient
+) -> None:
+    person = admin.post("/projects/car/members", json={"email": MIA}).json()["project"]["members"]
+    session = opened(admin, "car")
+    assert [seen["id"] for seen in mia.get("/sessions").json()] == [session]
+    assert admin.delete(f"/projects/car/members/{person[0]}").status_code == 204
+    assert (names(mia), mia.get("/sessions").json()) == ([], [])
 
 
 def test_a_shared_project_stays_shared_under_its_new_name_and_not_under_the_old(
@@ -179,6 +220,46 @@ def test_sharing_with_an_address_that_is_new_invites_it(admin: TestClient, mia: 
     theirs = browser(admin)
     theirs.post("/join", json={"token": token, "name": "Jules", "password": HERS})
     assert names(theirs) == ["car"]
+
+
+def test_what_a_session_says_is_unread_to_whoever_opened_it_and_nobody_else(
+    admin: TestClient, mia: TestClient
+) -> None:
+    admin.post("/projects/car/members", json={"email": MIA})
+    session = opened(admin, "car")
+    admin.post(f"/sessions/{session}/commands", json=PROMPT)
+    assert admin.get(f"/sessions/{session}").json()["unread"] is True
+    assert mia.get(f"/sessions/{session}").json()["unread"] is False
+    with admin.websocket_connect(f"/sessions/{session}/stream") as stream:
+        assert stream.receive_json()["event"]["author"] == "admin"
+    assert admin.get(f"/sessions/{session}").json()["unread"] is False
+    with mia.websocket_connect(f"/sessions/{session}/stream") as stream:
+        stream.receive_json()
+    mia.post(f"/sessions/{session}/commands", json=PROMPT | {"author": "admin"})
+    said = mia.get(f"/sessions/{session}/frames/2").json()["event"]
+    assert said["author"] not in ("", "admin")
+    assert admin.get(f"/sessions/{session}").json()["unread"] is True
+
+
+def test_an_agent_finds_no_session_or_job_its_person_does_not_see(
+    admin: TestClient, mia: TestClient, engine: FakeEngine
+) -> None:
+    context = admin.app.state.context  # type: ignore[attr-defined]
+    job = context.jobs.create("car", "Morning", "Check the oil.", "0 9 * * *")
+    opened(admin, "car")
+    mia.post("/projects", json={"name": "dance"})
+    opened(mia, "dance")
+    hers = engine.session
+    hers.queue.put_nowait(PeersRequest(request_id="p1"))
+    hers.queue.put_nowait(JobsRequest(request_id="j1"))
+    while len(hers.received) < 2:
+        mia.get("/health")
+    assert hers.received == [
+        PeersAnswer(request_id="p1", peers=[]),
+        JobsAnswer(request_id="j1", jobs=[]),
+    ]
+    assert mia.get("/jobs").json() == []
+    assert code(mia.delete(f"/jobs/{job.id}")) == (404, "job_not_found")
 
 
 def test_a_browser_turned_away_is_out_at_once_with_what_it_had_open(
@@ -252,6 +333,17 @@ def test_everybody_is_told_apart_after_a_restart(
             (session, second.get("/access").json()["person"]["id"])
         ]
     assert (tmp_path / "data" / "people.db").stat().st_mode & 0o777 == 0o600
+
+
+def test_whether_anybody_works_is_known_without_saying_who(
+    admin: TestClient, mia: TestClient
+) -> None:
+    mia.post("/projects", json={"name": "dance"})
+    session = opened(mia, "dance")
+    assert admin.get("/working").json() is False
+    mia.post(f"/sessions/{session}/commands", json=PROMPT)
+    assert admin.get("/working").json() is True
+    assert admin.get("/sessions").json() == []
 
 
 def test_a_project_renamed_owes_nothing_to_one_that_had_its_name_before() -> None:
