@@ -144,7 +144,7 @@ export const api = {
   /** The voice of the person as bytes, and its text as it is heard. */
   dictation: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/dictation`),
   /** The sound of a piece of a message; none when there is nothing in it to say. */
-  say: async (speech: Speech, signal: AbortSignal) => {
+  say: async (speech: Speech, signal?: AbortSignal) => {
     const response = await ask('POST', '/speech', speech, signal)
     return response.status === 204 ? undefined : response.blob()
   },

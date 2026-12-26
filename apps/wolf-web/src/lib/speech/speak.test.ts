@@ -79,7 +79,7 @@ test('stopped, it asks for nothing more and is not a failure', async () => {
   hush()
   await vi.waitFor(() => expect(on.onEnd).toHaveBeenCalledOnce())
   expect(player.playing).toBe(false)
-  expect(say.mock.lastCall?.[1].aborted).toBe(true)
+  expect(say.mock.lastCall?.[1]?.aborted).toBe(true)
   expect(asked()).toEqual(['one', 'two'])
   expect(on.onFail).not.toHaveBeenCalled()
 })

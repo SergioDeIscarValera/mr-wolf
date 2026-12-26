@@ -4,9 +4,9 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { Chat } from '@/components/Chat'
 import type { Frame, Options } from '@/contracts.gen'
 import { api } from '@/lib/api'
-import { type Listener, speak } from '@/lib/speech/speak'
+import { type Listener, speak, wake } from '@/lib/speech/speak'
 
-vi.mock('@/lib/speech/speak', () => ({ speak: vi.fn(), hush: vi.fn() }))
+vi.mock('@/lib/speech/speak', () => ({ speak: vi.fn(), hush: vi.fn(), wake: vi.fn() }))
 afterEach(cleanup)
 
 const SESSION = { id: 'a1', project: 'car', state: 'idle' } as const
@@ -31,6 +31,9 @@ test('only the last message offers to be heard, once the agent is done', async (
   expect(offers()).toHaveLength(0)
   await say({ type: 'text', text: 'Spotless.' }, DONE)
   expect(offers()).toHaveLength(1)
+  expect(wake).not.toHaveBeenCalled()
+  await userEvent.hover(offers()[0])
+  expect(wake).toHaveBeenCalledOnce()
   await userEvent.click(offers()[0])
   expect(vi.mocked(speak).mock.lastCall?.[0]).toEqual(['Spotless.'])
 })

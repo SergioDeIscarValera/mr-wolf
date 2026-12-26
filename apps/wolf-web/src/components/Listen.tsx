@@ -3,7 +3,7 @@ import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { t } from '@/lib/i18n'
 import { languageOf, piecesOf } from '@/lib/speech/pieces'
-import { type Phase, speak, type Speaking } from '@/lib/speech/speak'
+import { type Phase, speak, type Speaking, wake } from '@/lib/speech/speak'
 import { cn } from '@/lib/utils'
 
 type State = Phase | 'silent' | 'failed'
@@ -39,7 +39,12 @@ export function Listen({ to, offered }: Props) {
   if (state === 'silent' || state === 'failed')
     return offered && (
       <div className="mt-1 -mb-2 -ml-1.5 flex items-center gap-1 text-xs text-muted-foreground">
-        <button className={cn(button, 'group/listen')} aria-label={t('speech.listen')} onClick={start}>
+        <button
+          className={cn(button, 'group/listen')}
+          aria-label={t('speech.listen')}
+          onPointerEnter={wake}
+          onClick={start}
+        >
           <Icon name="volume_up" className="text-[1.125rem]!" />
           <span className="hidden pr-1 group-hover/listen:inline group-focus-visible/listen:inline">
             {t('speech.listen')}

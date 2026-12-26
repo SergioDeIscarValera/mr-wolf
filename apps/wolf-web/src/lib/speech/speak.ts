@@ -28,6 +28,9 @@ let speaking: Speaking | undefined
 /** One voice at a time: whatever is being said stops. */
 export const hush = () => speaking?.stop()
 
+/** Has the voice up before it is asked for anything: a mark alone is nothing to say. */
+export const wake = () => void api.say({ text: '.', language: 'en' }).catch(() => {})
+
 /** Says the pieces one after another. Called from a press: a browser lets no page speak unasked. */
 export function speak(pieces: string[], language: Speech['language'], on: Listener): Speaking {
   hush()
