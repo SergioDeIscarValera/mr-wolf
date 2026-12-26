@@ -18,6 +18,8 @@ await dictation.text()  # all that was said so far
 | `helper` | `Helper`: starts a process for the first thing asked of it and ends it a while after the last, so at rest it holds no memory |
 | `transcriber` | `Transcriber`: asks that process for the text of a sound |
 | `dictation` | `Dictation`: the text of somebody who is still speaking. What was said is settled at each silence, or at the quietest moment before ten seconds, and not heard again |
+| `spoken` | What is written as somebody would say it, in Spanish or English: figures, units, paths, initials |
+| `numbers` | A number in words, agreeing with what it counts |
 | `frames` | What goes between the two processes |
 | `fake` | A process that hears with no model, for the tests of whatever holds a `Transcriber` |
 
