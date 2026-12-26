@@ -92,6 +92,21 @@ def test_a_voice_that_fails_ends_the_dictation_and_says_so(serve: Serve) -> None
     assert closed.value.code == VOICE_FAILED
 
 
+def test_a_login_that_ends_while_the_voice_starts_ends_the_dictation_and_makes_no_error(
+    serve: Serve,
+) -> None:
+    password = "lots of cream, lots of sugar"  # noqa: S105
+    slow = Transcriber((sys.executable, "-c", "import time; time.sleep(0.5)"))
+    client = serve(slow, password_hash=hash_password(password), secret="please")  # noqa: S106
+    client.post("/login", json={"password": password})
+    with client.websocket_connect("/dictation") as socket:
+        client.post("/logout")
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+        time.sleep(0.7)
+    assert closed.value.code == 4401
+
+
 def test_a_deployment_hears_only_when_it_is_told_to_and_has_the_model(
     serve: Serve, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -5,7 +5,6 @@ and a command to leave at its prompt, coming in; whether it was left there, goin
 """
 
 import asyncio
-import contextlib
 
 from fastapi import APIRouter, Depends, WebSocket
 from pydantic import ValidationError
@@ -77,5 +76,4 @@ async def terminal(socket: WebSocket, session_id: str, me: Me, wolf: Wolf) -> No
             showing.cancel()
             taking.cancel()
         if showing.done() and not showing.cancelled() and showing.exception() is None:
-            with contextlib.suppress(RuntimeError):
-                await socket.close(ENDED, "ended")
+            await socket.close(ENDED, "ended")
