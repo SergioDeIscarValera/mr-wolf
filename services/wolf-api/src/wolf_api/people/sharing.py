@@ -57,6 +57,14 @@ class Sharing:
                 )
             self._members[project].remove(person)
 
+    def give(self, project: str, person: str) -> None:
+        """Whoever it is shared with owns it from now on, and whoever did works in it with them."""
+        before = self.owner(project)
+        members = [one for one in self.members(project) if one != person] + [before]
+        self.take(project, person)
+        for member in members:
+            self.share(project, member)
+
     def moved(self, project: str, new: str) -> None:
         self.forget(new)
         with self._db:

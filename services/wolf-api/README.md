@@ -52,6 +52,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `DELETE /people/{id}`, `POST /people/{id}/invitation` | Takes somebody out; makes them a new invitation, for a forgotten password. The administrator's alone |
 | `PATCH /me` | Changes the name, the address or the password of the caller |
 | `GET /me/logins`, `DELETE /me/logins/{id}` | Lists the browsers the caller is logged in on; closes one, with its streams and its notices |
+| `PUT /projects/{name}/owner/{id}` | Makes a member the owner, of the sessions and jobs its last one had in it too. That one stays as a member |
 | `POST /projects/{name}/members`, `DELETE /projects/{name}/members/{id}` | Shares a project by address; takes somebody out of it, or oneself |
 
 Commands go in by HTTP and events come out by the stream. A command fails with
@@ -388,6 +389,11 @@ Without a login everybody is the administrator, and nothing below shows.
   administrator's. A person is given their own projects and those shared with
   them, with every session and job inside; anything else answers as if it did not
   exist. Temporary chats are their owner's alone.
+- **Giving one away.** An owner makes a member the owner in their place. Their
+  sessions and jobs in it go too, so what those spend is no longer theirs. What
+  was spent before there were people has nobody noted for it: it counts for
+  whoever owns the project now. Whoever is taken out of a project, or leaves it,
+  leaves their sessions and jobs in it to its owner.
 - **Who may do what.** Whoever a project is shared with works in it. Its owner
   also renames, archives, deletes and shares it. Only the administrator brings in
   or takes out people. What is not allowed answers 403.

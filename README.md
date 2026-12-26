@@ -102,7 +102,7 @@ Nothing on top of your Claude plan. It runs on the Claude Code login of the serv
 <details>
 <summary><b>Can my team use it too?</b></summary>
 
-Yes. Run `./wolf password`, then invite each person by e-mail from **Account**: Mr. Wolf makes a link and you hand it over. Everybody has their own login, projects, chats and jobs. A project starts private and its owner shares it. The agent is told who writes each message and what they are there, and Analytics says who spends what.
+Yes. Run `./wolf password`, then invite each person by e-mail from **Account**: Mr. Wolf makes a link and you hand it over. Everybody has their own login, projects, chats and jobs. A project starts private and its owner shares it, or gives it away. The agent is told who writes each message and what they are there, and Analytics says who spends what.
 
 They all share the Claude login of the server and its limits, and any agent can still read the whole disk. This keeps people out of each other's way. It does not protect them from each other.
 
