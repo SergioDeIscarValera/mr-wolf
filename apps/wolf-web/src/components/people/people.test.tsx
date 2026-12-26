@@ -9,11 +9,43 @@ import { api } from '@/lib/api'
 
 const WINSTON: Person = { id: 'admin', name: 'Winston', email: 'wolf@example.com' }
 const MIA: Person = { id: 'm1', name: 'Mia Wallace', email: 'mia@example.com' }
-const PEOPLE = [WINSTON, MIA]
+const BUTCH: Person = { id: 'b1', email: 'butch@example.com', invited: true }
+const GONE: Person = { id: 'v1', name: 'Vincent', gone: true }
+const PEOPLE = [WINSTON, MIA, BUTCH, GONE]
 
 const as = (me: Person, children: ReactNode) => render(<Crew value={{ me, people: PEOPLE }}>{children}</Crew>)
+const invitation = (person: Person) => ({ person, token: 't0ken', expires_at: Date.now() / 1000 + 7 * 24 * 3600 })
 
 afterEach(cleanup)
+
+test('the administrator invites people and takes them out, once asked', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'logins').mockResolvedValue([])
+  const readmit = vi.spyOn(api, 'readmit').mockResolvedValue(invitation(MIA))
+  const remove = vi.spyOn(api, 'removePerson').mockResolvedValue()
+  as(WINSTON, <Account onClose={() => {}} />)
+  expect(screen.getByText(/\.\/wolf password/)).toBeTruthy()
+  await user.click(screen.getByRole('radio', { name: 'People' }))
+  expect(screen.queryByText('Vincent')).toBeNull()
+  expect(screen.getByText(/Invited, not in yet/)).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'New invitation for Mia Wallace' }))
+  expect(readmit).toHaveBeenCalledWith('m1')
+  expect(await screen.findByRole('region', { name: 'Invitation for Mia Wallace' })).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: 'Take Mia Wallace out' }))
+  expect(remove).not.toHaveBeenCalled()
+  await user.click(await screen.findByRole('button', { name: 'Take them out' }))
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('m1'))
+})
+
+test('an administrator with no address is told to say it before inviting', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'logins').mockResolvedValue([])
+  as({ id: 'admin' }, <Account onClose={() => {}} />)
+  await user.click(screen.getByRole('radio', { name: 'People' }))
+  expect(screen.getByText(/Say your own name and e-mail first/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Invite' })).toBeNull()
+})
 
 test('a person changes who they are and their password, and turns away another browser', async () => {
   const user = userEvent.setup()
