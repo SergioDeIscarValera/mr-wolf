@@ -17,6 +17,7 @@ from wolf_api.errors import ApiError
 from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
 from wolf_api.people.logins import Logins
+from wolf_api.people.sharing import Sharing
 from wolf_api.settings import Settings
 from wolf_contracts.api import PersonChange
 
@@ -157,6 +158,20 @@ def test_a_new_password_asks_for_the_old_and_turns_the_other_browsers_away(
     assert code(mia.patch("/me", json=wanted)) == (403, "wrong_password")
     assert mia.patch("/me", json=wanted | {"current": HERS}).status_code == 200
     assert (mia.get("/projects").status_code, other.get("/projects").status_code) == (200, 401)
+
+
+def test_a_project_renamed_owes_nothing_to_one_that_had_its_name_before() -> None:
+    database = connect()
+    people = People(database)
+    people.change("admin", PersonChange(email="wolf@example.com"))
+    mia, jules = (people.invite(f"{name}@example.com").person.id for name in ("mia", "jules"))
+    sharing = Sharing(database)
+    sharing.take("van", jules)
+    sharing.share("van", mia)
+    sharing.take("car", mia)
+    sharing.moved("car", "van")
+    assert (sharing.owner("van"), sharing.members("van")) == (mia, [])
+    assert sharing.owner("car") == "admin"
 
 
 def test_a_new_password_of_the_administrator_turns_their_browsers_away() -> None:

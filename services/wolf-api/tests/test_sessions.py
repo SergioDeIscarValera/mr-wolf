@@ -590,7 +590,10 @@ async def test_a_prompt_said_again_takes_the_conversation_up_from_before_it() ->
     frames = session.frames(after=3)
     assert [untimed(await anext(frames)) for _ in range(2)] == [
         Frame(seq=4, event=Rewound(prompt_id=first, left="engine-1", files=True)),
-        Frame(seq=5, event=Prompt(text="Clean the van.").model_copy(update={"id": ANY})),
+        Frame(
+            seq=5,
+            event=Prompt(text="Clean the van.", author="admin").model_copy(update={"id": ANY}),
+        ),
     ]
     assert session.state == "busy"
     with pytest.raises(ApiError, match="Wait for the turn"):

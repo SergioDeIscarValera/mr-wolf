@@ -3,15 +3,18 @@
 import json
 import os
 import shutil
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from itertools import islice
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from wolf_contracts.api import Frame, SessionInfo
+from wolf_contracts.engine import ADMIN
 
 META, FRAMES, MEDIA, READ = "meta.json", "frames.jsonl", "media", "read"
+# What a session says of itself that is not of the moment.
+WHO = {"id", "project", "model", "effort", "job", "browser", "title", "archived", "owner"}
 
 
 class Journal:
@@ -28,10 +31,7 @@ class Journal:
 
     def describe(self, info: SessionInfo) -> None:
         """Writes who the session is, again when that changes."""
-        meta = info.model_dump(
-            include={"id", "project", "model", "effort", "job", "browser", "title", "archived"}
-        )
-        (self._directory / META).write_text(json.dumps(meta))
+        (self._directory / META).write_text(info.model_dump_json(include=WHO))
 
     def append(self, line: str) -> None:
         """Takes a frame as its JSON. Frames only ever get added, one a line, so a reader of the
@@ -81,15 +81,18 @@ class Journal:
             found = next(islice(lines, seq - 1, None), None)
         return found.decode() if found else None
 
-    def mark(self, seq: int) -> None:
-        """Notes how far a person has read, in a file of its own: it changes with every frame."""
-        (self._directory / READ).write_text(str(seq))
+    def mark(self, seen: Mapping[str, int]) -> None:
+        """Notes how far each person has read, in a file of its own: it changes with every
+        frame."""
+        (self._directory / READ).write_text(json.dumps(seen))
 
-    def marked(self) -> int:
+    def marked(self) -> dict[str, int]:
         try:
-            return int((self._directory / READ).read_text())
+            seen = json.loads((self._directory / READ).read_text())
         except OSError, ValueError:
-            return 0
+            return {}
+        # Before there were people it held one number: how far the only one had read.
+        return seen if isinstance(seen, dict) else {ADMIN: int(seen)}
 
     def put(self, media_id: str, data: bytes) -> None:
         """Keeps the bytes of a media. Its id is made here, never taken from outside."""

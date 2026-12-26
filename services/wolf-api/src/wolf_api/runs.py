@@ -24,12 +24,12 @@ ALONE = (
 async def run(wolf: Context, job: Job) -> LiveSession | None:
     """Opens the session of one run and starts its turn. A run that cannot start says why in
     its session, when it got as far as having one."""
-    prompt = Prompt(text=job.prompt, sender=job.name, job=True)
+    prompt = Prompt(text=job.prompt, sender=job.name, job=True, author=job.owner)
     session: LiveSession | None = None
     try:
         request = SessionRequest(project=job.project, model=job.model, effort=job.effort)
         spec = spec_for(wolf.settings, request)
-        session = LiveSession(job.project, spec, wolf.engine.open, job=job.name)
+        session = LiveSession(job.project, spec, wolf.engine.open, job=job.name, owner=job.owner)
         wolf.registry.add(session)
         await session.send(prompt, told=ALONE.format(name=job.name, prompt=job.prompt))
     except (ApiError, EngineError) as error:
