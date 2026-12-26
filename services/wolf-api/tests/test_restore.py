@@ -66,7 +66,7 @@ def test_a_session_comes_back_with_its_transcript_and_resumes_its_engine(tmp_pat
                 "job": False,
                 "id": ANY,
                 "queued": False,
-                "author": "",
+                "author": "admin",
             },
             {"type": "turn.finished", "outcome": "completed", "detail": None, "dropped": []},
         ]
