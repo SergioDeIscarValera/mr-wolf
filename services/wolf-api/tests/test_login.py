@@ -62,7 +62,8 @@ def test_the_password_opens_it_with_a_cookie_scripts_cannot_read(locked: TestCli
     assert COOKIE not in locked.cookies
 
     opened = locked.post("/login", json={"password": PASSWORD})
-    assert opened.json() == SHUT | {"authenticated": True}
+    access = opened.json()
+    assert (access["authenticated"], access["person"]["id"]) == (True, "admin")
     cookie = opened.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "max-age=2592000" in cookie
     assert locked.get("/projects").json() == [

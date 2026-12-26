@@ -1,10 +1,12 @@
 """What every route depends on, handed over in one piece."""
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Annotated, cast
 
 from fastapi import Depends, WebSocketException
 from starlette.requests import HTTPConnection
+from starlette.websockets import WebSocket
 
 from wolf_agent.guarded import GuardedEngine
 from wolf_api import auth
@@ -15,11 +17,14 @@ from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.machine.watch import Watch
+from wolf_api.people.accounts import People
+from wolf_api.people.logins import UNAUTHENTICATED, Logins
 from wolf_api.push.herald import Herald
 from wolf_api.registry import SessionRegistry
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
+from wolf_contracts.engine import ADMIN
 from wolf_voice.transcriber import Transcriber
 
 
@@ -34,6 +39,8 @@ class Context:
     machine: Watch
     workspaces: Workspaces
     herald: Herald
+    people: People
+    logins: Logins
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, when the deployment gives them one.
@@ -41,7 +48,7 @@ class Context:
     # What hears the person, when the deployment has a model for it.
     voice: Transcriber | None = None
     archive: Archive = field(default_factory=Archive)
-    attempts: auth.Attempts = field(default_factory=auth.Attempts)
+    door: auth.Door = field(default_factory=auth.Door)
 
 
 def _context(connection: HTTPConnection) -> Context:
@@ -50,18 +57,32 @@ def _context(connection: HTTPConnection) -> Context:
 
 Wolf = Annotated[Context, Depends(_context)]
 
-UNAUTHENTICATED = 4401
+
+def token_of(connection: HTTPConnection) -> str:
+    return connection.cookies.get(auth.COOKIE, "")
 
 
-def logged_in(connection: HTTPConnection, wolf: Wolf) -> bool:
-    """A deployment with no password is open: it listens on this machine only."""
-    secret = wolf.settings.secret
-    return secret is None or auth.valid(connection.cookies.get(auth.COOKIE), secret)
+def caller(connection: HTTPConnection, wolf: Wolf) -> str | None:
+    """Who is asking, by id. A deployment with no password is open: it listens on this machine
+    only, and whoever is there is its administrator."""
+    secret, token = wolf.settings.secret, token_of(connection)
+    if secret is None or auth.valid(token, secret):
+        return ADMIN
+    return wolf.logins.person(token)
 
 
-def require_login(connection: HTTPConnection, wolf: Wolf) -> None:
-    if logged_in(connection, wolf):
-        return
-    if connection.scope["type"] == "websocket":
-        raise WebSocketException(UNAUTHENTICATED, "unauthenticated")
-    raise ApiError(401, "unauthenticated", "Log in first.")
+async def require_login(connection: HTTPConnection, wolf: Wolf) -> AsyncIterator[str]:
+    person = caller(connection, wolf)
+    if isinstance(connection, WebSocket):
+        if person is None:
+            raise WebSocketException(UNAUTHENTICATED, "unauthenticated")
+        with wolf.logins.through(token_of(connection), connection):
+            yield person
+    elif person is None:
+        raise ApiError(401, "unauthenticated", "Log in first.")
+    else:
+        yield person
+
+
+# The person asking, by id.
+Me = Annotated[str, Depends(require_login)]

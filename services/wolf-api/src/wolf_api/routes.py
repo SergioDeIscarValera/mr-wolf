@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 
 from wolf_api import auth, closing, leftovers
 from wolf_api import projects as shelf
-from wolf_api.context import Wolf, logged_in, require_login
+from wolf_api.context import Context, Wolf, caller, require_login, token_of
 from wolf_api.errors import ApiError
 from wolf_api.sessions import LiveSession, spec_for
 from wolf_api.sessions import projects as projects_of
@@ -31,7 +31,7 @@ from wolf_contracts.api import (
     UsageStatus,
     VersionRequest,
 )
-from wolf_contracts.engine import Command, Job, Media, Prompt
+from wolf_contracts.engine import ADMIN, Command, Job, Media, Prompt
 
 # What anybody may call: is it up, does it ask for a login, and the login itself.
 door = APIRouter()
@@ -53,34 +53,55 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@door.get("/access")
-async def access(request: Request, wolf: Wolf) -> Access:
-    return Access(login=wolf.settings.login, authenticated=logged_in(request, wolf))
+def access_of(wolf: Context, person: str | None) -> Access:
+    """What a caller is told of the door, and of themselves once through it."""
+    login = wolf.settings.login
+    return Access(
+        login=login,
+        authenticated=person is not None,
+        shared=login and wolf.people.shared,
+        person=wolf.people.get(person) if login and person else None,
+    )
 
 
-@door.post("/login")
-async def login(attempt: Login, request: Request, response: Response, wolf: Wolf) -> Access:
-    stored, secret = wolf.settings.password_hash, wolf.settings.secret
-    if stored is None or secret is None:
-        return Access(login=False, authenticated=True)
-    if wolf.attempts.locked():
-        raise ApiError(429, "too_many_attempts", "Too many wrong passwords. Wait a minute.")
-    if not auth.verify_password(attempt.password, stored):
-        wolf.attempts.failed()
-        raise ApiError(401, "wrong_password", "That is not the password.")
+def let_in(wolf: Context, person: str, request: Request, response: Response) -> Access:
+    """Logs the browser that asks in as that person."""
     response.set_cookie(
         auth.COOKIE,
-        auth.issue(secret),
+        wolf.logins.open(person, request.headers.get("user-agent", "")),
         max_age=auth.LIFETIME,
         httponly=True,
         samesite="strict",
         secure=request.url.scheme == "https",
     )
-    return Access(login=True, authenticated=True)
+    return access_of(wolf, person)
+
+
+@door.get("/access")
+async def access(request: Request, wolf: Wolf) -> Access:
+    return access_of(wolf, caller(request, wolf))
+
+
+@door.post("/login")
+async def login(attempt: Login, request: Request, response: Response, wolf: Wolf) -> Access:
+    if not wolf.settings.login:
+        return access_of(wolf, ADMIN)
+    # With no address it is the administrator. The ones nobody has count together.
+    email = attempt.email.strip()
+    known = wolf.people.find(email) if email else wolf.people.get(ADMIN)
+    tried = wolf.door.of(known.id if known else "")
+    if tried.locked():
+        raise ApiError(429, "too_many_attempts", "Too many wrong passwords. Wait a minute.")
+    person = wolf.people.check(email, attempt.password)
+    if person is None:
+        tried.failed()
+        raise ApiError(401, "wrong_password", "That is not the password.")
+    return let_in(wolf, person, request, response)
 
 
 @door.post("/logout", status_code=204)
-async def logout(response: Response) -> None:
+async def logout(request: Request, response: Response, wolf: Wolf) -> None:
+    await wolf.logins.leave(token_of(request))
     response.delete_cookie(auth.COOKIE, httponly=True, samesite="strict")
 
 
