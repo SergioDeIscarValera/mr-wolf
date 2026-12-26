@@ -7,12 +7,23 @@ const drawn = (html: string) => {
   return piecesOf(message)
 }
 
-test('the first sentence goes alone, and the rest in pieces that take a while to hear', () => {
-  const rest = Array.from({ length: 9 }, (_, at) => `This is the sentence number ${at} of the rest.`)
-  const pieces = drawn(`<p>It is done. ${rest.join(' ')}</p>`)
-  expect(pieces[0]).toBe('It is done.')
+test('what is said first is short, and the rest goes in pieces that take a while to hear', () => {
+  const rest = Array.from({ length: 9 }, (_, at) => `This is the sentence number ${at} of the rest of it.`)
+  const pieces = drawn(`<p>Done. It is out. ${rest.join(' ')}</p>`)
+  expect(pieces[0]).toBe('Done. It is out.')
   expect(pieces.slice(1).join(' ')).toBe(rest.join(' '))
-  expect(pieces.slice(1, -1).every(({ length }) => length > 100 && length < 200)).toBe(true)
+  expect(pieces.slice(1, -1).every(({ length }) => length > 60 && length < 120)).toBe(true)
+})
+
+test('a long first sentence is begun by its first clause, and one with none goes whole', () => {
+  const [clause, after] = ['I read the logs of the server,', 'and the fault is in the connection with the database.']
+  expect(drawn(`<p>${clause} ${after}</p>`)).toEqual([clause, after])
+  expect(drawn('<p>The new version has been out since ten and the server of the car answers.</p>')).toEqual([
+    'The new version has been out since ten,',
+    'and the server of the car answers.',
+  ])
+  const whole = 'The fault is in the connection of the server with the database of the car.'
+  expect(drawn(`<p>${whole}</p>`)).toEqual([whole])
 })
 
 test('code is not read, and each block ends as a sentence does', () => {
@@ -26,7 +37,7 @@ test('code is not read, and each block ends as a sentence does', () => {
 test('a sentence with no end is cut between words, and nothing of it is lost', () => {
   const long = 'word '.repeat(300).trim()
   const pieces = drawn(`<p>${long}</p><p>${'x'.repeat(900)}</p>`)
-  expect(pieces.every(({ length }) => length <= 600)).toBe(true)
+  expect(pieces.every(({ length }) => length <= 200)).toBe(true)
   expect(pieces.join('').replace(/[ .]/g, '')).toBe(long.replaceAll(' ', '') + 'x'.repeat(900))
 })
 
