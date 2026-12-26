@@ -59,6 +59,7 @@ COMMANDS = [
         "media": [],
         "sender": "",
         "job": False,
+        "author": "admin",
         "id": "q1",
         "queued": True,
     },

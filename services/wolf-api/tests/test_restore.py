@@ -59,7 +59,15 @@ def test_a_session_comes_back_with_its_transcript_and_resumes_its_engine(tmp_pat
         assert (spec.resume, spec.model, spec.effort) == ("engine-1", "haiku", "low")
         engine.session.queue.put_nowait(TurnFinished(outcome="completed"))
         assert frames(second, opened["id"], 6)[4:] == [
-            PROMPT | {"media": [], "sender": "", "job": False, "id": ANY, "queued": False},
+            PROMPT
+            | {
+                "media": [],
+                "sender": "",
+                "job": False,
+                "id": ANY,
+                "queued": False,
+                "author": "",
+            },
             {"type": "turn.finished", "outcome": "completed", "detail": None, "dropped": []},
         ]
 
@@ -194,7 +202,9 @@ def test_what_was_archived_comes_back_archived(tmp_path: Path) -> None:
     second, _ = process(tmp_path)
     with second:
         assert second.get(f"/sessions/{opened}").json()["archived"] is True
-        assert second.get("/projects").json() == [{"name": "car", "archived": True}]
+        assert second.get("/projects").json() == [
+            {"name": "car", "archived": True, "owner": "admin", "members": []}
+        ]
 
 
 def test_a_transcript_is_kept_on_disk_and_never_in_memory(tmp_path: Path) -> None:

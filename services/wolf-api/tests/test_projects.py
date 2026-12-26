@@ -24,13 +24,16 @@ def test_a_project_is_made_renamed_and_put_in_the_bin(client: TestClient) -> Non
     made = client.post("/projects", json={"name": "The Bonnie situation"})
     assert (made.status_code, made.json()) == (
         201,
-        {"name": "The Bonnie situation", "archived": False},
+        {"name": "The Bonnie situation", "archived": False, "owner": "admin", "members": []},
     )
     assert names(client) == ["The Bonnie situation", "car", "house"]
 
     (root(client) / "car" / "keys.txt").write_text("in the ignition")
     renamed = client.patch("/projects/car", json={"name": "chevy-nova"})
-    assert (renamed.status_code, renamed.json()) == (200, {"name": "chevy-nova", "archived": False})
+    assert (renamed.status_code, renamed.json()) == (
+        200,
+        {"name": "chevy-nova", "archived": False, "owner": "admin", "members": []},
+    )
     assert (root(client) / "chevy-nova" / "keys.txt").read_text() == "in the ignition"
 
     assert client.delete("/projects/chevy-nova").status_code == 204
@@ -103,7 +106,10 @@ def test_an_archived_project_keeps_its_mark_under_a_new_name_until_it_is_brought
     client: TestClient,
 ) -> None:
     marked = client.patch("/projects/car", json={"archived": True})
-    assert (marked.status_code, marked.json()) == (200, {"name": "car", "archived": True})
+    assert (marked.status_code, marked.json()) == (
+        200,
+        {"name": "car", "archived": True, "owner": "admin", "members": []},
+    )
     assert client.patch("/projects/car", json={"name": "van"}).json()["archived"] is True
     assert archived(client) == ["van"]
 
