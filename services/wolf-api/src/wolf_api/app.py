@@ -25,6 +25,7 @@ from wolf_api.machine.watch import Watch
 from wolf_api.people import routes as people_routes
 from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
+from wolf_api.people.introductions import Introductions
 from wolf_api.people.logins import Logins
 from wolf_api.people.sharing import Sharing
 from wolf_api.push import routes as push
@@ -103,6 +104,7 @@ def create_app(
     people = People(database, settings.password_hash)
     sharing = Sharing(database)
     registry.sharing = sharing
+    registry.introductions = Introductions(people, sharing)
     registry.jobs = jobs or Jobs(data / "jobs.json" if data else None)
     registry.changes = changes = Changes()
     registry.jobs.changed = lambda: changes.tell("jobs")

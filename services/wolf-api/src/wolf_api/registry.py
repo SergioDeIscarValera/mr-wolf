@@ -9,6 +9,7 @@ from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal, journals
+from wolf_api.people.introductions import Introductions
 from wolf_api.people.sharing import Sharing
 from wolf_api.sessions import Entry, LiveSession, Opener, spec_for
 from wolf_api.settings import Settings
@@ -22,6 +23,8 @@ class SessionRegistry(Protocol):
     jobs: Jobs | None
     # Which of the others each session may know of.
     sharing: Sharing | None
+    # Who a person is, as each session tells its agent.
+    introductions: Introductions | None
     # Who is told when a session comes, goes or changes.
     changes: Changes | None
     # What every session awaits before a turn.
@@ -45,6 +48,7 @@ class MemoryRegistry(SessionRegistry):
         self._sessions: dict[str, LiveSession] = {}
         self.jobs: Jobs | None = None
         self.sharing: Sharing | None = None
+        self.introductions: Introductions | None = None
         self.changes: Changes | None = None
         self.waking: Callable[[LiveSession], Awaitable[None]] | None = None
         self.hearing: Callable[[LiveSession, Entry], None] | None = None
@@ -53,7 +57,7 @@ class MemoryRegistry(SessionRegistry):
         self._sessions[session.id] = session
         # From here on it can find the others, and they it.
         session.board, session.jobs, session.changed = self, self.jobs, self._tell
-        session.sharing = self.sharing
+        session.sharing, session.introductions = self.sharing, self.introductions
         session.waking, session.hearing = self.waking, self.hearing
         self._tell()
 
