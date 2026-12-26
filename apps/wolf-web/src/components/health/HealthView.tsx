@@ -71,7 +71,7 @@ export function HealthView({ sessions, onSelect }: Props) {
             <div className="grid gap-4 lg:grid-cols-3">
               <Sessions loads={reading.sessions} sessions={sessions} cores={reading.cpu.cores.length} onSelect={onSelect} onEnd={end} />
               <Deployment group={reading.group} pressure={reading.pressure} />
-              <Processes loads={reading.processes} count={reading.process_count} sessions={sessions} onSelect={onSelect} />
+              <Processes loads={reading.processes} owned={reading.sessions} count={reading.process_count} sessions={sessions} onSelect={onSelect} />
               <Cores cpu={reading.cpu} />
               <Storage disks={reading.disks} memory={reading.memory} gpus={reading.gpus} />
             </div>

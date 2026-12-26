@@ -1,8 +1,9 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AnalyticsView } from '@/components/analytics/AnalyticsView'
 import type { Analytics } from '@/contracts.gen'
+import { Crew } from '@/hooks/usePeople'
 import { api } from '@/lib/api'
 
 const NOW = Date.now() / 1000
@@ -104,4 +105,38 @@ test('a chart out of sight waits to be drawn again until it is scrolled back to'
   expect(within(swarm).getByText('van')).toBeTruthy()
   await scrollTo('The swarm')
   expect(within(swarm).queryByText('van')).toBeNull()
+})
+
+test('where several people spend, the last chapter ranks them, with what was spent out of sight', async () => {
+  const user = userEvent.setup()
+  const [spent] = ANALYTICS.tokens
+  const tokens = (output: number) => ({ input: 0, output, cache_read: 0, cache_write: 0 })
+  vi.mocked(api.analytics).mockResolvedValue({
+    ...ANALYTICS,
+    tokens: [
+      { ...spent, person: 'admin', tokens: tokens(100) },
+      { ...spent, project: '', person: 'm1', tokens: tokens(300) },
+    ],
+    turns: [{ ...ANALYTICS.turns[0], person: 'admin' }],
+  })
+  const winston = { id: 'admin', name: 'Winston' }
+  render(
+    <Crew value={{ me: winston, people: [winston, { id: 'm1', name: 'Mia' }] }}>
+      <AnalyticsView />
+    </Crew>,
+  )
+  const chapters = await screen.findAllByText(/^Chapter/)
+  expect([chapters[0], chapters.at(-1)].map((chapter) => chapter?.parentElement?.textContent)).toEqual(['Chapter 01Token city', 'Chapter 10The crew'])
+  await scrollTo('The crew')
+  const crew = screen.getByRole('region', { name: 'The crew' })
+  await waitFor(() => expect(within(crew).getAllByRole('listitem').at(-1)?.textContent).toContain('Winston10025%'))
+  await user.click(within(crew).getByRole('button', { name: 'Show The crew as a table' }))
+  const rows = within(crew).getAllByRole('row').slice(1)
+  expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+    ['Mia', '300', '75%', '300', '0', '0s'],
+    ['Winston', '100', '25%', '100', '1', '1m 30s'],
+  ])
+  await scrollTo('The podium')
+  await user.click(screen.getByRole('button', { name: 'Show The podium as a table' }))
+  expect(within(screen.getByRole('region', { name: 'The podium' })).getByText('Other projects')).toBeTruthy()
 })
