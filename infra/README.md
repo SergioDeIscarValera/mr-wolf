@@ -30,7 +30,7 @@ user can run, or Node 24 with pnpm for `WOLF_WEB=built`.
 | `./wolf down` | Stops it and keeps it stopped across a reboot |
 | `./wolf status` | Says which part is up, whether it survives a logout, the memory it holds against its limit, and the `WOLF_NAME` of a deployment that has one |
 | `./wolf update` | Moves the checkout to the latest release and restarts on it. `--force` even while a session works, `--wait` once none does, `--later` the same without staying |
-| `./wolf password` | Sets the password that opens it, and a new key for the session cookie |
+| `./wolf password` | Sets the password of the administrator, which logs them out everywhere. It is also the way back in when it is forgotten |
 | `./wolf logs [api\|web]` | Follows the logs of one part |
 
 A service of a user stops when that user logs out. To keep it up, and to start
@@ -48,8 +48,31 @@ or WireGuard, and then:
 ```
 
 `./wolf up` refuses an address beyond this machine while no password is set.
-Never use an address the internet reaches: one password is all that stands
+Never use an address the internet reaches: a password is all that stands
 between it and a shell of your user.
+
+## More people
+
+Whoever ran `./wolf password` is the administrator. From **Account**, in the
+web, they say their own name and address, and under **People** they invite others
+by e-mail.
+Nothing is sent: the web gives a link, good once and for seven days, to hand over
+by any means. From then on the login asks for the address too; left empty, it is
+the administrator's.
+
+- A project belongs to whoever made it and starts private. Its owner shares it
+  from its menu. Who it is shared with works in it; only the owner renames it,
+  archives it, deletes it or shares it. What was there before belongs to the
+  administrator.
+- A forgotten password: the administrator makes the person a new link. The
+  administrator's own is set again with `./wolf password`.
+- Somebody taken out is out at once. Their projects, with the chats and jobs in
+  them, go to the administrator.
+- Each person sees the browsers they are logged in on, and closes any of them.
+
+It all lives in `people.db`, in `data/`. Everybody shares the Claude login, its
+limits and the browser of the server, and an agent of one can read the files of
+another: see [SECURITY.md](../SECURITY.md).
 
 ## HTTPS
 
@@ -209,8 +232,8 @@ than `data/` in the checkout.
 - It runs the checkout it was started from. Moving the directory needs another
   `./wolf up`.
 - Whoever can log in to the web can drive the browser of the server, with
-  whatever it is signed in to. Do not sign it in to anything a person with the
-  password should not reach.
+  whatever it is signed in to. Do not sign it in to anything a person with a
+  login should not reach.
 - The browser of the server has no graphics card: a page in 3D is drawn by the
   processor, slower, and with the lower guarantees Chromium gives that way of
   drawing (`--enable-unsafe-swiftshader`).

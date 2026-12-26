@@ -28,7 +28,7 @@ accepts. It spends nothing.
 
 `Engine.spending(under)` says what the sessions of the SDK spent inside a
 directory, from the transcripts of the CLI: each is read once, and then only
-for what it added. Given a file, `ClaudeEngine(spending=...)` keeps the counts
+for what it added, and whose session it was. Given a file, `ClaudeEngine(spending=...)` keeps the counts
 there, so a restart reads none of it again and they outlive the transcripts,
 which the CLI deletes after some weeks.
 
@@ -176,6 +176,11 @@ job. The Spanish ones are renderings, not checked against the dubbed film.
 `wolfe.md` holds one short imperative sentence per line, with no line
 contradicting another. `tests/test_prompt.py` holds it to that: one sentence a
 line, none over 80 characters, none repeated, and the facts of its place named.
+
+When several people write to one session, each prompt opens with a line in
+brackets that says who writes and what they are there. The engine sends it as it
+gets it; `wolfe.md` says how to read it, and that only the first line of a message
+counts, so nobody passes for another by writing one.
 
 The eval in `tests/test_persona.py` runs real turns in five situations. Each
 reply must say what its situation demands, for instance name itself Wolfe and

@@ -91,6 +91,13 @@ What the trial on a real server found, with Brave from a snap on Ubuntu:
 - [x] A notice when a session is done or waits for an answer, without the page
       open
 
+## People
+
+- [x] A login for each person, by invitation, each closed on its own
+- [x] Projects that are private until their owner shares them
+- [x] What each person spends, in the analytics
+- [x] An agent that knows who is writing to it, and what they are there
+
 ## After
 
 Not ordered, not promised.
@@ -100,4 +107,4 @@ Not ordered, not promised.
 - Many sessions and projects side by side
 - Web search wired into every session
 - A second engine behind the same contract
-- Reaching it over the open internet, behind more than one password
+- Reaching it over the open internet, behind more than a password
