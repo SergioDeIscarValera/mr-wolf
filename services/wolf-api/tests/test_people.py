@@ -18,6 +18,8 @@ from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
 from wolf_api.people.logins import Logins
 from wolf_api.people.sharing import Sharing
+from wolf_api.push.fake import Phone
+from wolf_api.push.herald import Herald
 from wolf_api.settings import Settings
 from wolf_contracts.api import PersonChange
 from wolf_contracts.engine import (
@@ -385,3 +387,28 @@ def test_an_invitation_and_a_login_grow_old() -> None:
         people.invited(invitation.token)
     now[0] = 1000 + LIFETIME
     assert logins.person(token) is None
+
+
+def test_a_browser_turned_away_gets_no_more_notices(
+    admin: TestClient, mia: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Herald, "greet", lambda *_: None)
+    other = browser(admin)
+    other.post("/login", json={"email": MIA, "password": HERS})
+    wanted = Phone().device().model_dump()
+    for client, name in ((admin, "of-wolf-1"), (mia, "of-mia-01"), (other, "of-mia-02")):
+        assert client.put(f"/push/devices/{name}", json=wanted).status_code == 204
+    devices = admin.app.state.context.herald.devices  # type: ignore[attr-defined]
+
+    def told() -> list[str]:
+        return sorted(devices.telling("machine", None))
+
+    assert told() == ["of-mia-01", "of-mia-02", "of-wolf-1"]
+
+    [entry] = [one["id"] for one in mia.get("/me/logins").json() if not one["current"]]
+    mia.delete(f"/me/logins/{entry}")
+    assert told() == ["of-mia-01", "of-wolf-1"]
+    other.post("/login", json={"email": MIA, "password": HERS})
+    other.put("/push/devices/of-mia-02", json=wanted)
+    mia.patch("/me", json={"password": "five dollar milkshake", "current": HERS})
+    assert told() == ["of-mia-01", "of-wolf-1"]

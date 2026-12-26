@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from wolf_api import closing
 from wolf_api.context import Context, Me, Wolf, require_login, require_owner, token_of
 from wolf_api.errors import ApiError
+from wolf_api.people.logins import entry_of
 from wolf_api.routes import let_in, project_of
 from wolf_contracts.api import (
     Access,
@@ -47,6 +48,7 @@ async def join(joining: Joining, request: Request, response: Response, wolf: Wol
     person = wolf.people.join(joining)
     # With a password forgotten, whoever had the last one is out.
     await wolf.logins.close_all(person)
+    wolf.herald.devices.drop_all(person)
     wolf.changes.tell("people")
     return let_in(wolf, person, request, response)
 
@@ -75,6 +77,7 @@ async def remove(person: str, wolf: Wolf) -> None:
     temporary chats, nobody's."""
     wolf.people.remove(person)
     await wolf.logins.close_all(person)
+    wolf.herald.devices.drop_all(person)
     wolf.sharing.left(person)
     wolf.jobs.hand_over(person, ADMIN)
     for session in wolf.registry.all():
@@ -92,7 +95,9 @@ async def remove(person: str, wolf: Wolf) -> None:
 async def change(change: PersonChange, me: Me, request: Request, wolf: Wolf) -> Person:
     person = wolf.people.change(me, change)
     if change.password is not None:
-        await wolf.logins.close_all(me, but=token_of(request))
+        token = token_of(request)
+        await wolf.logins.close_all(me, but=token)
+        wolf.herald.devices.drop_all(me, but=entry_of(token))
     wolf.changes.tell("people")
     return person
 
@@ -105,6 +110,7 @@ async def logins(me: Me, request: Request, wolf: Wolf) -> list[Entry]:
 @router.delete("/me/logins/{entry}", status_code=204)
 async def close(entry: str, me: Me, wolf: Wolf) -> None:
     await wolf.logins.close(me, entry)
+    wolf.herald.devices.drop_from(entry)
 
 
 @router.post("/projects/{name}/members", status_code=201)

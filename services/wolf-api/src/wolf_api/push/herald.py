@@ -8,11 +8,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from wolf_api.people.sharing import Sharing
 from wolf_api.push.devices import Devices
 from wolf_api.push.post import Post, deliver, over_https
 from wolf_api.sessions import Entry, LiveSession
 from wolf_contracts.api import Device, Notice, Topic
-from wolf_contracts.engine import PermissionRequest, Prompt, QuestionRequest, Text, TurnFinished
+from wolf_contracts.engine import (
+    ADMIN,
+    PermissionRequest,
+    Prompt,
+    QuestionRequest,
+    Text,
+    TurnFinished,
+)
 
 # As much as a phone shows of a notice, and well under what a push may carry.
 SHORT = 240
@@ -52,6 +60,8 @@ class _Held:
 class Herald:
     def __init__(self, devices: Devices, post: Post = over_https) -> None:
         self.devices, self._post = devices, post
+        # Who sees each session. None: everybody.
+        self.sharing: Sharing | None = None
         self._turns: dict[str, _Turn] = {}
         # How many pages show each session to somebody who is there.
         self._eyes = Counter[str]()
@@ -85,7 +95,7 @@ class Herald:
             return
         # An answer still owed is told, seen or not. Anything else, when nobody saw it.
         if session.info.waiting or (held.topic != "waiting" and time.monotonic() - held.at < idle):
-            self._tell(held.topic, held.notice)
+            self._tell(held.topic, held.notice, session)
 
     def greet(self, name: str, device: Device) -> None:
         """The first notice of a device: the proof that they reach it."""
@@ -123,10 +133,21 @@ class Herald:
         if self._eyes[session.id] > 0:
             self._held[session.id] = _Held(topic, notice, time.monotonic())
         else:
-            self._tell(topic, notice)
+            self._tell(topic, notice, session)
 
-    def _tell(self, topic: Topic, notice: Notice) -> None:
-        for name, device in self.devices.telling(topic, notice.session).items():
+    def _concerns(self, person: str, session: LiveSession | None) -> bool:
+        """The machine is the business of whoever runs it; a session, of those who opened it and
+        still see it."""
+        if session is None:
+            return person == ADMIN
+        if self.sharing is None:
+            return True
+        seen = self.sharing.sees(person, session.project, session.owner)
+        return seen and session.followed_by(person)
+
+    def _tell(self, topic: Topic, notice: Notice, session: LiveSession | None = None) -> None:
+        told = self.devices.telling(topic, notice.session, lambda one: self._concerns(one, session))
+        for name, device in told.items():
             self._send(name, device, notice)
 
     def _send(self, name: str, device: Device, notice: Notice) -> None:
