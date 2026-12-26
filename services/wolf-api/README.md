@@ -392,11 +392,14 @@ Without a login everybody is the administrator, and nothing below shows.
   also renames, archives, deletes and shares it. Only the administrator brings in
   or takes out people. What is not allowed answers 403.
 - **What the agent knows.** Once more than one person comes in, each prompt
-  reaches the engine under a line of who writes it: the administrator, the owner
-  of the project or a member of it. The transcript keeps the prompt as written. A
-  message of another session says whom that one works for, and a job who
-  scheduled it. A prompt that starts with `/` is a command of the engine and goes
-  as it is.
+  reaches the engine under the name of who writes it, in brackets. The first time
+  it also says what they are: the administrator, the owner of the project or a
+  member of it. That is said again only when it changes, or when the agent may no
+  longer know it: its context was compacted, the conversation went back, a turn
+  did not complete, or the API started again. The transcript keeps the prompt as
+  written. A message of another session says whom that one works for, and a job
+  who scheduled it. A prompt that starts with `/` is a command of the engine and
+  goes as it is.
 - **What is shared.** The Claude login and its limits, the browser of the server,
   and the board of the machine, which names every process but no session of
   somebody else.

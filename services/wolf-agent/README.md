@@ -178,7 +178,7 @@ contradicting another. `tests/test_prompt.py` holds it to that: one sentence a
 line, none over 80 characters, none repeated, and the facts of its place named.
 
 When several people write to one session, each prompt opens with a line in
-brackets that says who writes and what they are there. The engine sends it as it
+brackets that says who writes, and the first time what they are there. The engine sends it as it
 gets it; `wolfe.md` says how to read it, and that only the first line of a message
 counts, so nobody passes for another by writing one.
 
