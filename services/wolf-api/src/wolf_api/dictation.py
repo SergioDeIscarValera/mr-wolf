@@ -5,9 +5,8 @@ the person is done: the last `Transcript` follows, and the end.
 """
 
 import asyncio
-import contextlib
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, WebSocket
 
 from wolf_api.context import Me, Wolf, require_login
 from wolf_api.sessions import projects
@@ -71,11 +70,9 @@ async def dictation(socket: WebSocket, me: Me, wolf: Wolf) -> None:
     speech = Dictation(lambda sound: voice.hear(sound, words))
     taking = asyncio.create_task(_take(socket, speech))
     try:
-        # The person may be gone by the time there is something to tell.
-        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
-            # Up before the pace is set: the time it takes to start is not what hearing takes.
-            await voice.hear(b"")
-            await _tell(socket, speech, taking)
+        # Up before the pace is set: the time it takes to start is not what hearing takes.
+        await voice.hear(b"")
+        await _tell(socket, speech, taking)
     except VoiceError:
         await socket.close(VOICE_FAILED, "voice_failed")
     finally:
