@@ -1,12 +1,14 @@
 """A session's frames, folded into what it did: its turns, tools, files and pull requests."""
 
 import re
+from bisect import bisect_right
 from pathlib import PurePath
 from typing import Any, Literal, get_args
 
 from pydantic import BaseModel
 
 from wolf_contracts.api import FileTouch, PullRecord, SessionRecord, ToolUse, TurnRecord
+from wolf_contracts.engine import ADMIN
 
 WRITES, EDITS = {"Write"}, {"Edit", "MultiEdit", "NotebookEdit"}
 PULL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
@@ -24,6 +26,7 @@ class Asked(BaseModel):
     at: float
     sender: Sender
     tools: int = 0
+    person: str = ADMIN
 
 
 class Called(BaseModel):
@@ -47,22 +50,50 @@ class Folded(BaseModel):
     # Calls and errors, by `hour tool`; written and edited, by `hour extension`.
     tools: dict[str, list[int]] = {}
     files: dict[str, list[int]] = {}
+    # The engine sessions it ran on, and who had it work from each moment on.
+    engines: list[str] = []
+    askers: list[tuple[float, str]] = []
+    # Who said each prompt that waits behind the work, by its id: theirs once it is taken in.
+    waiting: dict[str, str] = {}
 
     def add(self, frame: dict[str, Any]) -> None:
         event, at = frame.get("event") or {}, frame.get("at")
         match event.get("type"):
             case "session.started":
                 self.model = event.get("model") or self.model
+                if (engine := event.get("session_id")) and engine not in self.engines:
+                    self.engines.append(engine)
             case "context" if event.get("parent") is None:
                 self.model = event.get("model") or self.model
-            case "prompt" if at is not None and self.asked is None:
-                self.asked = Asked(at=at, sender=_sender(event))
+            case "prompt" if at is not None:
+                self._ask(at, event)
+            case "prompt.taken" if at is not None:
+                if person := self.waiting.pop(str(event.get("prompt_id")), None):
+                    self._works_for(at, person)
             case "turn.finished" if at is not None and self.asked is not None:
                 self._finish(at, event.get("outcome"))
             case "tool.call" if at is not None:
                 self._call(hour_of(at), event)
             case "tool.result":
                 self._result(at, event)
+
+    def person_at(self, at: float) -> str:
+        """Who had it work at that moment."""
+        before = bisect_right(self.askers, at, key=lambda asker: asker[0])
+        return self.askers[before - 1][1] if before else ADMIN
+
+    def _ask(self, at: float, prompt: dict[str, Any]) -> None:
+        person = prompt.get("author") or ADMIN
+        if prompt.get("queued"):
+            self.waiting[str(prompt.get("id"))] = person
+        else:
+            self._works_for(at, person)
+        if self.asked is None:
+            self.asked = Asked(at=at, sender=_sender(prompt), person=person)
+
+    def _works_for(self, at: float, person: str) -> None:
+        if not self.askers or self.askers[-1][1] != person:
+            self.askers.append((at, person))
 
     def _finish(self, at: float, outcome: str | None) -> None:
         assert self.asked is not None
@@ -76,6 +107,7 @@ class Folded(BaseModel):
                 outcome=next((known for known in OUTCOMES if known == outcome), "failed"),
                 tools=self.asked.tools,
                 sender=self.asked.sender,
+                person=self.asked.person,
             )
         )
         self.asked = None

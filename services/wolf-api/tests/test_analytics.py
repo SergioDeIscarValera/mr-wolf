@@ -166,3 +166,25 @@ def test_the_route_serves_what_the_sessions_did(engine: FakeEngine, tmp_path: Pa
     assert served["sessions"] == [{"id": "s1", "project": "car", "title": "Clean it", "job": False}]
     assert [t["tokens"]["output"] for t in served["tokens"]] == [10]
     assert (data / "analytics.json").is_file()
+
+
+def test_a_reader_is_told_who_spends_and_not_on_what_they_do_not_reach(tmp_path: Path) -> None:
+    for name in ("car", "house", "secret"):
+        (tmp_path / name).mkdir()
+    engine = FakeEngine()
+    engine.spends = [
+        spend(tmp_path / name, output).model_copy(update={"person": person})
+        for name, output, person in (
+            ("car", 1, "mia"),
+            ("house", 10, "admin"),
+            ("secret", 100, "admin"),
+        )
+    ]
+    analyst = Analyst(engine, Settings(projects_root=tmp_path))
+    whole = asyncio.run(analyst.analytics())
+    told = asyncio.run(analyst.analytics(lambda project: project == "car"))
+    assert b"secret" in whole and b"secret" not in told and b"house" not in told
+    assert [
+        (one.project, one.person, one.tokens.output)
+        for one in Analytics.model_validate_json(told).tokens
+    ] == [("", "admin", 110), ("car", "mia", 1)]

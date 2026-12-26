@@ -368,9 +368,9 @@ async def end_processes(session_id: str, me: Me, wolf: Wolf) -> None:
 
 
 @router.get("/analytics", response_model=Analytics)
-async def analytics(wolf: Wolf, request: Request) -> Response:
+async def analytics(me: Me, wolf: Wolf, request: Request) -> Response:
     # A few hundred kilobytes of JSON, asked for every minute by a page that may be far away.
-    body = await wolf.analyst.analytics()
+    body = await wolf.analyst.analytics(lambda project: wolf.sharing.reaches(me, project))
     if "gzip" not in request.headers.get("accept-encoding", ""):
         return Response(body, media_type="application/json")
     return Response(
