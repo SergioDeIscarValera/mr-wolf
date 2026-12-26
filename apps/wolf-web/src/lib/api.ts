@@ -73,7 +73,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   access: () => call<Access>('GET', '/access'),
-  login: (password: string) => call<Access>('POST', '/login', { password }),
+  login: (password: string, email = '') => call<Access>('POST', '/login', { email, password }),
   logout: () => call<void>('POST', '/logout'),
   projects: () => call<Project[]>('GET', '/projects'),
   createProject: (name: string) => call<Project>('POST', '/projects', { name }),
