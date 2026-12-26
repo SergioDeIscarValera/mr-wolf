@@ -91,6 +91,10 @@ const en = {
   'confirm.remove.body':
     'They are out at once. Their projects, sessions and jobs become yours, and their temporary chats end. What they spent stays in the analytics.',
   'confirm.remove.action': 'Take them out',
+  'confirm.owner.title': 'Give {project} to {name}?',
+  'confirm.owner.body':
+    'From now on only they rename it, archive it, bin it or give it back. Your sessions and jobs in it become theirs, and so does what it spent before there were people. You stay as a member.',
+  'confirm.owner.action': 'Make them the owner',
   'people.admin': 'Administrator',
   'people.unknown': 'Somebody who left',
   'people.close': 'Close',
@@ -132,6 +136,7 @@ const en = {
   'share.email': 'E-mail of whoever you add',
   'share.add': 'Add',
   'share.owner': 'Owner',
+  'share.owner.make': 'Make {name} the owner of {project}',
   'share.remove': 'Take {name} out of {project}',
   'share.leave': 'Leave the project',
   'chat.label': 'Session in {project}',
@@ -538,6 +543,7 @@ const en = {
   'problem.person_not_found': 'That person is not here any more.',
   'problem.invitation_not_found': 'That invitation was used already, or is too old. Ask for another.',
   'problem.login_not_found': 'That browser is already out.',
+  'problem.not_a_member': 'Share the project with them first.',
   'problem.not_the_owner': 'Only whoever owns the project can do that.',
   'problem.not_the_admin': 'Only the administrator can do that.',
   'problem.no_login': 'Set a password for the server first, with ./wolf password.',
@@ -634,6 +640,10 @@ const es: Record<Key, string> = {
   'confirm.remove.body':
     'Sale en el acto. Sus proyectos, sesiones y tareas pasan a usted, y sus chats temporales se cierran. Lo que gastó sigue en la analítica.',
   'confirm.remove.action': 'Echar',
+  'confirm.owner.title': '¿Dar {project} a {name}?',
+  'confirm.owner.body':
+    'Desde ahora solo esa persona podrá renombrarlo, archivarlo, tirarlo o devolvérselo. Las sesiones y tareas que usted tiene en él pasan a ser suyas, y también lo que gastó antes de que hubiera personas. Usted sigue como miembro.',
+  'confirm.owner.action': 'Hacer dueño',
   'people.admin': 'Administrador',
   'people.unknown': 'Alguien que ya no está',
   'people.close': 'Cerrar',
@@ -675,6 +685,7 @@ const es: Record<Key, string> = {
   'share.email': 'Correo de quien añade',
   'share.add': 'Añadir',
   'share.owner': 'Propietario',
+  'share.owner.make': 'Hacer a {name} dueño de {project}',
   'share.remove': 'Quitar a {name} de {project}',
   'share.leave': 'Dejar el proyecto',
   'chat.label': 'Sesión en {project}',
@@ -1081,6 +1092,7 @@ const es: Record<Key, string> = {
   'problem.person_not_found': 'Esa persona ya no está aquí.',
   'problem.invitation_not_found': 'Esa invitación ya se usó, o es demasiado vieja. Pida otra.',
   'problem.login_not_found': 'Ese navegador ya está fuera.',
+  'problem.not_a_member': 'Comparta antes el proyecto con esa persona.',
   'problem.not_the_owner': 'Eso solo puede hacerlo el propietario del proyecto.',
   'problem.not_the_admin': 'Eso solo puede hacerlo el administrador.',
   'problem.no_login': 'Ponga antes una contraseña al servidor, con ./wolf password.',

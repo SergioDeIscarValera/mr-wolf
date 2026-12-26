@@ -43,6 +43,17 @@ test('the owner shares a project by e-mail, hands over the link of somebody new 
   expect(unshare).toHaveBeenCalledWith('car', 'm1')
 })
 
+test('the owner gives a project to a member, once asked', async () => {
+  const user = userEvent.setup()
+  const give = vi.spyOn(api, 'giveProject').mockResolvedValue({ ...CAR, owner: 'm1', members: ['admin'] })
+  as(WINSTON, <Share project={CAR} onClose={() => {}} />)
+  await user.click(screen.getByRole('button', { name: 'Make Mia Wallace the owner of car' }))
+  expect(await screen.findByText('Give car to Mia Wallace?')).toBeTruthy()
+  expect(give).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Make them the owner' }))
+  await waitFor(() => expect(give).toHaveBeenCalledWith('car', 'm1'))
+})
+
 test('a member sees whose the project is and may only leave it', async () => {
   const user = userEvent.setup()
   const unshare = vi.spyOn(api, 'unshare').mockResolvedValue()
@@ -50,7 +61,7 @@ test('a member sees whose the project is and may only leave it', async () => {
   as(MIA, <Share project={CAR} onClose={close} />)
   expect(screen.getByText(/It belongs to Winston/)).toBeTruthy()
   expect(screen.queryByRole('textbox')).toBeNull()
-  expect(screen.queryByRole('button', { name: /Take/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Take|Make/ })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Leave the project' }))
   await waitFor(() => expect(close).toHaveBeenCalled())
   expect(unshare).toHaveBeenCalledWith('car', 'm1')

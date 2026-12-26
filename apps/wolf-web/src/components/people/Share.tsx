@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { type Asking, Confirm } from '@/components/Confirm'
 import { Failure } from '@/components/Failure'
 import { AddressForm } from '@/components/people/AddressForm'
 import { InvitationLink } from '@/components/people/InvitationLink'
@@ -17,10 +18,18 @@ export function Share({ project, onClose }: { project: Project; onClose: () => v
   const { me, people, person } = usePeople()
   const { sending, error, send } = useSending()
   const [invitation, setInvitation] = useState<Invitation>()
+  const [asking, setAsking] = useState<Asking>()
   const { name, owner = '', members = [] } = project
   const mine = owner === me?.id
   const addable = people.filter(({ id, email, gone }) => email && !gone && id !== owner && !members.includes(id))
   const takeOut = (member: string, onDone: () => void) => void send(api.unshare(name, member), onDone)
+  const askGive = (member: string) =>
+    setAsking({
+      title: t('confirm.owner.title', { name: nameOf(person(member)), project: name }),
+      body: t('confirm.owner.body'),
+      action: t('confirm.owner.action'),
+      onConfirm: () => void send(api.giveProject(name, member), () => setInvitation(undefined)),
+    })
 
   return (
     <Window
@@ -40,18 +49,29 @@ export function Share({ project, onClose }: { project: Project; onClose: () => v
       {invitation && <InvitationLink key={invitation.token} invitation={invitation} />}
       <ul className="divide-y">
         <PersonLine person={person(owner)} note={t('share.owner')} />
-        {members.map((member) => (
-          <PersonLine key={member} person={person(member)}>
-            {mine && (
-              <RowButton
-                label={t('share.remove', { name: nameOf(person(member)), project: name })}
-                hint={t('share.remove', { name: nameOf(person(member)), project: name })}
-                icon="close"
-                onClick={() => takeOut(member, () => setInvitation((held) => (held?.person.id === member ? undefined : held)))}
-              />
-            )}
-          </PersonLine>
-        ))}
+        {members.map((member) => {
+          const whom = { name: nameOf(person(member)), project: name }
+          return (
+            <PersonLine key={member} person={person(member)}>
+              {mine && (
+                <>
+                  <RowButton
+                    label={t('share.owner.make', whom)}
+                    hint={t('share.owner.make', whom)}
+                    icon="crown"
+                    onClick={() => askGive(member)}
+                  />
+                  <RowButton
+                    label={t('share.remove', whom)}
+                    hint={t('share.remove', whom)}
+                    icon="close"
+                    onClick={() => takeOut(member, () => setInvitation((held) => (held?.person.id === member ? undefined : held)))}
+                  />
+                </>
+              )}
+            </PersonLine>
+          )
+        })}
       </ul>
       <Failure>{error?.message}</Failure>
       {me && !mine && (
@@ -59,6 +79,7 @@ export function Share({ project, onClose }: { project: Project; onClose: () => v
           {t('share.leave')}
         </Button>
       )}
+      <Confirm asking={asking} onDone={() => setAsking(undefined)} />
     </Window>
   )
 }
