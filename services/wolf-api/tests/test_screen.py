@@ -2395,8 +2395,17 @@ async def test_screen_a_project_shared_by_e_mail_is_there_for_whoever_takes_the_
             False,
         ]
 
+        # Whoever owns it gives it to her, and may leave it to her then.
+        await screen.press("by('nav button', 'Log out')")
+        await screen.write("asked('E-mail')", "wolf@example.com")
+        await screen.write("asked('Password')", secret)
+        await screen.enter()
         await screen.press("by('nav button', 'car')")
         await screen.press("by('button', 'Share car')")
         await screen.until(STILL)
+        await screen.press("by('button', 'Make Mia Wallace the owner of car')")
+        await screen.press("by('[role=alertdialog] button', 'Make them the owner')")
+        await screen.until("!!by('nav span', 'Shared by Mia Wallace')")
+        await screen.until("!document.querySelector('[role=alertdialog]')")
         await screen.press("by('button', 'Leave the project')")
-        await screen.until("!!by('nav li', 'No projects yet')")
+        await screen.until("!by('nav button', 'car') && !!by('nav button', 'house')")

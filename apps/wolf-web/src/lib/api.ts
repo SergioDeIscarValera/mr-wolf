@@ -99,6 +99,8 @@ export const api = {
     call<Shared>('POST', `/projects/${encodeURIComponent(project)}/members`, { email }),
   unshare: (project: string, person: string) =>
     call<void>('DELETE', `/projects/${encodeURIComponent(project)}/members/${person}`),
+  giveProject: (project: string, person: string) =>
+    call<Project>('PUT', `/projects/${encodeURIComponent(project)}/owner/${person}`),
   options: () => call<Options>('GET', '/options'),
   usage: () => call<UsageStatus>('GET', '/usage'),
   browserStatus: () => call<BrowserStatus>('GET', '/browser/status'),
