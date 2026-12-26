@@ -88,3 +88,14 @@ async def require_login(connection: HTTPConnection, wolf: Wolf) -> AsyncIterator
 
 # The person asking, by id.
 Me = Annotated[str, Depends(require_login)]
+
+
+def require_project(wolf: Context, person: str, project: str) -> None:
+    if not wolf.sharing.reaches(person, project):
+        raise ApiError(404, "project_not_found", f"No project {project}.")
+
+
+def require_owner(wolf: Context, person: str, project: str) -> None:
+    require_project(wolf, person, project)
+    if wolf.sharing.owner(project) != person:
+        raise ApiError(403, "not_the_owner", "Only whoever owns the project can do that.")

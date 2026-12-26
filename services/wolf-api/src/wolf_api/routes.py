@@ -9,7 +9,16 @@ from fastapi.responses import FileResponse
 
 from wolf_api import auth, closing, leftovers
 from wolf_api import projects as shelf
-from wolf_api.context import Context, Wolf, caller, require_login, token_of
+from wolf_api.context import (
+    Context,
+    Me,
+    Wolf,
+    caller,
+    require_login,
+    require_owner,
+    require_project,
+    token_of,
+)
 from wolf_api.errors import ApiError
 from wolf_api.sessions import LiveSession, spec_for
 from wolf_api.sessions import projects as projects_of
@@ -105,43 +114,59 @@ async def logout(request: Request, response: Response, wolf: Wolf) -> None:
     response.delete_cookie(auth.COOKIE, httponly=True, samesite="strict")
 
 
+def project_of(wolf: Context, name: str) -> Project:
+    return Project(
+        name=name,
+        archived=name in wolf.archive,
+        owner=wolf.sharing.owner(name),
+        members=wolf.sharing.members(name),
+    )
+
+
 @router.get("/projects")
-async def projects(wolf: Wolf) -> list[Project]:
+async def projects(me: Me, wolf: Wolf) -> list[Project]:
     names = projects_of(wolf.settings)
-    return [Project(name=name, archived=name in wolf.archive) for name in names]
+    return [project_of(wolf, name) for name in names if wolf.sharing.reaches(me, name)]
 
 
 @router.post("/projects", status_code=201)
-async def create_project(request: ProjectRequest, wolf: Wolf) -> Project:
+async def create_project(request: ProjectRequest, me: Me, wolf: Wolf) -> Project:
     shelf.create(wolf.settings, request.name)
+    wolf.sharing.take(request.name, me)
     wolf.changes.tell("projects")
-    return Project(name=request.name)
+    return project_of(wolf, request.name)
 
 
 @router.patch("/projects/{name}")
-async def change_project(name: str, change: ProjectChange, wolf: Wolf) -> Project:
+async def change_project(name: str, change: ProjectChange, me: Me, wolf: Wolf) -> Project:
+    require_owner(wolf, me, name)
     if change.name is not None:
         shelf.rename(wolf.settings, wolf.registry, wolf.jobs, wolf.archive, name, change.name)
+        wolf.sharing.moved(name, change.name)
         name = change.name
     if change.archived is not None:
         shelf.mark(wolf.settings, wolf.registry, wolf.archive, name, change.archived)
     wolf.changes.tell("projects")
-    return Project(name=name, archived=name in wolf.archive)
+    return project_of(wolf, name)
 
 
 @router.delete("/projects/{name}", status_code=204)
-async def discard_project(name: str, wolf: Wolf) -> None:
+async def discard_project(name: str, me: Me, wolf: Wolf) -> None:
+    require_owner(wolf, me, name)
     binned = await shelf.discard(wolf.settings, wolf.registry, wolf.jobs, wolf.archive, name)
+    wolf.sharing.forget(name)
     wolf.changes.tell("projects")
     log.info("project %s moved to %s", name, binned)
 
 
 @router.post("/sessions", status_code=201)
-async def open_session(request: SessionRequest, wolf: Wolf) -> SessionInfo:
+async def open_session(request: SessionRequest, me: Me, wolf: Wolf) -> SessionInfo:
+    if request.project is not None:
+        require_project(wolf, me, request.project)
     workspace = wolf.workspaces.make() if request.project is None else None
     try:
         spec = spec_for(wolf.settings, request, workspace)
-        session = LiveSession(request.project, spec, wolf.engine.open)
+        session = LiveSession(request.project, spec, wolf.engine.open, owner=me)
         await session.connect()
     except Exception:
         if workspace is not None:

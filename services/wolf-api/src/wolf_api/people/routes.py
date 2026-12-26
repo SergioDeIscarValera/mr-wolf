@@ -1,10 +1,11 @@
-"""How people come in and say who they are."""
+"""How people come in, say who they are and share their projects."""
 
 from fastapi import APIRouter, Depends, Request, Response
 
-from wolf_api.context import Context, Me, Wolf, require_login, token_of
+from wolf_api import closing
+from wolf_api.context import Context, Me, Wolf, require_login, require_owner, token_of
 from wolf_api.errors import ApiError
-from wolf_api.routes import let_in
+from wolf_api.routes import let_in, project_of
 from wolf_contracts.api import (
     Access,
     Address,
@@ -13,6 +14,7 @@ from wolf_contracts.api import (
     Joining,
     Person,
     PersonChange,
+    Shared,
     Ticket,
 )
 from wolf_contracts.engine import ADMIN
@@ -69,10 +71,21 @@ async def readmit(person: str, wolf: Wolf) -> Invitation:
 
 @router.delete("/people/{person}", status_code=204, dependencies=ADMIN_ONLY)
 async def remove(person: str, wolf: Wolf) -> None:
-    """They are out at once."""
+    """They are out at once. Their projects, sessions and jobs are the administrator's; their
+    temporary chats, nobody's."""
     wolf.people.remove(person)
     await wolf.logins.close_all(person)
-    wolf.changes.tell("people")
+    wolf.sharing.left(person)
+    wolf.jobs.hand_over(person, ADMIN)
+    for session in wolf.registry.all():
+        if session.owner != person:
+            continue
+        if session.project is None:
+            await closing.close(wolf, session.id)
+        else:
+            session.hand_over(ADMIN)
+    for what in ("people", "projects", "sessions"):
+        wolf.changes.tell(what)
 
 
 @router.patch("/me")
@@ -92,3 +105,31 @@ async def logins(me: Me, request: Request, wolf: Wolf) -> list[Entry]:
 @router.delete("/me/logins/{entry}", status_code=204)
 async def close(entry: str, me: Me, wolf: Wolf) -> None:
     await wolf.logins.close(me, entry)
+
+
+@router.post("/projects/{name}/members", status_code=201)
+async def share(name: str, address: Address, me: Me, wolf: Wolf) -> Shared:
+    """Shares a project with whoever has that address. The administrator also brings in people
+    who are new here."""
+    require_owner(wolf, me, name)
+    _with_login(wolf)
+    person, made = wolf.people.find(address.email), None
+    if person is None:
+        if me != ADMIN:
+            raise ApiError(404, "nobody_there", "Nobody here has that address.")
+        made = await invite(address, wolf)
+        person = made.person
+    wolf.sharing.share(name, person.id)
+    wolf.changes.tell("projects")
+    wolf.changes.tell("sessions")
+    return Shared(project=project_of(wolf, name), invitation=made)
+
+
+@router.delete("/projects/{name}/members/{person}", status_code=204)
+async def unshare(name: str, person: str, me: Me, wolf: Wolf) -> None:
+    """Whoever owns it takes anybody out; anybody else, only themselves."""
+    if person != me:
+        require_owner(wolf, me, name)
+    wolf.sharing.unshare(name, person)
+    wolf.changes.tell("projects")
+    wolf.changes.tell("sessions")
