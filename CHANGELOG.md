@@ -4,6 +4,17 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.24.3 (2026-12-26)
+
+The log speaks of real faults only.
+
+- **Whoever leaves is not a failure.** Leaving the dictation or the view of the
+  browser while it was still starting, or logging out meanwhile, could end in an
+  error in the log if the start then failed. Nobody lost anything by it, and now
+  it leaves none.
+- **The dictation hides nothing.** It used to swallow errors that had nothing to
+  do with somebody leaving. Those now reach the log.
+
 ## v0.24.2 (2026-12-26)
 
 Nobody misses a notice because their phone lost the network.
