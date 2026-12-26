@@ -166,9 +166,9 @@ def test_each_reply_counts_for_whoever_had_its_session_work_then(tmp_path: Path)
     assert Transcripts(root, kept).spending(ROOT) == spends
 
 
-def test_what_was_counted_before_there_were_people_is_the_administrators(tmp_path: Path) -> None:
+def test_what_was_counted_before_there_were_people_is_nobodys_yet(tmp_path: Path) -> None:
     kept = tmp_path / "spending.json"
     before = {"spent": {f"{HOUR} claude-opus-5-5 /srv/projects/my car": [1, 1, 10, 100, 20]}}
     kept.write_text(json.dumps({"gone.jsonl": before}))
     [spend] = Transcripts(tmp_path / "projects", kept).spending(ROOT)
-    assert (spend.cwd, spend.person, spend.tokens.output) == ("/srv/projects/my car", "admin", 10)
+    assert (spend.cwd, spend.person, spend.tokens.output) == ("/srv/projects/my car", "", 10)

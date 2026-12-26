@@ -277,8 +277,8 @@ class Spend(Message):
     model: str
     replies: int = Field(ge=0)
     tokens: Tokens
-    # Who asked for it, by id.
-    person: str = ADMIN
+    # Who asked for it, by id. Empty: nobody noted it, as before there were people.
+    person: str = ""
 
 
 class Prompt(Message):

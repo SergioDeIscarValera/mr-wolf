@@ -129,7 +129,7 @@ def create_app(
     herald.sharing = sharing
     registry.hearing = herald.hear
     archive = Archive(data / "archive.json" if data else None)
-    analyst = Analyst(engine, settings)
+    analyst = Analyst(engine, settings, sharing.owner)
     machine = Watch(lambda: _machine(settings), terminals.shells if terminals else dict)
     workspaces = Workspaces(engine, data / "temporary.json" if data else None)
     context = Context(

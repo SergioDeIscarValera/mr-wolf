@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
-from wolf_contracts.engine import ADMIN, Command, Effort, Event, ModelOption, Spend, UsageReported
+from wolf_contracts.engine import Command, Effort, Event, ModelOption, Spend, UsageReported
 
 # `ask`: every tool the settings do not allow waits for the person. `auto`: the engine
 # judges each one itself, runs what it finds safe and asks about the rest.
@@ -70,12 +70,13 @@ class Session(Protocol):
     async def close(self) -> None: ...
 
 
-# Who had an engine session work at a moment, in seconds since 1970: by its id, a person's id.
+# Who had an engine session work at a moment, in seconds since 1970: by its id, a person's id,
+# or nothing when it was not noted.
 type AskedBy = Callable[[str, float], str]
 
 
-def nobody_else(_session: str, _at: float) -> str:
-    return ADMIN
+def unnoted(_session: str, _at: float) -> str:
+    return ""
 
 
 class Engine(Protocol):
@@ -87,7 +88,7 @@ class Engine(Protocol):
 
     async def models(self) -> list[ModelOption]: ...
 
-    async def spending(self, under: Path, asked_by: AskedBy = nobody_else) -> list[Spend]:
+    async def spending(self, under: Path, asked_by: AskedBy = unnoted) -> list[Spend]:
         """The tokens its sessions in `under`, or below it, spent by hour, model and person."""
         ...
 

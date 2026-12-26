@@ -8,7 +8,6 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel
 
 from wolf_contracts.api import FileTouch, PullRecord, SessionRecord, ToolUse, TurnRecord
-from wolf_contracts.engine import ADMIN
 
 WRITES, EDITS = {"Write"}, {"Edit", "MultiEdit", "NotebookEdit"}
 PULL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
@@ -26,7 +25,7 @@ class Asked(BaseModel):
     at: float
     sender: Sender
     tools: int = 0
-    person: str = ADMIN
+    person: str = ""
 
 
 class Called(BaseModel):
@@ -68,7 +67,7 @@ class Folded(BaseModel):
             case "prompt" if at is not None:
                 self._ask(at, event)
             case "prompt.taken" if at is not None:
-                if person := self.waiting.pop(str(event.get("prompt_id")), None):
+                if (person := self.waiting.pop(str(event.get("prompt_id")), None)) is not None:
                     self._works_for(at, person)
             case "turn.finished" if at is not None and self.asked is not None:
                 self._finish(at, event.get("outcome"))
@@ -78,12 +77,12 @@ class Folded(BaseModel):
                 self._result(at, event)
 
     def person_at(self, at: float) -> str:
-        """Who had it work at that moment."""
+        """Who had it work at that moment, if it was noted."""
         before = bisect_right(self.askers, at, key=lambda asker: asker[0])
-        return self.askers[before - 1][1] if before else ADMIN
+        return self.askers[before - 1][1] if before else ""
 
     def _ask(self, at: float, prompt: dict[str, Any]) -> None:
-        person = prompt.get("author") or ADMIN
+        person = prompt.get("author") or ""
         if prompt.get("queued"):
             self.waiting[str(prompt.get("id"))] = person
         else:
