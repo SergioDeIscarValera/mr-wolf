@@ -41,11 +41,11 @@ which allows any use but the harmful ones it lists. The voice is nobody's: two
 of its presets blended into a deeper, brisker one, in `BLEND`. It reads words
 well and figures badly, so `spoken` writes every figure out first. Left alone
 it says one Spanish z in five as an s; `castilian` spells them so that it says
-one in fifty.
+one in twenty.
 
 ## What it takes
 
-On a Ryzen of eight cores with no graphics card, with four threads:
+On a Ryzen of eight cores with no graphics card. To hear, with four threads:
 
 | | |
 | --- | --- |
@@ -59,6 +59,20 @@ On a Ryzen of eight cores with no graphics card, with four threads:
 Of what else was measured there: Parakeet Redux had seven times the errors at
 the same size, the 100 MB FastConformer ten times, and Whisper large-v3-turbo
 took 3.4 s to hear 5 s.
+
+To speak, with two threads:
+
+| | |
+| --- | --- |
+| Disk | 140 MB, in the same place |
+| Memory | 0.3 GB while it is heard, 0.4 GB at most, none 15 s after |
+| To load | 0.6 s |
+| To say a sentence of 5 s | 1 s in Spanish |
+| Processor | 0.5 s for each second heard |
+
+One thread saves a quarter of the processor and leaves silences between the
+pieces. Five steps instead of eight save another, and one Spanish z in four is
+an s again. The weights unpacked save a twentieth and take 140 MB more.
 
 ## Where it breaks
 

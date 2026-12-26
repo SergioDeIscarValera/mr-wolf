@@ -156,12 +156,13 @@ async def test_voice_what_it_says_is_understood(
 async def test_voice_the_z_of_spain_is_not_heard_as_an_s(
     voice: Transcriber, speaker: Speaker
 ) -> None:
-    """Each of these is another word when it is said with an s."""
-    words = ["taza", "caza", "cocer", "ciervo", "cima", "zumo", "pozo", "cocido"]
+    """Each of these is another word when it is said with an s. No two readings are the same:
+    of the sixteen, fourteen are kept as a rule, and eight without the spelling of `castilian`."""
+    words = ["taza", "caza", "cocer", "ciervo", "cima", "zumo", "pozo", "cocido"] * 2
     said = [await speaker.say(f"He dicho {word}, señor.", "es") for word in words]
     heard = [_words(await voice.hear(_sound(io.BytesIO(one)))) for one in said]
     kept = [word for word, others in zip(words, heard, strict=True) if word in others]
-    assert len(kept) >= 6, heard
+    assert len(kept) >= 11, heard
 
 
 async def test_voice_it_speaks_well_before_the_listener_catches_up(speaker: Speaker) -> None:

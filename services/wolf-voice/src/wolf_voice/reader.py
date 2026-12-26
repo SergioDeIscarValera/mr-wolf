@@ -17,10 +17,12 @@ from wolf_voice.spoken import spoken
 
 # Past two, a thread costs the processor more than it saves the listener.
 THREADS = 2
-# With fewer, words lose their ends and a Spanish z slips into an s.
-STEPS = 8
+# Each step costs a tenth of the whole. With fewer than eight a Spanish z slips into an s.
+STEPS = {"en": 5, "es": 8}
 SPEED = 1.2
-# The model says half of the z of Spain as an s: it keeps to them when they are written in Greek.
+# Played this much slower a voice is deeper, so it is asked to speak that much faster.
+DEPTH = 0.94
+# The model says one z of Spain in five as an s: it keeps to them when they are written in Greek.
 LISPED = {"c": "θz", "z": "θθh"}
 LISP = re.compile(r"c(?=[eiéí])|z", re.IGNORECASE)
 # The voice of Mr. Wolf: the second and third male voices of the model, blended into one of his own.
@@ -84,17 +86,19 @@ def speaker() -> Answer:
         )
 
     def say(language: bytes, text: bytes) -> bytes:
-        words = spoken(text.decode(), language.decode())
+        tongue = language.decode()
+        words = spoken(text.decode(), tongue)
         if not words:
             return b""
-        if language == b"es":
+        if tongue == "es":
             words = castilian(words)
         how = sherpa_onnx.GenerationConfig()
-        how.num_steps, how.speed, how.extra = STEPS, SPEED, {"lang": language.decode()}
+        how.num_steps, how.speed, how.extra = STEPS[tongue], SPEED / DEPTH, {"lang": tongue}
         sound = speaking.generate(words, how)
-        samples = dressed(sound.samples, sound.sample_rate)
+        rate = int(sound.sample_rate * DEPTH)
+        samples = dressed(sound.samples, rate)
         with tempfile.NamedTemporaryFile(suffix=".wav") as file:
-            sherpa_onnx.write_wave(file.name, samples, sound.sample_rate)
+            sherpa_onnx.write_wave(file.name, samples, rate)
             return Path(file.name).read_bytes()
 
     return say

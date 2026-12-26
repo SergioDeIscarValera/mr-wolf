@@ -7,7 +7,7 @@ from wolf_voice.helper import Helper
 
 READER = (sys.executable, "-m", "wolf_voice.reader")
 # Longer than any piece takes to be heard, which is when the next one is asked for.
-IDLE = 30.0
+IDLE = 15.0
 
 
 class Speaker:
