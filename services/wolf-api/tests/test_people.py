@@ -1,4 +1,4 @@
-"""Who gets in."""
+"""Who gets in, what each one sees, and what is left of somebody who goes."""
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -70,6 +70,16 @@ def mia(admin: TestClient) -> TestClient:
     return joined(admin)[0]
 
 
+def names(client: TestClient) -> list[str]:
+    return [project["name"] for project in client.get("/projects").json()]
+
+
+def opened(client: TestClient, project: str | None) -> str:
+    made = client.post("/sessions", json={"project": project})
+    assert made.status_code == 201, made.text
+    return str(made.json()["id"])
+
+
 def code(response: Any) -> tuple[int, str]:
     return response.status_code, response.json()["code"]
 
@@ -121,6 +131,56 @@ def test_only_the_administrator_brings_people_in_and_out(
     assert code(admin.post("/people", json={"email": MIA})) == (409, "person_exists")
 
 
+def test_a_project_is_private_until_it_is_shared(admin: TestClient, mia: TestClient) -> None:
+    assert (names(admin), names(mia)) == (["car", "house"], [])
+    assert mia.post("/projects", json={"name": "dance"}).json()["owner"] != "admin"
+    assert (names(admin), names(mia)) == (["car", "house"], ["dance"])
+    shared = admin.post("/projects/car/members", json={"email": MIA}).json()
+    assert shared["invitation"] is None and len(shared["project"]["members"]) == 1
+    assert names(mia) == ["car", "dance"]
+    assert opened(mia, "car")
+
+
+def test_nobody_reaches_a_project_they_do_not_see(admin: TestClient, mia: TestClient) -> None:
+    for refused in (
+        mia.post("/sessions", json={"project": "car"}),
+        mia.patch("/projects/car", json={"name": "van"}),
+        mia.delete("/projects/car"),
+        mia.post("/projects/car/members", json={"email": MIA}),
+    ):
+        assert code(refused) == (404, "project_not_found")
+    admin.post("/projects/car/members", json={"email": MIA})
+    for refused in (
+        mia.patch("/projects/car", json={"archived": True}),
+        mia.delete("/projects/car"),
+        mia.post("/projects/car/members", json={"email": MIA}),
+        mia.delete("/projects/car/members/admin"),
+    ):
+        assert code(refused) == (403, "not_the_owner")
+
+
+def test_a_shared_project_stays_shared_under_its_new_name_and_not_under_the_old(
+    admin: TestClient, mia: TestClient
+) -> None:
+    admin.post("/projects/car/members", json={"email": MIA})
+    admin.patch("/projects/car", json={"name": "van"})
+    admin.post("/projects", json={"name": "car"})
+    assert names(mia) == ["van"]
+    admin.delete("/projects/van")
+    admin.post("/projects", json={"name": "van"})
+    assert names(mia) == []
+
+
+def test_sharing_with_an_address_that_is_new_invites_it(admin: TestClient, mia: TestClient) -> None:
+    jules = {"email": "jules@example.com"}
+    mia.post("/projects", json={"name": "dance"})
+    assert code(mia.post("/projects/dance/members", json=jules)) == (404, "nobody_there")
+    token = admin.post("/projects/car/members", json=jules).json()["invitation"]["token"]
+    theirs = browser(admin)
+    theirs.post("/join", json={"token": token, "name": "Jules", "password": HERS})
+    assert names(theirs) == ["car"]
+
+
 def test_a_browser_turned_away_is_out_at_once_with_what_it_had_open(
     admin: TestClient,
 ) -> None:
@@ -158,6 +218,40 @@ def test_a_new_password_asks_for_the_old_and_turns_the_other_browsers_away(
     assert code(mia.patch("/me", json=wanted)) == (403, "wrong_password")
     assert mia.patch("/me", json=wanted | {"current": HERS}).status_code == 200
     assert (mia.get("/projects").status_code, other.get("/projects").status_code) == (200, 401)
+
+
+def test_what_somebody_who_leaves_had_goes_to_the_administrator(admin: TestClient) -> None:
+    mia, person = joined(admin)
+    mia.post("/projects", json={"name": "dance"})
+    kept, chat = opened(mia, "dance"), opened(mia, None)
+    context = admin.app.state.context  # type: ignore[attr-defined]
+    context.jobs.create("dance", "Twist", "Practise.", "0 9 * * *", owner=person)
+
+    assert admin.delete(f"/people/{person}").status_code == 204
+    assert mia.get("/projects").status_code == 401
+    assert names(admin) == ["car", "dance", "house"]
+    assert [(one["id"], one["owner"]) for one in admin.get("/sessions").json()] == [(kept, "admin")]
+    assert chat not in {session.id for session in context.registry.all()}
+    assert [job["owner"] for job in admin.get("/jobs").json()] == ["admin"]
+    [gone] = [one for one in admin.get("/people").json() if one["id"] == person]
+    assert (gone["name"], gone["email"], gone["gone"]) == ("Mia", "", True)
+    assert joined(admin)[1] != person
+
+
+def test_everybody_is_told_apart_after_a_restart(
+    admin: TestClient, mia: TestClient, tmp_path: Path
+) -> None:
+    admin.post("/projects/car/members", json={"email": MIA})
+    session = opened(mia, "car")
+    settings = admin.app.state.context.settings  # type: ignore[attr-defined]
+    again = create_app(GuardedEngine(FakeEngine(), UsageGuard(limits={})), settings)
+    with TestClient(again) as second:
+        second.cookies.set(COOKIE, mia.cookies[COOKIE])
+        assert names(second) == ["car"]
+        assert [(one["id"], one["owner"]) for one in second.get("/sessions").json()] == [
+            (session, second.get("/access").json()["person"]["id"])
+        ]
+    assert (tmp_path / "data" / "people.db").stat().st_mode & 0o777 == 0o600
 
 
 def test_a_project_renamed_owes_nothing_to_one_that_had_its_name_before() -> None:
