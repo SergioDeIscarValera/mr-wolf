@@ -19,8 +19,13 @@ def app() -> ASGIApp:
     # An agent, a terminal or a browser started from here could print them, or send them away.
     for name in SECRETS:
         os.environ.pop(name, None)
-    spending = settings.data_dir / "spending.json" if settings.data_dir else None
+    data = settings.data_dir
+    claude = ClaudeEngine(
+        spending=data / "spending.json" if data else None,
+        records=data / "servers" if data else None,
+        eager=settings.eager_servers,
+    )
     guard = UsageGuard(limits=settings.limits, paced=settings.paced)
-    engine = GuardedEngine(ClaudeEngine(spending=spending), guard)
+    engine = GuardedEngine(claude, guard)
     api = create_app(engine, settings)
     return Site(api, settings.web_dist) if settings.web_dist else api
