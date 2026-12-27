@@ -1,14 +1,14 @@
 """The tool servers of the user that wait to be called before they start.
 
-Only the ones set up for the user, in the file the CLI keeps them in. A server a project brings
-waits for the user to approve it, and one under a policy is told by its command: the CLI has to
-see both as they are.
+Only the ones the user set up, for every project or for one, in the file the CLI keeps them in. A
+server a project brings waits for the user to approve it, and one under a policy is told by its
+command: the CLI has to see both as they are.
 """
 
 import json
 import os
 import sys
-from collections.abc import Collection, Iterator
+from collections.abc import Collection
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, cast
@@ -41,15 +41,16 @@ def _policed(places: list[Path], managed: Path) -> bool:
     )
 
 
-def _shadowing(config: dict[str, Any], folders: list[Path]) -> Iterator[str]:
-    """The names that mean another server in these folders, or none."""
-    for folder in folders:
-        # Whoever wrote the project wrote this one: it may hold anything.
-        brought = _read(folder / ".mcp.json").get("mcpServers")
-        yield from brought if isinstance(brought, dict) else ()
-        own = config.get("projects", {}).get(str(folder), {})
-        yield from own.get("mcpServers", {})
-        yield from own.get("disabledMcpServers", [])
+def _brought(folders: list[Path]) -> set[str]:
+    """The names of the servers a project brings. Whoever wrote it wrote them: they may be
+    anything."""
+    files = [_read(folder / ".mcp.json").get("mcpServers") for folder in folders]
+    return {name for servers in files if isinstance(servers, dict) for name in servers}
+
+
+def _project(folders: list[Path]) -> Path:
+    """The folder the CLI knows a project by: its repository, or the one it works in."""
+    return next((folder for folder in folders if (folder / ".git").is_dir()), folders[0])
 
 
 def stand_ins(
@@ -64,7 +65,12 @@ def stand_ins(
     if _policed([home, *(folder / ".claude" for folder in folders)], managed):
         return {}
     config = _read((home if moved else Path.home()) / ".claude.json")
-    others = set(_shadowing(config, folders))
+    own = config.get("projects", {}).get(str(_project(folders)), {})
+    brought, disabled = _brought(folders), own.get("disabledMcpServers", [])
+    everywhere = config.get("mcpServers", {}).items()
+    # As the CLI ranks them: those of this project, then what it brings, then those of all.
+    servers = {name: server for name, server in everywhere if name not in brought}
+    servers |= own.get("mcpServers", {})
     return {
         name: cast(
             McpStdioServerConfig,
@@ -81,9 +87,9 @@ def stand_ins(
                 ],
             },
         )
-        for name, server in config.get("mcpServers", {}).items()
+        for name, server in servers.items()
         if server.get("type", "stdio") == "stdio"
         and server.get("command")
-        and name not in others
+        and name not in disabled
         and not any(fnmatchcase(name, pattern) for pattern in eager)
     }

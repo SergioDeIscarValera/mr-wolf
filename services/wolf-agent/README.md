@@ -139,9 +139,10 @@ to the CLI and kept for the next session.
 
 - A record is of one command in one directory with the same variables, lasts a day
   and is readable by the user alone. With none, the server starts at once.
-- Only the servers set up for the user, in `.claude.json`, are stood in for. Those
-  of a project's `.mcp.json` wait for an approval that is not ours to give, and
-  those of a plugin are the plugin's. With any policy over the servers, by an
+- Only the servers the user set up in `.claude.json`, for every project or for one
+  (`claude mcp add`, with the scope `user` or `local`), are stood in for. Those of a
+  project's `.mcp.json` wait for an approval that is not ours to give, and those of
+  a plugin are the plugin's. With any policy over the servers, by an
   administrator or in the settings, all start as they are, for the CLI to judge.
 - A server that declares an `experimental` capability, as a channel does, may speak
   without being asked, and one of the 2026-07-28 revision is asked to as it opens:

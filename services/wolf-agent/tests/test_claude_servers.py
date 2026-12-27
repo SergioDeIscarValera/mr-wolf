@@ -25,6 +25,13 @@ class Machine:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(content))
 
+    def known(self, project: Path, **settings: Any) -> None:
+        """What the CLI keeps of a project beside the servers of the user."""
+        projects = {str(project): settings}
+        self.write(
+            self.home / ".claude.json", {"mcpServers": {"scale": SCALE}, "projects": projects}
+        )
+
     def stand_ins(self, *eager: str) -> dict[str, Any]:
         found = stand_ins(self.project, Path("/records"), eager, self.managed)
         return dict(found)
@@ -61,22 +68,30 @@ def test_a_remote_server_and_one_that_starts_with_the_session_are_left_alone(
 
 
 @pytest.mark.parametrize("folder", ["code", "code/app"])
-@pytest.mark.parametrize("how", ["project", "local", "disabled"])
-def test_a_name_that_means_something_else_in_the_project_is_left_alone(
-    machine: Machine, folder: str, how: str
+def test_a_server_the_project_brings_waits_for_its_approval(machine: Machine, folder: str) -> None:
+    machine.write(machine.home.parent / folder / ".mcp.json", {"mcpServers": {"scale": SCALE}})
+    assert machine.stand_ins() == {}
+
+
+@pytest.mark.parametrize(("repository", "known_by"), [(None, "code/app"), ("code", "code")])
+def test_a_server_the_user_set_up_for_one_project_comes_before_any_other(
+    machine: Machine, repository: str | None, known_by: str
 ) -> None:
-    place = machine.home.parent / folder
-    if how == "project":
-        machine.write(place / ".mcp.json", {"mcpServers": {"scale": SCALE}})
-    else:
-        key, value = {
-            "local": ("mcpServers", {"scale": SCALE}),
-            "disabled": ("disabledMcpServers", ["scale"]),
-        }[how]
-        machine.write(
-            machine.home / ".claude.json",
-            {"mcpServers": {"scale": SCALE}, "projects": {str(place): {key: value}}},
-        )
+    root = machine.home.parent
+    if repository:
+        (root / repository / ".git").mkdir()
+    machine.write(machine.project / ".mcp.json", {"mcpServers": {"scale": SCALE}})
+    machine.known(root / known_by, mcpServers={"scale": {"command": "their-scale"}})
+    assert machine.stand_ins()["scale"]["args"][-1] == "their-scale"
+
+
+def test_a_server_of_another_project_stays_there(machine: Machine) -> None:
+    machine.known(machine.project.parent, mcpServers={"ruler": {"command": "ruler"}})
+    assert list(machine.stand_ins()) == ["scale"]
+
+
+def test_a_server_turned_off_in_a_project_stays_off(machine: Machine) -> None:
+    machine.known(machine.project, disabledMcpServers=["scale"])
     assert machine.stand_ins() == {}
 
 
