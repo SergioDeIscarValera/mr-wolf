@@ -1,0 +1,278 @@
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from wolf_agent import stand_in
+
+# A tool server that notes each start and what it hears. What it lists and does is in its settings.
+SERVER = """
+import json, os, signal, sys
+from pathlib import Path
+
+here = Path(sys.argv[1])
+settings = json.loads((here / "settings.json").read_text())
+if settings.get("stubborn"):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+with (here / "starts").open("a") as starts:
+    starts.write(f"{os.getpid()}\\n")
+
+def say(**message):
+    print(json.dumps({"jsonrpc": "2.0", **message}), flush=True)
+
+held = []
+for line in sys.stdin:
+    message = json.loads(line)
+    with (here / "heard").open("a") as heard:
+        heard.write(message.get("method", "an answer") + "\\n")
+    match message.get("method"):
+        case "initialize":
+            say(id=message["id"], result={"capabilities": settings["capabilities"]})
+        case "notifications/initialized" if settings.get("asks"):
+            say(id="roots", method="roots/list")
+        case None:
+            settings["asks"] = False
+            for call in held:
+                say(id=call["id"], result={"echo": call["params"]})
+        case "tools/call" if settings.get("asks"):
+            held.append(message)
+        case "tools/list":
+            say(id=message["id"], result={"tools": settings["tools"]})
+        case "tools/call":
+            say(id=message["id"], result={"echo": message["params"]})
+"""
+STANDING_IN = (sys.executable, "-I", "-S", stand_in.__file__)
+OPENING: list[dict[str, Any]] = [
+    {"id": 0, "method": "initialize", "params": {"clientInfo": {"name": "cli"}}},
+    {"method": "notifications/initialized"},
+    {"id": 1, "method": "tools/list"},
+]
+CALL: dict[str, Any] = {"id": 2, "method": "tools/call", "params": {"name": "weigh"}}
+
+
+class Setup:
+    """A server, and the sessions that open it through what stands in for it."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory, self.records = directory, directory / "records"
+        self.script = directory / "server.py"
+        self.script.write_text(SERVER)
+        self.running: list[subprocess.Popen[bytes]] = []
+        self.serve()
+
+    def serve(self, *tools: str, capabilities: dict[str, Any] | None = None, **does: bool) -> None:
+        settings = {"tools": tools or ["weigh"], "capabilities": capabilities or {}, **does}
+        (self.directory / "settings.json").write_text(json.dumps(settings))
+
+    def open(self, **variables: str) -> Session:
+        process = subprocess.Popen(  # noqa: S603
+            [*STANDING_IN, str(self.records), sys.executable, "-I", self.script, self.directory],
+            env={**os.environ, **variables},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        self.running.append(process)
+        return Session(process)
+
+    @property
+    def starts(self) -> list[int]:
+        noted = self.directory / "starts"
+        return [int(line) for line in noted.read_text().split()] if noted.exists() else []
+
+    @property
+    def heard(self) -> list[str]:
+        return (self.directory / "heard").read_text().splitlines()
+
+
+class Session:
+    def __init__(self, process: subprocess.Popen[bytes]) -> None:
+        self.process = process
+
+    def say(self, *messages: dict[str, Any]) -> None:
+        assert self.process.stdin
+        for message in messages:
+            self.process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n")
+        self.process.stdin.flush()
+
+    def hears(self, count: int = 1) -> list[dict[str, Any]]:
+        assert self.process.stdout
+        return [json.loads(self.process.stdout.readline()) for _ in range(count)]
+
+    def leaves(self) -> bytes:
+        """Hangs up and returns whatever else was said."""
+        return self.process.communicate(timeout=10)[0]
+
+
+@pytest.fixture
+def setup(tmp_path: Path) -> Iterator[Setup]:
+    setup = Setup(tmp_path)
+    yield setup
+    for process in setup.running:
+        process.kill()
+        process.communicate()
+
+
+def opened(setup: Setup, **variables: str) -> Session:
+    session = setup.open(**variables)
+    session.say(*OPENING)
+    return session
+
+
+def test_a_session_that_calls_nothing_hears_the_same_and_starts_no_server(setup: Setup) -> None:
+    first = opened(setup)
+    said = first.hears(2)
+    assert first.leaves() == b""
+
+    second = opened(setup)
+
+    assert second.hears(2) == said
+    assert second.leaves() == b""
+    assert len(setup.starts) == 1
+
+
+def test_a_call_starts_the_server_which_hears_the_whole_session_in_order(setup: Setup) -> None:
+    opened(setup).leaves()
+    (setup.directory / "heard").unlink()
+    session = opened(setup)
+    session.hears(2)
+
+    session.say(CALL)
+
+    assert session.hears() == [{"jsonrpc": "2.0", "id": 2, "result": {"echo": CALL["params"]}}]
+    assert setup.heard == [message["method"] for message in [*OPENING, CALL]]
+    assert session.leaves() == b""
+
+
+def test_a_list_that_changed_is_told_and_is_what_the_next_session_hears(setup: Setup) -> None:
+    opened(setup).leaves()
+    setup.serve("weigh", "measure")
+    session = opened(setup)
+    session.hears(2)
+
+    session.say(CALL)
+
+    assert session.hears(2)[0]["method"] == "notifications/tools/list_changed"
+    session.leaves()
+    assert opened(setup).hears(2)[1]["result"] == {"tools": ["weigh", "measure"]}
+    assert len(setup.starts) == 2
+
+
+def test_a_server_that_asks_as_it_starts_gets_its_answer(setup: Setup) -> None:
+    opened(setup).leaves()
+    setup.serve(asks=True)
+    session = opened(setup)
+    session.hears(2)
+
+    session.say(CALL)
+    assert session.hears()[0]["method"] == "roots/list"
+    session.say({"id": "roots", "result": {"roots": []}})
+
+    assert session.hears()[0]["id"] == 2
+
+
+def test_more_than_a_pipe_holds_goes_both_ways(setup: Setup) -> None:
+    session = opened(setup)
+    session.hears(2)
+    heavy = {**CALL, "params": {"text": "x" * 1_000_000}}
+
+    # As the CLI does: it reads while it writes.
+    with ThreadPoolExecutor(1) as speaking:
+        speaking.submit(session.say, heavy, heavy, heavy)
+        said = session.hears(3)
+
+    assert all(answer["result"]["echo"] == heavy["params"] for answer in said)
+
+
+def test_a_server_that_may_speak_first_starts_with_every_session(setup: Setup) -> None:
+    setup.serve(capabilities={"experimental": {"claude/channel": {}}})
+    for _ in range(2):
+        opened(setup).leaves()
+    assert len(setup.starts) == 2
+
+
+def a_day_later(record: Path) -> None:
+    os.utime(record, (0, time.time() - stand_in.FRESH - 1))
+
+
+def cut_short(record: Path) -> None:
+    record.write_text("{")
+
+
+@pytest.mark.parametrize("spoil", [a_day_later, cut_short])
+def test_a_record_that_cannot_be_trusted_starts_the_server(
+    setup: Setup, spoil: Callable[[Path], None]
+) -> None:
+    opened(setup).leaves()
+    (record,) = setup.records.iterdir()
+    spoil(record)
+    opened(setup).leaves()
+    assert len(setup.starts) == 2
+
+
+def test_the_same_command_with_other_variables_is_another_server(setup: Setup) -> None:
+    opened(setup, API_TOKEN="one").leaves()  # noqa: S106
+    opened(setup, API_TOKEN="two").leaves()  # noqa: S106
+    assert len(setup.starts) == 2
+
+
+def test_the_variables_of_a_session_do_not_make_another_server(setup: Setup) -> None:
+    opened(setup, CLAUDE_CODE_SESSION_ID="one", WOLF_SESSION="1").leaves()
+    opened(setup, CLAUDE_CODE_SESSION_ID="two", WOLF_SESSION="2").leaves()
+    assert len(setup.starts) == 1
+
+
+def test_only_the_user_reads_the_records(setup: Setup) -> None:
+    opened(setup, API_TOKEN="secret-value").leaves()  # noqa: S106
+    (record,) = setup.records.iterdir()
+    assert (setup.records.stat().st_mode & 0o777, record.stat().st_mode & 0o777) == (0o700, 0o600)
+    assert "secret-value" not in record.read_text() + record.name
+
+
+def test_a_server_that_no_longer_starts_fails_and_is_asked_again(setup: Setup) -> None:
+    opened(setup).leaves()
+    setup.script.unlink()
+    session = opened(setup)
+    session.hears(2)
+
+    session.say(CALL)
+
+    assert session.leaves() == b""
+    assert session.process.returncode != 0
+    assert not list(setup.records.iterdir())
+
+
+def test_a_command_that_is_not_there_says_so(tmp_path: Path) -> None:
+    session = Session(
+        subprocess.Popen(  # noqa: S603
+            [*STANDING_IN, str(tmp_path), "no-such-server"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    )
+    session.say(*OPENING)
+    _, complaint = session.process.communicate(timeout=10)
+    assert b"no-such-server: No such file or directory" in complaint
+    assert session.process.returncode == 1
+
+
+def test_a_server_that_will_not_end_goes_with_its_session(setup: Setup) -> None:
+    setup.serve(stubborn=True)
+    session = opened(setup)
+    session.hears(2)
+
+    session.process.send_signal(signal.SIGTERM)
+
+    session.process.wait(timeout=5)
+    (server,) = setup.starts
+    with pytest.raises(ProcessLookupError):
+        os.kill(server, 0)
