@@ -150,6 +150,8 @@ def test_the_route_serves_what_the_sessions_did(engine: FakeEngine, tmp_path: Pa
     frames = [
         {"seq": 1, "event": {"type": "prompt", "text": "Clean the car."}, "at": HOUR},
         {"seq": 2, "event": {"type": "turn.finished", "outcome": "completed"}, "at": HOUR + 9},
+        {"seq": 3, "event": {"type": "prompt", "text": "- Wax it", "restart": True}, "at": HOUR},
+        {"seq": 4, "event": {"type": "turn.finished", "outcome": "completed"}, "at": HOUR + 5},
     ]
     (journal / "frames.jsonl").write_text("".join(json.dumps(f) + "\n" for f in frames))
     engine.spends = [spend(root / "car", 10)]
@@ -161,7 +163,8 @@ def test_the_route_serves_what_the_sessions_did(engine: FakeEngine, tmp_path: Pa
     assert response.headers["content-encoding"] == "gzip"
     assert "content-encoding" not in plain.headers and plain.json() == served
     assert [(t["session"], t["seconds"], t["sender"]) for t in served["turns"]] == [
-        ("s1", 9, "person")
+        ("s1", 9, "person"),
+        ("s1", 5, "restart"),
     ]
     assert served["sessions"] == [{"id": "s1", "project": "car", "title": "Clean it", "job": False}]
     assert [t["tokens"]["output"] for t in served["tokens"]] == [10]

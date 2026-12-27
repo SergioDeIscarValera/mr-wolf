@@ -181,7 +181,7 @@ export interface TurnRecord {
   seconds: number;
   outcome: "completed" | "cancelled" | "failed" | "refused";
   tools: number;
-  sender: "person" | "job" | "session";
+  sender: "person" | "job" | "session" | "restart";
   person?: string;
 }
 /**

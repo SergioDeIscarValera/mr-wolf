@@ -12,7 +12,7 @@ from wolf_contracts.api import FileTouch, PullRecord, SessionRecord, ToolUse, Tu
 WRITES, EDITS = {"Write"}, {"Edit", "MultiEdit", "NotebookEdit"}
 PULL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 
-type Sender = Literal["person", "job", "session"]
+type Sender = Literal["person", "job", "session", "restart"]
 type Outcome = Literal["completed", "cancelled", "failed", "refused"]
 OUTCOMES: tuple[Outcome, ...] = get_args(Outcome.__value__)
 
@@ -151,6 +151,8 @@ class Folded(BaseModel):
 def _sender(prompt: dict[str, Any]) -> Sender:
     if prompt.get("job"):
         return "job"
+    if prompt.get("restart"):
+        return "restart"
     return "session" if prompt.get("sender") else "person"
 
 

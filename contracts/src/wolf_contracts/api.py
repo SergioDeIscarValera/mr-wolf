@@ -515,7 +515,7 @@ class TurnRecord(Message):
     seconds: float = Field(ge=0)
     outcome: Literal["completed", "cancelled", "failed", "refused"]
     tools: int = Field(ge=0)
-    sender: Literal["person", "job", "session"]
+    sender: Literal["person", "job", "session", "restart"]
     # The person behind it, by id. Empty: nobody noted it, as before there were people.
     person: str = ""
 
