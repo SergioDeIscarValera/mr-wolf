@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { SessionPanel } from '@/components/SessionPanel'
+import { TaskList } from '@/components/Tasks'
 import type { Frame } from '@/contracts.gen'
 import { transcript } from '@/lib/transcript'
 
@@ -62,4 +63,33 @@ test('the detail of a sub-agent sums up its time, context left, tokens and tools
   const facts = within(screen.getAllByRole('list')[0]).getAllByRole('listitem')
   expect(facts.slice(0, 3).map((fact) => fact.textContent)).toEqual(['1m 10s', '75%left', '50K tokens'])
   expect(within(facts[3]).getByText('Tools used: 3')).toBeTruthy()
+})
+
+test('a session of a thousand tasks draws the first of them, and more as the end of the list comes near', () => {
+  let near: (seen: { isIntersecting: boolean }[]) => void = () => {}
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(seen: typeof near) {
+        near = seen
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  const tasks = Array.from({ length: 1000 }, (_, at) => ({
+    id: `t${at}`,
+    kind: 'command' as const,
+    description: `Task ${at}`,
+    agent: '',
+    activity: '',
+    tokens: 0,
+    tools: 0,
+    summary: '',
+  }))
+  render(<TaskList tasks={tasks} gauges={{}} onOpen={vi.fn()} />)
+  expect(screen.getAllByText(/^Task \d+$/)).toHaveLength(30)
+  act(() => near([{ isIntersecting: true }]))
+  expect(screen.getAllByText(/^Task \d+$/)).toHaveLength(60)
+  vi.unstubAllGlobals()
 })

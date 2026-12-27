@@ -1,8 +1,10 @@
+import { type ComponentProps, memo } from 'react'
 import { ContextLeft } from '@/components/ContextLeft'
 import { Elapsed } from '@/components/Elapsed'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { TranscriptItem } from '@/components/TranscriptItem'
+import { usePaged } from '@/hooks/usePaged'
 import { useWhole } from '@/hooks/useWhole'
 import { language, t } from '@/lib/i18n'
 import { modelLabel } from '@/lib/options'
@@ -43,6 +45,17 @@ function Mark({ task, className }: { task: Task; className?: string }) {
 
 const icon = (task: Task) => (task.kind === 'agent' ? 'smart_toy' : 'terminal')
 
+function Further(button: ComponentProps<'button'>) {
+  return (
+    <button
+      className="w-full rounded-md px-3 py-1 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      {...button}
+    >
+      {t('tasks.more')}
+    </button>
+  )
+}
+
 interface ListProps {
   tasks: Task[]
   gauges: Record<string, Gauge>
@@ -50,11 +63,12 @@ interface ListProps {
 }
 
 /** The work the agent set going beside its turn: one card each, that opens what it does. */
-export function TaskList({ tasks, gauges, onOpen }: ListProps) {
+export const TaskList = memo(function TaskList({ tasks, gauges, onOpen }: ListProps) {
+  const { drawn, more } = usePaged(ordered(tasks))
   if (tasks.length === 0) return <p className="text-xs text-muted-foreground">{t('tasks.none')}</p>
   return (
     <ul className="flex flex-col gap-2">
-      {ordered(tasks).map((task) => {
+      {drawn.map((task) => {
         const gauge = task.call ? gauges[task.call] : undefined
         const latest = task.outcome ? task.summary : task.activity
         return (
@@ -84,9 +98,14 @@ export function TaskList({ tasks, gauges, onOpen }: ListProps) {
           </li>
         )
       })}
+      {more && (
+        <li>
+          <Further {...more} />
+        </li>
+      )}
     </ul>
   )
-}
+})
 
 interface CallProps {
   task: Task
@@ -146,6 +165,7 @@ interface DetailProps {
 
 /** One task up close: what it was asked, where it is, and, for a sub-agent, all it does. */
 export function TaskDetail({ session, task, gauge, call, said, onBack, onClose }: DetailProps) {
+  const { drawn, more } = usePaged(said)
   return (
     <>
       <header className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
@@ -187,9 +207,10 @@ export function TaskDetail({ session, task, gauge, call, said, onBack, onClose }
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         {call?.kind === 'tool' && <Asked session={session} work={call} />}
-        {said.map((item) => (
+        {drawn.map((item) => (
           <TranscriptItem key={item.seq} session={session} item={item} answered={false} onAnswer={none} onReply={none} />
         ))}
+        {more && <Further {...more} />}
         {task.kind !== 'agent' && task.summary && <p className="text-xs text-muted-foreground">{task.summary}</p>}
         {!task.outcome && task.activity && (
           <p className="flex items-center gap-2 text-xs text-muted-foreground">

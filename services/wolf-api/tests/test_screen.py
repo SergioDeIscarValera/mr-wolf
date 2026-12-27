@@ -420,6 +420,30 @@ async def test_screen_a_long_session_says_it_is_loading_and_never_that_it_is_emp
         assert await screen.js("!by('[role=status]', 'Loading the conversation')")
 
 
+async def test_screen_the_panel_of_a_long_session_opens_at_once_and_reaches_its_first_task(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        done = [
+            event
+            for n in range(1500)
+            for event in (
+                wire.TaskStarted(task_id=f"t{n}", kind="command", description=f"Wash {n} is on"),
+                wire.TaskFinished(task_id=f"t{n}", outcome="completed", summary="Clean."),
+            )
+        ]
+        await stage.session(*done)
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await stage.open()
+        await screen.press("by('button', 'Show the panel of this session')")
+        await screen.until("!!by('aside button', 'Wash 1499 is on')")
+        # All of them at once froze a phone for seconds.
+        assert await screen.js("document.querySelectorAll('aside li').length") < 100
+        down = "document.querySelector('aside').scrollTop = 1e9"
+        await screen.until(f"({down}, !!by('aside button', 'Wash 0 is on'))")
+
+
 async def test_screen_the_output_of_a_tool_arrives_whole_only_once_it_is_opened(
     tmp_path: Path,
 ) -> None:
