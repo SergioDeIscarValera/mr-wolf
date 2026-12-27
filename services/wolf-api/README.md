@@ -146,6 +146,7 @@ take it skips the ones it missed.
 | `closing` | How a session ends for good, and the temporary chats nobody came back to |
 | `workspaces` | `Workspaces`: the directories temporary chats work in, made and erased |
 | `schedule`, `jobs` | When a schedule is next due, and `Jobs`: the jobs of the deployment, in one file |
+| `aftermath` | What a restart leaves to do: a turn for each session whose work it cut |
 | `runs` | What makes a job happen: a new session for each run that is due |
 | `browser` | `ManagedBrowser`: the browser of this machine, started on a profile of its own, reached over the DevTools protocol and closed when idle |
 | `cdp` | `Cdp`: one connection of the DevTools protocol, to the browser or to one of its pages |
@@ -194,6 +195,14 @@ After a restart every session is back, idle, with its transcript. Its engine
 session is not started until the next prompt, and then it resumes the one the
 last `session.started` named, so the agent remembers. A turn the restart cut
 ends in the transcript as `failed`. Closing a session deletes its directory.
+
+What an agent leaves running, a sub-agent or a command, ends with the service
+too, and no turn is there to say so. The journal knows it: a task with no end
+since the last `session.started`. It is ended there as `stopped`, and `aftermath`
+gives its session a turn with nobody asking, a `prompt` marked `restart` that names
+what was lost, so the agent sees what was left halfway and starts it again.
+An archived session gets none, nor one told less than an hour ago: work that
+brings the service down would otherwise start itself again each time.
 
 ## Temporary chats
 
@@ -444,7 +453,10 @@ read, or that does not match its key, is logged and the last good one stays.
   directory of the machine, as those of any session do. Without
   `WOLF_DATA_DIR`, its own directory stays there too.
 - A turn running when the process stops is lost: what the agent was doing is
-  not picked up, only ended in the transcript.
+  not picked up, only ended in the transcript, unless it had left something
+  running: then its session is told, and may take it up.
+- A second restart while the sessions are still being told, seconds after the
+  first, leaves those that were not without their notice.
 - A session whose project directory is gone is not brought back. Its files
   stay on disk and a warning is logged.
 - The journal is written inside the event loop, a line at a time. Fine for a

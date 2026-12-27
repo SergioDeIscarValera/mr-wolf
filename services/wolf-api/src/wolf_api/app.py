@@ -11,7 +11,19 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from wolf_agent.guarded import GuardedEngine
-from wolf_api import closing, console, dictation, errors, memory, routes, runs, speech, stream, view
+from wolf_api import (
+    aftermath,
+    closing,
+    console,
+    dictation,
+    errors,
+    memory,
+    routes,
+    runs,
+    speech,
+    stream,
+    view,
+)
 from wolf_api.analytics.analyst import Analyst
 from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
@@ -182,6 +194,7 @@ def create_app(
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
         resting = asyncio.create_task(_rest(context, settings.idle_seconds))
         tasks = [watch, resting, asyncio.create_task(runs.watch(context))]
+        tasks.append(asyncio.create_task(aftermath.tell(context)))
         kept_on = [settings.projects_root, *([settings.data_dir] if settings.data_dir else [])]
         tasks.append(asyncio.create_task(herald.watch(*kept_on)))
         if browser is not None:
