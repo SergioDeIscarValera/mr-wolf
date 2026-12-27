@@ -126,6 +126,29 @@ what was done or why not. The engine keeps no job and runs none: whoever
 holds the sessions does, and a job that comes due reaches a new session as a
 `prompt`.
 
+## Tool servers
+
+The CLI starts every stdio MCP server of its user with each session, and a session
+that calls none pays for them all: one Python server is 60 MB and half a second
+of CPU. Given a directory, `ClaudeEngine(records=...)` puts `wolf_agent/stand_in.py`
+in the place of each, a process of some 5 MB that knows what the server said the last
+time. It answers with that what a session opens with, so the model reads the same,
+byte for byte, and starts the server at the first call, which waits for it. From
+there on it carries what the two say. A list that turns out to be another is told
+to the CLI and kept for the next session.
+
+- A record is of one command in one directory with the same variables, lasts a day
+  and is readable by the user alone. With none, the server starts at once.
+- Only the servers set up for the user, in `.claude.json`, are stood in for. Those
+  of a project's `.mcp.json` wait for an approval that is not ours to give, and
+  those of a plugin are the plugin's. With any policy over the servers, by an
+  administrator or in the settings, all start as they are, for the CLI to judge.
+- A server that declares an `experimental` capability, as a channel does, may speak
+  without being asked, and one of the 2026-07-28 revision is asked to as it opens:
+  both start with the session.
+- One that does something just by being up, such as serving a page, belongs in
+  `ClaudeEngine(eager=...)`.
+
 ## Usage limits
 
 `GuardedEngine` wraps any engine and holds it to a share of the account:
