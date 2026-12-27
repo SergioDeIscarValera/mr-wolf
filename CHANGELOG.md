@@ -4,6 +4,17 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.25.1 (2026-12-27)
+
+A restart no longer waits for an open page to say goodbye.
+
+- **Back sooner after an update.** A browser with Mr. Wolf open, or a phone out of
+  reach, could hold the stop of the service for up to 5 seconds. It now takes about
+  1. The requests under way keep their 5 seconds. The update that brings this still
+  stops the old way.
+- **One false alarm less.** That wait left an error about 0 running tasks in the
+  log, with nothing broken.
+
 ## v0.25.0 (2026-12-27)
 
 An update no longer cuts the work a session left in the background.
