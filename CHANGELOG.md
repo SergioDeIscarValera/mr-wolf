@@ -4,6 +4,27 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.26.0 (2026-12-27)
+
+A session no longer holds the tool servers it does not use.
+
+- **Lighter sessions.** The Claude CLI starts every local MCP server you set up with
+  each session, and most sessions call none. Now a small process of 5 to 8 MB takes
+  its place and starts the server at the first call. On a machine with one such
+  server, a session at rest went from 113 to 48 MB. With no local MCP server there is
+  nothing to save.
+- **What it costs.** The first call to a server waits for it to start, about half a
+  second, once each time the session wakes. Once a day, a server starts with the first
+  session of a project, to learn what it offers.
+- **Which servers.** Those you added for yourself, in every project or in one. Those of
+  a project's `.mcp.json`, those of a plugin, remote ones, and all of them where an MCP
+  policy exists start as before.
+- **`WOLF_EAGER_SERVERS`** names the servers that must start with every session, for one
+  that works just by being up. `*` is all of them, which turns this off.
+- **An update that waits stays small.** `./wolf update --later` gained memory for as
+  long as it waited for a session, up to about 450 MB in six hours. It now stays at 23.
+  This starts with the update after this one.
+
 ## v0.25.2 (2026-12-27)
 
 Health tells a session at work in the background from an idle one.
