@@ -34,17 +34,23 @@ OPENING = {DISCOVER, "initialize", *LISTS}
 FRESH = 24 * 3600
 # How long, in seconds, a server has to end by itself: less than the CLI gives this process.
 ENDING = 0.4
-# The variables that tell a process which session it is in: they change nothing of a server.
-OF_THE_SESSION = ("CLAUDE_CODE_", "AI_AGENT", "WOLF_SESSION")
+# The variables that tell a process which session it is in, and which start of the service:
+# they change nothing of a server.
+PASSING = (
+    "CLAUDE_CODE_",
+    "AI_AGENT",
+    "WOLF_SESSION",
+    "INVOCATION_ID",
+    "JOURNAL_STREAM",
+    "SYSTEMD_EXEC_PID",
+)
 CLIENT_IN, CLIENT_OUT = 0, 1
 CHUNK = 1 << 16
 
 
 def identity(command: list[str]) -> str:
     """Names a server by all that may change what it says. A digest: variables hold secrets."""
-    variables = sorted(
-        pair for pair in os.environ.items() if not pair[0].startswith(OF_THE_SESSION)
-    )
+    variables = sorted(pair for pair in os.environ.items() if not pair[0].startswith(PASSING))
     return sha256(json.dumps([command, os.getcwd(), variables]).encode()).hexdigest()
 
 

@@ -224,9 +224,12 @@ def test_the_same_command_with_other_variables_is_another_server(setup: Setup) -
     assert len(setup.starts) == 2
 
 
-def test_the_variables_of_a_session_do_not_make_another_server(setup: Setup) -> None:
-    opened(setup, CLAUDE_CODE_SESSION_ID="one", WOLF_SESSION="1").leaves()
-    opened(setup, CLAUDE_CODE_SESSION_ID="two", WOLF_SESSION="2").leaves()
+@pytest.mark.parametrize("name", ["CLAUDE_CODE_SESSION_ID", "WOLF_SESSION", "INVOCATION_ID"])
+def test_another_session_or_a_restart_of_the_service_makes_no_other_server(
+    setup: Setup, name: str
+) -> None:
+    opened(setup, **{name: "one"}).leaves()
+    opened(setup, **{name: "two"}).leaves()
     assert len(setup.starts) == 1
 
 
