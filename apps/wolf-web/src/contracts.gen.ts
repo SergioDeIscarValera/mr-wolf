@@ -1069,6 +1069,7 @@ export interface SessionInfo {
   job?: string | null;
   unread?: boolean;
   waiting?: boolean;
+  background?: boolean;
   archived?: boolean;
   owner?: string;
 }

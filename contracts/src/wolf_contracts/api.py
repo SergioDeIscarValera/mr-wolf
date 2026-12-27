@@ -100,6 +100,8 @@ class SessionInfo(Message):
     # Whether it said something nobody has read yet, and whether it waits for an answer.
     unread: bool = False
     waiting: bool = False
+    # Whether something it left running, a sub-agent or a command, goes on with its turn over.
+    background: bool = False
     # Put away as concluded: it holds no engine and is listed apart.
     archived: bool = False
     # Who opened it, by id. A temporary chat is theirs alone.

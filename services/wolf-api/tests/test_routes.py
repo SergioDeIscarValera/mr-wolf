@@ -35,6 +35,7 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
             "job": None,
             "unread": False,
             "waiting": False,
+            "background": False,
             "archived": False,
             "owner": "admin",
         },
