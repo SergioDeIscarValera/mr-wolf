@@ -150,6 +150,7 @@ async def test_a_stop_does_not_wait_for_a_goodbye_that_is_never_said(
     def join(port: int) -> ssl.SSLSocket:
         trusting = ssl.create_default_context(cafile=cert)
         trusting.check_hostname = False
+        trusting.minimum_version = ssl.TLSVersion.TLSv1_2
         client = trusting.wrap_socket(socket.create_connection(("127.0.0.1", port), 10))
         client.sendall(f"GET {path} HTTP/1.1\r\nHost: wolf\r\n".encode() + headers + b"\r\n")
         assert client.recv(64).startswith(b"HTTP/1.1 ")
