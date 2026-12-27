@@ -17,6 +17,7 @@ import { useSession } from '@/hooks/useSession'
 import { api } from '@/lib/api'
 import type { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
+import { watchNear } from '@/lib/near'
 import { placeOf } from '@/lib/place'
 import { browsing } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
@@ -50,8 +51,6 @@ const HAND_MS = 1000
 const REST_MS = 1500
 // A long session is drawn from its end: the rest comes a page at a time, as the reader goes up.
 const PAGE = 60
-// How far above what is in sight the next page is fetched, so nobody waits for it.
-const AHEAD = '800px 0px 0px'
 // How often, in ms, a person writing says so: under the minute the server keeps an engine.
 const WAKE_EVERY = 30_000
 
@@ -133,13 +132,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
     if (kept && scroller.current) scroller.current.scrollTop += kept.item.getBoundingClientRect().top - kept.top
   }, [shown])
   useEffect(() => {
-    if (!away || !earlier.current || typeof IntersectionObserver === 'undefined') return
-    const near = new IntersectionObserver(([{ isIntersecting }]) => isIntersecting && more(), {
-      root: scroller.current,
-      rootMargin: AHEAD,
-    })
-    near.observe(earlier.current)
-    return () => near.disconnect()
+    if (away && earlier.current) return watchNear(earlier.current, more)
   }, [away, more, shown])
 
   // What is said grows after it is drawn too: a picture loads, a font arrives, the chat gets
