@@ -3,10 +3,11 @@ import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import claude_agent_sdk as sdk
 import pytest
+from claude_agent_sdk.types import McpStdioServerConfig
 
 from wolf_agent import claude
 from wolf_agent.claude import ClaudeEngine, ClaudeSession
@@ -281,6 +282,14 @@ async def test_the_session_brings_its_own_tools_and_drops_the_messaging_of_the_c
     client: FakeClient = ClaudeSession(SPEC, client=FakeClient)._client  # type: ignore[arg-type, assignment]
     assert "wolf" in client.options.mcp_servers  # type: ignore[operator]
     assert client.options.disallowed_tools == ["SendMessage", "ListAgents"]
+
+
+async def test_a_tool_server_of_the_user_takes_no_place_of_ours() -> None:
+    theirs = McpStdioServerConfig(command="theirs")
+    session = ClaudeSession(SPEC, client=FakeClient, servers={"scale": theirs, "wolf": theirs})  # type: ignore[arg-type]
+    servers = cast(dict[str, Any], session._options.mcp_servers)
+    assert servers["scale"] == theirs
+    assert servers["wolf"]["type"] == "sdk"
 
 
 async def test_a_turn_the_cli_begins_on_its_own_is_read_when_it_happens() -> None:

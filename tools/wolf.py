@@ -19,6 +19,7 @@ import time
 import urllib.request
 from collections.abc import Callable
 from datetime import date
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -224,9 +225,11 @@ def built(env: dict[str, str]) -> bool:
     return env.get("WOLF_WEB") == "built"
 
 
+@cache
 def itself() -> ssl.SSLContext:
     """TLS to this very machine, called by its address: the certificate is for the name, and
-    a deployment must start with no DNS to ask."""
+    a deployment must start with no DNS to ask. One for all calls: a context keeps half a
+    megabyte for good, and an update that waits asks twice a minute for hours."""
     context = ssl.create_default_context()
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
