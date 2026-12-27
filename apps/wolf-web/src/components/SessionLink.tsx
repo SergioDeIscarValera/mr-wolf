@@ -55,7 +55,8 @@ export function Mark({ session, unread }: { session: SessionInfo; unread: boolea
       ) : session.state === 'busy' ? (
         <Spinner className="size-3.5 text-primary" />
       ) : session.background ? (
-        <Spinner className="size-3.5 text-muted-foreground" />
+        // Still: it may last for hours, and one that turns keeps the browser at work all along.
+        <Spinner className="size-3.5 animate-none text-muted-foreground" />
       ) : (
         <span className={cn('rounded-full', unread ? 'size-2 bg-primary' : 'size-1.5 bg-muted-foreground/60')} />
       )}
