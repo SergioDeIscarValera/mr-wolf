@@ -7,12 +7,16 @@ from collections.abc import Callable
 from pathlib import Path
 
 import uvicorn
+from uvicorn.protocols.http.h11_impl import H11Protocol
 from uvicorn.protocols.websockets.websockets_sansio_impl import WebSocketsSansIOProtocol
 
 log = logging.getLogger("uvicorn.error")
 # How long, in seconds, a stop waits for the requests under way. A phone out of reach or a video
 # on pause never ends its own, and the sessions are closed only after them.
 ENDS_WITHIN = 5
+# How long, in seconds, a stop waits for the goodbye of a connection with nothing left to do. Over
+# TLS a browser leaves it unsaid on an idle one, and a phone out of reach never says it.
+PARTS_WITHIN = 1
 
 
 def renewing(files: tuple[Path, Path], load: Callable[[], ssl.SSLContext]) -> ssl.SSLContext:
@@ -40,11 +44,27 @@ def renewing(files: tuple[Path, Path], load: Callable[[], ssl.SSLContext]) -> ss
     return front
 
 
+class PromptHTTP(H11Protocol):
+    def shutdown(self) -> None:
+        # Closed twice, a TLS transport lets go of its connection and can no longer abort it.
+        if not self.transport.is_closing():
+            super().shutdown()
+        self.part()
+
+    def part(self) -> None:
+        over = self.transport.is_closing()
+        self.loop.call_later(PARTS_WITHIN, self.transport.abort if over else self.part)
+
+
 class PromptWebSocket(WebSocketsSansIOProtocol):
-    """Cuts whoever leaves a ping without an answer, instead of waiting for their goodbye: over
-    TLS that is 30 seconds more of taking them for present."""
+    """Cuts whoever leaves a ping without an answer, and everybody on a stop, instead of waiting
+    for their goodbye: over TLS that is 30 seconds more of taking them for present."""
 
     def keepalive_timeout(self) -> None:
+        self.transport.abort()
+
+    def shutdown(self) -> None:
+        super().shutdown()
         self.transport.abort()
 
 
@@ -68,5 +88,6 @@ def main() -> None:
         ssl_context_factory=(lambda _, load: renewing((args.cert, args.key), load))
         if args.cert
         else None,
+        http=PromptHTTP,
         ws=PromptWebSocket,
     )
