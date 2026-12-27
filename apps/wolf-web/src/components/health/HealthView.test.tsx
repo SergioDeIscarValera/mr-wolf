@@ -70,6 +70,17 @@ test('a session at work cannot have its processes ended from the board', () => {
   expect((screen.getByRole('button', { name: 'End the processes of Render the car' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
+test('a session whose work goes on after its turn says so, and is not told as idle', () => {
+  const after = { ...SESSIONS[0], state: 'idle' } as const
+  const { rerender } = render(<HealthView sessions={[after]} onSelect={() => {}} />)
+  act(() => socket.onmessage?.({ data: JSON.stringify(READING) }))
+  expect(screen.getByText(/“Render the car” is idle/)).toBeTruthy()
+
+  rerender(<HealthView sessions={[{ ...after, background: true }]} onSelect={() => {}} />)
+  expect(screen.queryByText(/“Render the car” is idle/)).toBeNull()
+  expect(screen.getByText(/Work in the background · 4 processes/)).toBeTruthy()
+})
+
 test('a session of somebody else is known by its owner, and is not mine to end', () => {
   const loads = [{ session: 's9', processes: 4, cpu: 1, memory: GiB, busiest: 'blender', owner: 'm1' }]
   render(

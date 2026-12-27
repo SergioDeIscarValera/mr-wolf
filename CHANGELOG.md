@@ -4,6 +4,17 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.25.2 (2026-12-27)
+
+Health tells a session at work in the background from an idle one.
+
+- **No false notice.** A session whose turn was over, with a sub-agent or a command
+  still running, was told as idle next to a button that ends its processes, the
+  sub-agent among them. It no longer is.
+- **The list of sessions says it.** Such a session keeps its yellow mark and reads
+  "Work in the background". One that is really idle and left processes behind is
+  told as before.
+
 ## v0.25.1 (2026-12-27)
 
 A restart no longer waits for an open page to say goodbye.
