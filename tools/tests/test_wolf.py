@@ -122,6 +122,9 @@ class WolfTest(unittest.TestCase):
         self.assertTrue(free(lambda: next(asked), 60, lambda: pauses.append(1)))
         self.assertEqual(len(pauses), 2)
 
+    def test_an_update_that_waits_makes_one_tls_context_for_all_its_looks(self) -> None:
+        self.assertIs(wolf.itself(), wolf.itself())
+
     def test_an_update_does_not_wait_for_ever(self) -> None:
         self.assertFalse(free(lambda: True, 0, lambda: None))
 
