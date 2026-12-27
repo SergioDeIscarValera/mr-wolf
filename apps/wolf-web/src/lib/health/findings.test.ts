@@ -50,8 +50,9 @@ test('processes of a closed session, or of an idle one taking much, are worth en
     ['health.finding.left.closed', 'gone'],
     ['health.finding.left.idle', 's1'],
   ])
-  // A session at work runs what it runs.
-  expect(findings(reading({ sessions: loads.slice(1) }), [{ ...idle, state: 'busy' }])).toEqual([])
+  // A session at work runs what it runs, in a turn or in the background.
+  for (const working of [{ state: 'busy' }, { background: true }] as const)
+    expect(findings(reading({ sessions: loads.slice(1) }), [{ ...idle, ...working }])).toEqual([])
 })
 
 test('a full swap and memory waited for are told', () => {
