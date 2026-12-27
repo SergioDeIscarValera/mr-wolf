@@ -64,6 +64,7 @@ def test_a_session_comes_back_with_its_transcript_and_resumes_its_engine(tmp_pat
                 "media": [],
                 "sender": "",
                 "job": False,
+                "restart": False,
                 "id": ANY,
                 "queued": False,
                 "author": "admin",

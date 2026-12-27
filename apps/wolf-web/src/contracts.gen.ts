@@ -706,6 +706,7 @@ export interface Prompt {
   media?: Media[];
   sender?: string;
   job?: boolean;
+  restart?: boolean;
   author?: string;
   id?: string;
   queued?: boolean;

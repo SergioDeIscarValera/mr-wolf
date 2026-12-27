@@ -120,6 +120,7 @@ def test_a_file_is_attached_to_a_prompt_and_reaches_the_engine_with_its_bytes(
         "media": [attached],
         "sender": "",
         "job": False,
+        "restart": False,
         "id": ANY,
         "queued": False,
         "author": "admin",
