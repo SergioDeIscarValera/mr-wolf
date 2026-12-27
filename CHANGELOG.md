@@ -4,6 +4,16 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.24.4 (2026-12-27)
+
+The panel of a long session opens at once.
+
+- **No more frozen page.** Opening the panel of a session with hundreds of
+  sub-agents and tasks could freeze a phone for seconds. It now shows the first 30
+  and brings the rest as you scroll. What a sub-agent said comes the same way.
+- **Lighter while the agent works.** The list is drawn again only when a task
+  changes, not with every sentence.
+
 ## v0.24.3 (2026-12-26)
 
 The log speaks of real faults only.
