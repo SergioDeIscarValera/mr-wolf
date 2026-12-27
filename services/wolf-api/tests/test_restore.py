@@ -3,15 +3,26 @@ import time
 from pathlib import Path
 from unittest.mock import ANY
 
+import pytest
 from fastapi.testclient import TestClient
 
 from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
+from wolf_api import aftermath, sessions
 from wolf_api.app import create_app
-from wolf_api.sessions import INTERRUPTED
+from wolf_api.sessions import INTERRUPTED, TASK_INTERRUPTED
 from wolf_api.settings import Settings
-from wolf_contracts.engine import SessionStarted, Text, TurnFinished, UsageReported, Window
+from wolf_contracts.engine import (
+    Prompt,
+    SessionStarted,
+    TaskFinished,
+    TaskStarted,
+    Text,
+    TurnFinished,
+    UsageReported,
+    Window,
+)
 
 USAGE = UsageReported(windows={"five_hour": Window(used=0.3)})
 PROMPT = {"type": "prompt", "text": "Clean the car."}
@@ -64,6 +75,7 @@ def test_a_session_comes_back_with_its_transcript_and_resumes_its_engine(tmp_pat
                 "media": [],
                 "sender": "",
                 "job": False,
+                "restart": False,
                 "id": ANY,
                 "queued": False,
                 "author": "admin",
@@ -248,3 +260,104 @@ def test_a_transcript_is_kept_on_disk_and_never_in_memory(tmp_path: Path) -> Non
             "text",
             "turn.finished",
         ]
+
+
+AGENT = TaskStarted(task_id="t1", kind="agent", description="Compose the violin part")
+LEFT = (
+    SessionStarted(session_id="engine-1", engine="fake", model="haiku"),
+    AGENT,
+    TurnFinished(outcome="completed"),
+)
+
+
+def left_working(client: TestClient, engine: FakeEngine) -> str:
+    """A session whose turn is over and whose sub-agent goes on."""
+    opened = str(client.post("/sessions", json={"project": "car"}).json()["id"])
+    client.post(f"/sessions/{opened}/commands", json=PROMPT)
+    for event in LEFT:
+        engine.session.queue.put_nowait(event)
+    frames(client, opened, 4)
+    return opened
+
+
+def nobody_told(client: TestClient, engine: FakeEngine) -> bool:
+    """Whether there is no session to tell of the restart that began this life."""
+    assert client.portal is not None
+    client.portal.call(aftermath.tell, client.app.state.context)  # type: ignore[attr-defined]
+    return engine.opened == []
+
+
+def test_a_session_whose_sub_agent_a_restart_cut_is_told_with_nobody_asking(tmp_path: Path) -> None:
+    first, engine = process(tmp_path)
+    with first:
+        opened = left_working(first, engine)
+
+    second, engine = process(tmp_path)
+    with second:
+        cut, told = frames(second, opened, 6)[4:]
+        assert cut == {
+            "type": "task.finished",
+            "task_id": "t1",
+            "outcome": "stopped",
+            "summary": TASK_INTERRUPTED,
+        }
+        assert (told["restart"], told["text"]) == (True, "- Compose the violin part")
+        assert second.get(f"/sessions/{opened}").json()["state"] == "busy"
+        assert engine.opened[0][0].resume == "engine-1"
+        (heard,) = engine.session.received
+        assert isinstance(heard, Prompt)
+        assert "restarted" in heard.text and heard.text.endswith("- Compose the violin part")
+
+
+@pytest.mark.parametrize("ended", ["by itself", "by a person"])
+def test_work_that_ended_before_the_restart_is_not_told_as_lost(tmp_path: Path, ended: str) -> None:
+    first, engine = process(tmp_path)
+    with first:
+        opened = left_working(first, engine)
+        if ended == "by itself":
+            engine.session.queue.put_nowait(TaskFinished(task_id="t1", outcome="completed"))
+        else:
+            first.patch(f"/sessions/{opened}", json={"model": "opus"})
+        assert frames(first, opened, 5)[4]["type"] == "task.finished"
+
+    second, engine = process(tmp_path)
+    with second:
+        assert nobody_told(second, engine)
+
+
+@pytest.mark.parametrize("away", ["the session", "its project"])
+def test_what_is_archived_is_not_told_of_the_restart(tmp_path: Path, away: str) -> None:
+    first, engine = process(tmp_path)
+    with first:
+        opened = left_working(first, engine)
+        path = f"/sessions/{opened}" if away == "the session" else "/projects/car"
+        assert first.patch(path, json={"archived": True}).status_code == 200
+
+    second, engine = process(tmp_path)
+    with second:
+        assert nobody_told(second, engine)
+        assert frames(second, opened, 5)[4]["type"] == "task.finished"
+
+
+@pytest.mark.parametrize("again", [3600, 0])
+def test_a_session_is_told_of_another_restart_only_after_a_while(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, again: int
+) -> None:
+    monkeypatch.setattr(sessions, "TOLD_AGAIN", again)
+    first, engine = process(tmp_path)
+    with first:
+        opened = left_working(first, engine)
+    second, engine = process(tmp_path)
+    with second:
+        frames(second, opened, 6)
+        for event in LEFT:
+            engine.session.queue.put_nowait(event)
+        frames(second, opened, 9)
+
+    third, engine = process(tmp_path)
+    with third:
+        assert frames(third, opened, 10)[9]["summary"] == TASK_INTERRUPTED
+        if again:
+            assert nobody_told(third, engine)
+        else:
+            assert frames(third, opened, 11)[10]["restart"] is True

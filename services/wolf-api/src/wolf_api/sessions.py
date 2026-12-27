@@ -78,6 +78,10 @@ type Opener = Callable[[SessionSpec], Awaitable[Session]]
 type Entry = Event | Prompt | QuestionAnswer | Rewound
 log = logging.getLogger(__name__)
 INTERRUPTED = "The API restarted during this turn."
+TASK_INTERRUPTED = "The API restarted while it ran."
+# How long, in seconds, a session told of a restart is not told of another: work that brings
+# the service down each time it is started again must not go on doing so by itself.
+TOLD_AGAIN = 3600
 # What another session is told after the state of one that left something running.
 IN_BACKGROUND = ", with work in the background"
 
@@ -270,8 +274,10 @@ class LiveSession:
         self._resumes = recalled.resumes
         # Each time the conversation went back, in order.
         self._rewound = recalled.rewound
-        # What a process that died left unended: a turn, and the prompts behind it.
+        # What a process that died left unended: a turn, the prompts behind it, and the tasks.
         self._cut, self._behind = recalled.running, recalled.queued
+        self._severed = recalled.tasks
+        self._told_at = recalled.told_at
         # Where the next engine takes the conversation up, when not at the end of `_resumes`.
         self._rewind: Rewind | None = None
 
@@ -388,11 +394,22 @@ class LiveSession:
         return prompt.model_copy(update={"media": kept}), prompt.model_copy(update={"media": sent})
 
     async def interrupted(self) -> None:
-        """Ends a turn the process died in the middle of, and drops the prompts that waited
-        behind it, so no reader waits for them."""
+        """Ends the tasks and the turn the process died in the middle of, and drops the prompts
+        that waited behind it, so no reader waits for them."""
+        await self._stopped(self._severed, TASK_INTERRUPTED)
         if self._cut or self._behind:
             dropped = sorted(self._behind)
             await self._record(TurnFinished(outcome="failed", detail=INTERRUPTED, dropped=dropped))
+
+    @property
+    def lost(self) -> list[str]:
+        """The tasks a restart cut that its agent is to be told of, as they were described."""
+        recently = time.time() - self._told_at < TOLD_AGAIN
+        return [] if recently else list(self._severed.values())
+
+    async def _stopped(self, tasks: Iterable[str], why: str = "") -> None:
+        for task in sorted(tasks):
+            await self._record(TaskFinished(task_id=task, outcome="stopped", summary=why))
 
     @property
     def working(self) -> bool:
@@ -535,10 +552,15 @@ class LiveSession:
             self._told = said
             self.changed()
 
-    async def write(self, *entries: Prompt | TurnFinished) -> None:
-        """Puts in the transcript what never reached an engine: a prompt and why it did not."""
-        for entry in entries:
-            await self._record(entry)
+    async def begin(self, prompt: Prompt, told: str) -> None:
+        """Starts a turn nobody is there to ask for. One that cannot start says why in the
+        transcript, where it is read later."""
+        try:
+            await self.send(prompt, told=told)
+        except (ApiError, EngineError) as error:
+            log.warning("session %s could not start by itself: %s", self.id, error)
+            await self._record(prompt)
+            await self._record(TurnFinished(outcome="failed", detail=str(error)))
 
     async def send(self, command: Command, told: str | None = None) -> None:
         """Hands a command to the session. `told` is what the engine reads in place of the
@@ -857,10 +879,13 @@ class LiveSession:
             await self._record(event)
             if isinstance(event, TurnFinished):
                 await self._after(event)
-        self._tasks.clear()
+        tasks, self._tasks = self._tasks, set()
         if self._session is not session:
             # Put to rest: it stays open for its readers, and wakes on its next prompt.
+            await self._stopped(tasks)
             return
+        # Gone in any other way, its tasks are left open in the transcript: when it is the whole
+        # service that goes, that is how the next process knows what to tell the agent it lost.
         if self._closing:
             self.state = "closed"
             await self._record()
