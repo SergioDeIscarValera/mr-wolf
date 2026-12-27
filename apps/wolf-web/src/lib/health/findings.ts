@@ -79,7 +79,7 @@ function left(reading: MachineReading, open: SessionInfo[]): Finding[] {
     // Of somebody else, who may well be at work: not for whoever looks to end.
     if (!session && load.owner) return []
     if (!session) return [{ level: 'warning', key: 'health.finding.left.closed', values, session: load.session }]
-    if (session.state === 'idle' && restless(load)) return [{ level: 'warning', key: 'health.finding.left.idle', values, session: load.session }]
+    if (session.state === 'idle' && !session.background && restless(load)) return [{ level: 'warning', key: 'health.finding.left.idle', values, session: load.session }]
     return []
   })
 }
