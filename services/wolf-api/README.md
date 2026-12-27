@@ -437,6 +437,9 @@ then one the browser never sends over plain HTTP. A certificate renewed on
 disk is picked up by the next connection, with no restart. One that cannot be
 read, or that does not match its key, is logged and the last good one stays.
 
+A stop gives the requests under way 5 seconds, and a connection with nothing left
+to do 1. A browser says no goodbye on an idle one, and TLS would wait 30 for it.
+
 ## Where it breaks
 
 - People are kept apart by the API, not by the machine: every agent and every
