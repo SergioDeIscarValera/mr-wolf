@@ -104,6 +104,13 @@ def test_a_session_has_a_terminal_unless_the_deployment_turns_it_off(tmp_path: P
         Settings.from_env(env | {"WOLF_TERMINAL": "no"})
 
 
+def test_the_servers_that_start_with_a_session_are_named(tmp_path: Path) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path)}
+    assert Settings.from_env(env).eager_servers == frozenset()
+    named = Settings.from_env(env | {"WOLF_EAGER_SERVERS": "scale, ruler"})
+    assert named.eager_servers == {"scale", "ruler"}
+
+
 def test_commits_are_signed_by_mr_wolf_unless_the_deployment_turns_it_off(tmp_path: Path) -> None:
     env = {"WOLF_PROJECTS_ROOT": str(tmp_path)}
     assert Settings.from_env(env).coauthor == COAUTHOR

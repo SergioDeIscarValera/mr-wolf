@@ -31,6 +31,8 @@ class Settings:
     data_dir: Path | None = None
     # How long a session sits untouched before its engine process is let go.
     idle_seconds: float = 60
+    # The tool servers of the user that start with every session instead of when one calls them.
+    eager_servers: frozenset[str] = frozenset()
     # Browsers a session may drive, by the name a person calls each: empty, none at all.
     browsers: Mapping[str, str] | None = None
     # The one a session gets when it asks for none by name. Unset: the first of them.
@@ -74,6 +76,7 @@ class Settings:
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
             permissions=_permissions(env.get("WOLF_PERMISSIONS") or "auto"),
             idle_seconds=float(env.get("WOLF_IDLE_SECONDS") or 60),
+            eager_servers=_names(env.get("WOLF_EAGER_SERVERS", "")),
             browsers=_named(env.get("WOLF_BROWSERS", "")),
             browser=env.get("WOLF_BROWSER", "").strip(),
             browser_command=tuple(shlex.split(env.get("WOLF_BROWSER_COMMAND", ""))),
