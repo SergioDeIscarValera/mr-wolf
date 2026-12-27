@@ -128,6 +128,7 @@ take it skips the ones it missed.
 | `WOLF_TERMINAL` | `on` | Gives each session a terminal of this machine for the person to type in. `off`, none |
 | `WOLF_VOICE` | `off` | `on` turns what the person says into text, and says aloud what the agent writes, with the models of [wolf-voice](../wolf-voice/README.md) once `./wolf up` has fetched them |
 | `WOLF_IDLE_SECONDS` | `60` | How long a session sits untouched before its engine process is let go: only the sessions at work hold one. Its next prompt starts another, which resumes it in under a second. An engine with tasks running is kept until they end. With four fifths of `WOLF_MEMORY` taken, every idle one is let go at once |
+| `WOLF_EAGER_SERVERS` | unset | The [tool servers of the user](../wolf-agent/README.md#tool-servers) that start with every session, by name and separated by commas, instead of when a session first calls them. `*`, all of them |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
 | `WOLF_WEB_DIST` | unset | A directory holding the built web. Set, the API serves it and answers under `/api` |
 | `WOLF_EFFORT` | `medium` | How hard every session thinks: `low`, `medium`, `high`, `xhigh` or `max` |
