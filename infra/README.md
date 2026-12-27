@@ -231,7 +231,9 @@ than `data/` in the checkout.
   each one yourself.
 - A restart of the API keeps the sessions and their transcripts, under `data/`
   in the checkout, but ends a turn that was running. An update is a restart,
-  so it waits for turns to end, and for what they left running.
+  so it waits for turns to end, and for what they left running. When a restart
+  cuts something left running all the same, its session gets a turn by itself
+  that says what was lost.
 - The deployment and everything its sessions run share one limit of memory,
   `WOLF_MEMORY`, half of the machine unless set. Past it the largest process
   is ended, a video being encoded for instance: its tool fails, and the API
