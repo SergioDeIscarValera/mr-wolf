@@ -78,6 +78,8 @@ type Opener = Callable[[SessionSpec], Awaitable[Session]]
 type Entry = Event | Prompt | QuestionAnswer | Rewound
 log = logging.getLogger(__name__)
 INTERRUPTED = "The API restarted during this turn."
+# What another session is told after the state of one that left something running.
+IN_BACKGROUND = ", with work in the background"
 
 
 def projects(settings: Settings) -> dict[str, Path]:
@@ -398,6 +400,12 @@ class LiveSession:
         return self.state == "busy" or bool(self._queued)
 
     @property
+    def background(self) -> bool:
+        """Whether something it left running goes on with no turn under way: it ends with the
+        engine, though a person may write to the session meanwhile."""
+        return self.state == "idle" and bool(self._tasks)
+
+    @property
     def answering(self) -> bool:
         """Whether what it says now is for another session, and not for a person."""
         return self._owes is not None
@@ -430,6 +438,7 @@ class LiveSession:
             job=self.job,
             unread=person in self._unread(),
             waiting=bool(self._waits),
+            background=self.background,
             archived=self.archived,
             owner=self.owner,
         )
@@ -811,7 +820,7 @@ class LiveSession:
                         id=other.id,
                         project=other.project,
                         title=other.title or "",
-                        state=other.state,
+                        state=other.state + (IN_BACKGROUND if other.background else ""),
                     )
                     for other in self._peers()
                 ]
@@ -867,6 +876,7 @@ class LiveSession:
             )
             await self._record(end)
             await self._after(end)
+        self.tell()
 
     async def _record(self, entry: Entry | None = None) -> None:
         self._active_at = time.monotonic()
