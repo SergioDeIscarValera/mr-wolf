@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from wolf_agent.engine import EngineError
 from wolf_agent.fake import FakeEngine
 from wolf_agent.persona import TERMINAL, WOLFE
-from wolf_contracts.engine import Prompt
+from wolf_contracts.engine import Prompt, TaskFinished, TaskStarted, TurnFinished
 
 
 def test_projects_are_the_visible_directories_under_the_root(client: TestClient) -> None:
@@ -35,6 +35,7 @@ def test_a_session_opens_in_its_project_as_wolfe_and_closes(
             "job": None,
             "unread": False,
             "waiting": False,
+            "background": False,
             "archived": False,
             "owner": "admin",
         },
@@ -153,3 +154,22 @@ def test_asking_for_the_usage_again_does_not_measure_again(
     assert first["usage"]["windows"]["five_hour"]["used"] == 0.3
     assert [client.get("/usage").json() for _ in range(5)] == [first] * 5
     assert len(engine.readings) == left - 1
+
+
+def test_a_restart_waits_for_a_sub_agent_that_outlives_the_turn_of_its_session(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    session = client.post("/sessions", json={"project": "car"}).json()["id"]
+    client.post(f"/sessions/{session}/commands", json={"type": "prompt", "text": "Clean the car."})
+    says = engine.session.queue.put_nowait
+    says(TaskStarted(task_id="a1", kind="agent", description="Clean the back seat."))
+    says(TurnFinished(outcome="completed"))
+    while (seen := client.get(f"/sessions/{session}").json())["state"] == "busy":
+        pass
+    assert seen["background"] is True
+    assert client.get("/working").json() is True
+
+    says(TaskFinished(task_id="a1", outcome="completed"))
+    while client.get(f"/sessions/{session}").json()["background"]:
+        pass
+    assert client.get("/working").json() is False
