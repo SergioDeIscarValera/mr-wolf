@@ -3,7 +3,7 @@
 import asyncio
 import json
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
 from pathlib import Path
@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import claude_agent_sdk as sdk
 from claude_agent_sdk._internal.sessions import _resolve_session_file_path
+from claude_agent_sdk.types import McpStdioServerConfig
 
 from wolf_agent.claude_browser import pinned
 from wolf_agent.claude_context import Limits, filled
@@ -19,6 +20,7 @@ from wolf_agent.claude_events import QUESTION, models, translate, usage
 from wolf_agent.claude_files import LIMIT, Inbox, message, sender
 from wolf_agent.claude_jobs import job_tools
 from wolf_agent.claude_peers import NATIVE, peer_tools
+from wolf_agent.claude_servers import stand_ins
 from wolf_agent.claude_spending import Transcripts, transcripts_root
 from wolf_agent.claude_terminal import suggester
 from wolf_agent.claude_traces import erase, scratch_root
@@ -114,6 +116,7 @@ class ClaudeSession(Session):
         spec: SessionSpec,
         client: Callable[[sdk.ClaudeAgentOptions], sdk.ClaudeSDKClient] = sdk.ClaudeSDKClient,
         limits: Limits | None = None,
+        servers: Mapping[str, McpStdioServerConfig] | None = None,
     ) -> None:
         self._events: asyncio.Queue[wire.Event | None] = asyncio.Queue()
         self._limits = limits
@@ -157,7 +160,7 @@ class ClaudeSession(Session):
             extra_args=flags,
             # Held to its own browser, when it was given one by its device.
             hooks=pinned(spec.browser) if spec.browser and spec.browser.device else None,
-            mcp_servers={"wolf": self._tools(spec)},
+            mcp_servers={**(servers or {}), "wolf": self._tools(spec)},
             disallowed_tools=NATIVE,
             # One message of the CLI carries a whole file when a tool reads one: the megabyte
             # the SDK allows by default is less than a PDF of a few pages.
@@ -418,16 +421,27 @@ class ClaudeEngine(Engine):
         transcripts: Path | None = None,
         scratch: Path | None = None,
         spending: Path | None = None,
+        records: Path | None = None,
+        eager: Collection[str] = (),
     ) -> None:
-        """`spending`: the file where what the sessions spent is kept between processes."""
+        """`spending`: the file where what the sessions spent is kept between processes.
+        `records`: the directory where what the tool servers of the user say is kept, for each to
+        start when a session calls it. None: they start with the session, as those named in
+        `eager` do."""
         self._root, self._scratch = transcripts or transcripts_root(), scratch or scratch_root()
         self._transcripts = Transcripts(self._root, spending)
+        self._records, self._eager = records, eager
         self._limits = Limits(
             lambda model: _ask_cli(lambda client: client.get_context_usage(), model)
         )
 
     async def open(self, spec: SessionSpec) -> ClaudeSession:
-        session = ClaudeSession(spec, limits=self._limits)
+        servers = (
+            await asyncio.to_thread(stand_ins, spec.cwd, self._records, self._eager)
+            if self._records
+            else None
+        )
+        session = ClaudeSession(spec, limits=self._limits, servers=servers)
         await session.connect()
         return session
 
