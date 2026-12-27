@@ -77,6 +77,13 @@ test('the prompt of a job that came due is named as one', () => {
   expect(screen.queryByText(/From the session/)).toBeNull()
 })
 
+test('what a restart cut is said by the server, and not by the person', () => {
+  show({ kind: 'prompt', seq: 1, text: '- Compose the violin part', media: [], sender: '', restart: true })
+  expect(screen.getByText('The server restarted and cut')).toBeTruthy()
+  expect(screen.getByText('- Compose the violin part')).toBeTruthy()
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
 test('a command handed over opens the terminal with it, or is copied where there is none', async () => {
   const user = userEvent.setup()
   const onTerminal = vi.fn()

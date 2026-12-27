@@ -191,6 +191,19 @@ test('a task is followed from its start to its end, told twice or once', () => {
   ])
 })
 
+test('a task ends with the engine that ran it, though nothing told its end', () => {
+  const { tasks } = transcript([
+    { seq: 1, at: 10, event: { type: 'task.started', task_id: 'a1', kind: 'agent', description: 'Count' } },
+    { seq: 2, at: 12, event: { type: 'task.finished', task_id: 'a1', outcome: 'completed' } },
+    { seq: 3, at: 15, event: { type: 'task.started', task_id: 'b1', kind: 'agent', description: 'Sleep' } },
+    { seq: 4, at: 90, event: { type: 'session.started', session_id: 's1', engine: 'claude', model: 'haiku' } },
+  ])
+  expect(tasks.map(({ id, outcome, ended }) => [id, outcome, ended])).toEqual([
+    ['a1', 'completed', 12],
+    ['b1', 'stopped', 90],
+  ])
+})
+
 test('the context of the agent and of each sub-agent is the last one told', () => {
   const seen = transcript(
     frames(

@@ -12,7 +12,7 @@ import { copy } from '@/lib/clipboard'
 import { preloadTerminal } from '@/lib/terminal'
 import type { RewindRequest, VersionRequest } from '@/contracts.gen'
 import { toolName, toolServer } from '@/lib/tools'
-import type { Item, Work } from '@/lib/transcript'
+import type { Item, Said, Work } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
@@ -27,6 +27,13 @@ const ENDS = {
 function summary(input: Record<string, unknown>) {
   const value = input.command ?? input.file_path ?? input.pattern ?? Object.values(input)[0]
   return typeof value === 'string' ? value : JSON.stringify(value ?? '')
+}
+
+/** Who says a prompt that is not of the person: the service, a job or another session. */
+function origin({ sender, job, restart }: Said): Pick<FoldProps, 'icon' | 'title'> {
+  if (restart) return { icon: 'restart_alt', title: t('restart.cut') }
+  if (job) return { icon: 'schedule', title: t('job.from', { name: sender }) }
+  return { icon: 'forum', title: t('peer.from', { sender }) }
 }
 
 const block =
@@ -67,12 +74,11 @@ export const TranscriptItem = memo(function TranscriptItem({
 }: Props) {
   switch (item.kind) {
     case 'prompt':
-      if (item.sender)
-        // Another session or a job says it, not the person: it reads as the work of the agent does.
+      if (item.sender || item.restart)
+        // Not the person says it: it reads as the work of the agent does.
         return (
           <Fold
-            icon={item.job ? 'schedule' : 'forum'}
-            title={t(item.job ? 'job.from' : 'peer.from', { sender: item.sender, name: item.sender })}
+            {...origin(item)}
             line={item.text}
           >
             <pre className={block}>{item.text}</pre>
@@ -281,7 +287,7 @@ function Tool({ session, item }: { session: string; item: Work }) {
 }
 
 interface FoldProps {
-  icon?: 'forum' | 'schedule'
+  icon?: 'forum' | 'schedule' | 'restart_alt'
   title: string
   /** Whose it is, after its name. */
   by?: ReactNode
