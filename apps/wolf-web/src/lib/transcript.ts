@@ -12,7 +12,8 @@ import type {
 } from '@/contracts.gen'
 
 /**
- * `sender` names the session that says it, or the job when `job` is set; empty, the person.
+ * `sender` names the session that says it, or the job when `job` is set; empty, the person, or
+ * the service itself, back from a restart, when `restart` is set.
  * `id` is what the session calls it; `dropped` marks one the agent stopped before taking in.
  */
 export interface Said {
@@ -22,6 +23,7 @@ export interface Said {
   media: Media[]
   sender: string
   job?: boolean
+  restart?: boolean
   id?: string
   /** Who said it, by id, when a person did. */
   author?: string
@@ -165,6 +167,12 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
     switch (event.type) {
       case 'session.started':
         model = event.model
+        // Another engine: what the last one had running ended with it, told or not.
+        tasks.forEach((task, index) => {
+          if (task.outcome) return
+          tasks[index] = { ...task, outcome: 'stopped', ended: at ?? undefined }
+          tasked = true
+        })
         break
       case 'prompt': {
         const said: Said = {
@@ -174,6 +182,7 @@ export function add(seen: Transcript, frames: Frame[]): Transcript {
           media: event.media ?? [],
           sender: event.sender ?? '',
           ...(event.job ? { job: true } : {}),
+          ...(event.restart ? { restart: true } : {}),
           ...(event.author ? { author: event.author } : {}),
         }
         if (event.id) said.id = event.id

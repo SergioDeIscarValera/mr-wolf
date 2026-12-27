@@ -20,6 +20,7 @@ import urllib.request
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
 ENV = REPO / "infra" / ".env"
@@ -320,11 +321,11 @@ def git(*arguments: str) -> str:
     return done.stdout.strip()
 
 
-def working(env: dict[str, str]) -> bool:
-    """Whether a session is in the middle of a turn. An API that does not answer has none."""
-    url = f"http://{LOCAL}:{env['WOLF_API_PORT']}/working"
+def ask(env: dict[str, str], path: str) -> Any:
+    """What the API answers to its own deployment. None when it does not answer."""
+    url = f"http://{LOCAL}:{env['WOLF_API_PORT']}/{path}"
     if built(env):
-        url = f"{address(env)}/api/working"
+        url = f"{address(env)}/api/{path}"
     headers = {}
     if secret := env.get("WOLF_SECRET"):
         # The API signs its own way in: the same code that checks the cookie writes this one.
@@ -337,9 +338,24 @@ def working(env: dict[str, str]) -> bool:
     try:
         request = urllib.request.Request(url, headers=headers)  # noqa: S310 -- built here
         with urllib.request.urlopen(request, timeout=5, context=itself()) as response:  # noqa: S310
-            return bool(json.load(response))
+            return json.load(response)
     except OSError:
-        return False
+        return None
+
+
+def working(env: dict[str, str]) -> bool:
+    """Whether a session is in a turn, or left something running. An API that does not answer
+    has none."""
+    return bool(ask(env, "working"))
+
+
+def at_work(env: dict[str, str]) -> str:
+    """The sessions a restart would cut, by name: those the administrator sees."""
+    return ", ".join(
+        f"“{session['title'] or session['project']}”"
+        for session in ask(env, "sessions") or []
+        if session["state"] == "busy" or session.get("background")
+    )
 
 
 def kept(env: dict[str, str]) -> Path:
@@ -352,6 +368,12 @@ def last_update(env: dict[str, str]) -> dict[str, str]:
         return dict(json.loads(kept(env).read_text()))
     except (OSError, ValueError):
         return {}
+
+
+def note(env: dict[str, str], tag: str, started: str, cuts: str = "") -> None:
+    kept(env).parent.mkdir(parents=True, exist_ok=True)
+    said = {"tag": tag, "started": started, "on": date.today().isoformat(), "cuts": cuts}
+    kept(env).write_text(json.dumps(said))
 
 
 def move(tag: str, before: str, switch: Callable[[str], None], start: Callable[[], None]) -> bool:
@@ -379,8 +401,11 @@ def free(busy: Callable[[], bool], patience: float, pause: Callable[[], None]) -
 def later() -> None:
     """Leaves the update to the service of this user: it outlives the restart it causes,
     which a command run from a session of the deployment would not."""
-    run("systemctl", "--user", "start", "--no-block", f"{names(settings())[1]}.service")
+    env = settings()
+    run("systemctl", "--user", "start", "--no-block", f"{names(env)[1]}.service")
     print("It moves to the latest release once no session is working: `./wolf status`.")
+    if waited_for := at_work(env):
+        print(f"At work now: {waited_for}.")
 
 
 def update(force: bool = False, wait: bool = False) -> None:
@@ -405,7 +430,8 @@ def update(force: bool = False, wait: bool = False) -> None:
             print(f"{tag} is out, and a session is working. Not now: `./wolf update --later`.")
             return
         if not free(lambda: working(env), PATIENCE, lambda: time.sleep(LOOKS_EVERY)):
-            sys.exit(f"{tag} is out, and the sessions never stopped working. Not this time.")
+            note(env, tag, "waits", at_work(env))
+            sys.exit(f"{tag} is out, and the sessions never stopped working: `./wolf status`.")
     # The command that starts a release is the one that release ships.
     started = move(
         tag,
@@ -413,9 +439,7 @@ def update(force: bool = False, wait: bool = False) -> None:
         lambda where: run("git", "switch", "--quiet", "--detach", where),
         lambda: run(str(REPO / "wolf"), "up"),
     )
-    kept(env).parent.mkdir(parents=True, exist_ok=True)
-    said = {"tag": tag, "started": "yes" if started else "no", "on": date.today().isoformat()}
-    kept(env).write_text(json.dumps(said))
+    note(env, tag, "yes" if started else "no")
     if not started:
         sys.exit(f"{tag} did not start. Back on {git('describe', '--tags', '--always')}.")
     print(f"Now on {tag}.")
@@ -519,8 +543,18 @@ def status() -> None:
     print(f"version: {git('describe', '--tags', '--always')}")
     print(f"looks for a release: {env.get('WOLF_AUTO_UPDATE') or 'only when told (./wolf update)'}")
     if last := last_update(env):
-        went = "moved to" if last["started"] == "yes" else "went back from"
-        print(f"last update: {went} {last['tag']} on {last['on']}")
+        print(f"last update: {told(last)}")
+
+
+def told(last: dict[str, str]) -> str:
+    """What the last update did, in words."""
+    if last["started"] == "waits":
+        return (
+            f"{last['tag']} gave up waiting on {last['on']} for {last['cuts'] or 'a session'}. "
+            "`./wolf update --force` cuts what still runs"
+        )
+    went = "moved to" if last["started"] == "yes" else "went back from"
+    return f"{went} {last['tag']} on {last['on']}"
 
 
 def logs(part: str) -> None:

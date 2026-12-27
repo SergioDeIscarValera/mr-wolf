@@ -116,10 +116,13 @@ belongs to the name now, not to the address.
 one and runs `./wolf up` from it. It never goes backwards: a checkout that
 already holds that release, a branch ahead of it for instance, is left alone.
 It also leaves alone a checkout with changes of its own, and a deployment where
-a session is in the middle of a turn.
+a session is working: in the middle of a turn, or with a sub-agent or a command
+it left running, which would end with it.
 
 `./wolf update --wait` stays until no session is working, six hours at most,
-and then moves; the timer runs it that way. `./wolf update --later` hands the
+and then moves; the timer runs it that way. When the six hours run out nothing
+moves: `./wolf status` names the sessions that would be cut, and
+`./wolf update --force` cuts them. `./wolf update --later` hands the
 same to the service of the user and returns. That is the one to run from a
 session of the deployment itself: the session is working while it asks, and a
 restart ends every command the deployment started.
@@ -228,7 +231,9 @@ than `data/` in the checkout.
   each one yourself.
 - A restart of the API keeps the sessions and their transcripts, under `data/`
   in the checkout, but ends a turn that was running. An update is a restart,
-  so it waits for turns to end.
+  so it waits for turns to end, and for what they left running. When a restart
+  cuts something left running all the same, its session gets a turn by itself
+  that says what was lost.
 - The deployment and everything its sessions run share one limit of memory,
   `WOLF_MEMORY`, half of the machine unless set. Past it the largest process
   is ended, a video being encoded for instance: its tool fails, and the API

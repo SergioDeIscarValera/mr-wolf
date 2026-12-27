@@ -125,6 +125,22 @@ class WolfTest(unittest.TestCase):
     def test_an_update_does_not_wait_for_ever(self) -> None:
         self.assertFalse(free(lambda: True, 0, lambda: None))
 
+    def test_an_update_that_gave_up_says_whom_it_would_cut(self) -> None:
+        sessions = [
+            {"title": "Tyres", "project": "car", "state": "idle", "background": True},
+            {"title": None, "project": "house", "state": "busy", "background": False},
+            {"title": "Quiet", "project": "car", "state": "idle", "background": False},
+        ]
+        with (
+            tempfile.TemporaryDirectory() as data,
+            mock.patch.object(wolf, "ask", return_value=sessions),
+        ):
+            env = {"WOLF_DATA_DIR": data}
+            wolf.note(env, "v2", "waits", wolf.at_work(env))
+            said = wolf.told(last_update(env))
+        self.assertIn("v2 gave up waiting", said)
+        self.assertIn("for “Tyres”, “house”.", said)
+
     def test_a_deployment_with_a_name_has_units_and_a_project_of_its_own(self) -> None:
         self.assertEqual(wolf.names({}), ("wolf-api.service", "wolf-update"))
         self.assertEqual(wolf.names({"WOLF_NAME": "trial"}), ("trial-api.service", "trial-update"))

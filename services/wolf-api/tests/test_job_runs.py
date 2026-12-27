@@ -134,6 +134,7 @@ def test_a_job_that_is_due_tells_its_prompt_to_a_new_session_of_its_project(
             "media": [],
             "sender": "Morning",
             "job": True,
+            "restart": False,
             "id": ANY,
             "queued": False,
             "author": "admin",

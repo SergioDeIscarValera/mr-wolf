@@ -181,7 +181,7 @@ export interface TurnRecord {
   seconds: number;
   outcome: "completed" | "cancelled" | "failed" | "refused";
   tools: number;
-  sender: "person" | "job" | "session";
+  sender: "person" | "job" | "session" | "restart";
   person?: string;
 }
 /**
@@ -706,6 +706,7 @@ export interface Prompt {
   media?: Media[];
   sender?: string;
   job?: boolean;
+  restart?: boolean;
   author?: string;
   id?: string;
   queued?: boolean;
@@ -1069,6 +1070,7 @@ export interface SessionInfo {
   job?: string | null;
   unread?: boolean;
   waiting?: boolean;
+  background?: boolean;
   archived?: boolean;
   owner?: string;
 }

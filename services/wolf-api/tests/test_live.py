@@ -154,6 +154,26 @@ async def test_live_a_session_remembers_what_it_was_told_before_a_restart(root: 
         assert "marmalade" in said(asked)
 
 
+async def test_live_a_session_goes_on_with_the_work_a_restart_cut(root: Path) -> None:
+    async with running(root) as wolf:
+        session = await wolf.session("car")
+        started = await wolf.turn(
+            session,
+            "Run `sleep 60; echo washed > car.txt` with Bash in the background "
+            "(run_in_background) and end your turn at once. Reply only: started.",
+        )
+        assert outcome(started) == "completed", started[-1]
+        assert (await wolf.http.get("/working")).json() is True
+
+    async with running(root) as again:
+        again.read = wolf.read
+        # Nobody writes to it: it is told, and says so.
+        told = await again.turn(session)
+        assert any(event.get("restart") for event in told), told
+        assert outcome(told) == "completed", told[-1]
+        assert said(told)
+
+
 async def test_live_a_temporary_chat_works_as_any_other_and_leaves_nothing(root: Path) -> None:
     async with running(root) as wolf:
         chat = await wolf.session(None)

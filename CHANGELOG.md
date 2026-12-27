@@ -4,6 +4,25 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.25.0 (2026-12-27)
+
+An update no longer cuts the work a session left in the background.
+
+- **Updates wait for sub-agents too.** A session whose turn was over, with a
+  sub-agent or a command still running, counted as free, and an update ended that
+  work. Now it waits for it. This starts with the update after this one: the one
+  that brings it here still waits only for turns.
+- **You see who is at work.** The sidebar marks a session with work in the
+  background, and other agents are told so too. `./wolf update --later` names the
+  sessions it waits for. After six hours it gives up without cutting anything, and
+  `./wolf status` says whom `--force` would cut.
+- **What is cut anyway is told.** After a crash or a forced update, a session that
+  lost work gets a turn by itself that names it, so its agent looks at what was
+  left halfway and takes it up. Nobody has to write first. Archived sessions get
+  none, nor one told less than an hour ago.
+- **A development server left running holds updates back.** Stop it, or force the
+  update.
+
 ## v0.24.4 (2026-12-27)
 
 The panel of a long session opens at once.

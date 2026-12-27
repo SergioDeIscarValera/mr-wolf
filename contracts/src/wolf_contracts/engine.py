@@ -291,6 +291,9 @@ class Prompt(Message):
     sender: str = ""
     # Whether that sender is a job that came due, and not a session.
     job: bool = False
+    # Whether nobody says it: a restart of the service cut work the agent had left running,
+    # which `text` names.
+    restart: bool = False
     # The person who says it, by id. Set by whoever knows who is asking, never taken from them.
     author: str = ""
     # Given by the session it is said to: what `prompt.taken` names it by.

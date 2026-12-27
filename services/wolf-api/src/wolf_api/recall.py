@@ -8,6 +8,8 @@ from wolf_contracts.engine import (
     Prompt,
     PromptTaken,
     SessionStarted,
+    TaskFinished,
+    TaskStarted,
     ToolResult,
     TurnFinished,
 )
@@ -28,6 +30,10 @@ class Recalled:
         # Whether a turn never ended, and the prompts that waited behind it.
         self.running = False
         self.queued: set[str] = set()
+        # What its last engine left running, each as it was described, by its id.
+        self.tasks: dict[str, str] = {}
+        # When it was last told that a restart cut its work, in seconds since 1970.
+        self.told_at = 0.0
         for frame in frames:
             self.count += 1
             self._add(frame)
@@ -37,7 +43,9 @@ class Recalled:
         if isinstance(event, Prompt | ToolResult | MediaShared):
             self.media |= {media.id: media.model_dump_json() for media in event.media if media.id}
         match event:
-            case Prompt(text=text, queued=queued, id=prompt):
+            case Prompt(text=text, queued=queued, id=prompt, restart=restart):
+                if restart:
+                    self.told_at = frame.at or 0.0
                 if self.first_prompt is None:
                     self.first_prompt = text
                 if queued:
@@ -52,6 +60,12 @@ class Recalled:
                 self.queued.difference_update(dropped)
             case SessionStarted(session_id=started):
                 self.resumes = started
+                # Tasks end with the engine that ran them, and this is another one.
+                self.tasks.clear()
+            case TaskStarted(task_id=task, description=description):
+                self.tasks[task] = description
+            case TaskFinished(task_id=task):
+                self.tasks.pop(task, None)
             case Rewound(restored=restored, resumes=resumes):
                 self.rewound.append(event)
                 if restored is not None and resumes is not None:

@@ -502,6 +502,35 @@ async def test_a_sub_agent_left_working_after_the_turn_does_not_make_its_session
     assert session.info.state == "idle"
 
 
+async def test_a_session_says_what_it_left_running_goes_on_once_its_turn_is_over() -> None:
+    session, inner = await live()
+    frames, told = session.frames(), []
+    session.changed = lambda: told.append(session.info.background)
+    await session.send(PROMPT)
+    for event in (BUILD, DONE, TaskFinished(task_id="t1", outcome="completed")):
+        inner.queue.put_nowait(event)
+    for _ in range(4):
+        await anext(frames)
+    # During the turn it is busy, which says enough: whoever listens is not told of each task.
+    assert told == [False, True, False]
+
+
+async def test_an_engine_that_goes_away_at_rest_leaves_nothing_in_the_background() -> None:
+    session, inner = await live()
+    frames = session.frames()
+    await session.send(PROMPT)
+    for event in (BUILD, DONE):
+        inner.queue.put_nowait(event)
+    for _ in range(3):
+        await anext(frames)
+    assert session.info.background
+    told = asyncio.Event()
+    session.changed = told.set
+    inner.queue.put_nowait(None)
+    await told.wait()
+    assert not session.info.background
+
+
 def test_an_archived_session_rests_until_a_person_writes_to_it(
     client: TestClient, engine: FakeEngine
 ) -> None:
