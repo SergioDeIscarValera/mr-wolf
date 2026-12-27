@@ -191,7 +191,7 @@ export default function App({ onLogout, person }: Props) {
   })
   /** Goes on with `next`, which leaves the chat shown: asked first when that would cut its work. */
   const leaving = (next: () => void) =>
-    temporary?.state === 'busy'
+    temporary?.state === 'busy' || temporary?.background
       ? setAsking({
           title: t('temporary.leave.title'),
           body: t('temporary.leave.body'),

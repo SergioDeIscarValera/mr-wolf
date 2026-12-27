@@ -39,15 +39,23 @@ export function SessionLink({ session, selected, onSelect }: Props) {
   )
 }
 
-/** What a session is doing, before its name: waiting for the person, working, unread, or nothing. */
+/** What a session is doing, before its name: waiting for the person, working, in a turn or beside it, unread, or nothing. */
 export function Mark({ session, unread }: { session: SessionInfo; unread: boolean }) {
-  const said = session.waiting ? t('side.session.waiting') : unread ? t('side.session.unread') : ''
+  const said = session.waiting
+    ? t('side.session.waiting')
+    : session.background
+      ? t('side.session.background')
+      : unread
+        ? t('side.session.unread')
+        : ''
   return (
     <span className="grid size-4 shrink-0 place-items-center" title={said || undefined}>
       {session.waiting ? (
         <Icon name="help" className="text-[1rem]! text-warning" />
       ) : session.state === 'busy' ? (
         <Spinner className="size-3.5 text-primary" />
+      ) : session.background ? (
+        <Spinner className="size-3.5 text-muted-foreground" />
       ) : (
         <span className={cn('rounded-full', unread ? 'size-2 bg-primary' : 'size-1.5 bg-muted-foreground/60')} />
       )}
