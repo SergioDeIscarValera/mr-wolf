@@ -1,5 +1,10 @@
 import type { Analytics } from '@/contracts.gen'
+import { type Faces, type Iso, type Projected, iso, prism } from '@/lib/analytics/iso'
+import { sqrt } from '@/lib/analytics/scale'
 import { dayOf, tokenSum } from '@/lib/analytics/slice'
+
+const TALLEST = 9
+const INSET = 0.14
 
 export interface Block {
   /** Which of the days, from the first, and the hour of that day on the person's clock. */
@@ -39,4 +44,25 @@ export function city({ tokens, tools }: Analytics, days: number[]): Block[] {
   return [...blocks.values()]
     .map((found) => ({ ...found, model: [...found.byModel].sort(([, one], [, other]) => other - one)[0]?.[0] ?? '' }))
     .sort((one, other) => one.day + one.hour - (other.day + other.hour) || one.day - other.day)
+}
+
+export interface Skyline {
+  /** The block that spent the most. */
+  peak?: Block
+  /** How far the towers reach above the back corner of the floor, at scale one. */
+  above: number
+  faces: (projection: Iso, block: Block) => Faces
+  roof: (projection: Iso, block: Block) => Projected
+}
+
+/** The blocks as towers, each as tall as what it spent. */
+export function skyline(blocks: Block[]): Skyline {
+  const peak = blocks.reduce<Block | undefined>((best, block) => (!best || block.tokens > best.tokens ? block : best), undefined)
+  const rise = sqrt([0, Math.max(1, peak?.tokens ?? 0)], [0.12, TALLEST])
+  return {
+    peak,
+    above: Math.max(0, ...blocks.map((block) => -iso(1).at(block.day + 1, block.hour + 1, rise(block.tokens))[1])),
+    faces: (projection, block) => prism(projection, block.day + INSET, block.hour + INSET, 1 - 2 * INSET, 1 - 2 * INSET, 0, rise(block.tokens)),
+    roof: ({ at }, block) => at(block.day + 0.5, block.hour + 0.5, rise(block.tokens)),
+  }
 }
