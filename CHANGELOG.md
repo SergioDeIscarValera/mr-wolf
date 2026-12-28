@@ -4,6 +4,18 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.27.0 (2026-12-28)
+
+The analytics become a picture to share.
+
+- **A picture of what the agents did.** "Share", in the analytics, makes one of the range
+  on screen: the token city, the tokens, six numbers more, the models that spent the most
+  and the address of Mr. Wolf.
+- **To post where you like.** It is downloaded, copied, or handed to an app from the sheet
+  of a phone. Copying and the sheet need HTTPS or localhost.
+- **Made for strangers.** It names no project, no person and no session. The page draws it,
+  and nothing is sent anywhere until you do it.
+
 ## v0.26.1 (2026-12-28)
 
 The tool servers nobody calls are gone from the first session of the day too.
