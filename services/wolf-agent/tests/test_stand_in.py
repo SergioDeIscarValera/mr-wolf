@@ -50,6 +50,13 @@ for line in sys.stdin:
             say(id=message["id"], result={"echo": message["params"]})
 """
 STANDING_IN = (sys.executable, "-I", "-S", stand_in.__file__)
+IMPATIENT = f"""
+import sys
+sys.path.insert(0, {str(Path(stand_in.__file__).parent)!r})
+import stand_in
+stand_in.QUIET = 0.2
+sys.exit(stand_in.main(*sys.argv[1:]))
+"""
 OPENING: list[dict[str, Any]] = [
     {"id": 0, "method": "initialize", "params": {"clientInfo": {"name": "cli"}}},
     {"method": "notifications/initialized"},
@@ -65,6 +72,7 @@ class Setup:
         self.directory, self.records = directory, directory / "records"
         self.script = directory / "server.py"
         self.script.write_text(SERVER)
+        self.standing_in: tuple[str, ...] = STANDING_IN
         self.running: list[subprocess.Popen[bytes]] = []
         self.serve()
 
@@ -74,7 +82,10 @@ class Setup:
 
     def open(self, **variables: str) -> Session:
         process = subprocess.Popen(  # noqa: S603
-            [*STANDING_IN, str(self.records), sys.executable, "-I", self.script, self.directory],
+            [
+                *self.standing_in,
+                *(str(self.records), sys.executable, "-I", self.script, self.directory),
+            ],
             env={**os.environ, **variables},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -164,6 +175,65 @@ def test_a_list_that_changed_is_told_and_is_what_the_next_session_hears(setup: S
     session.leaves()
     assert opened(setup).hears(2)[1]["result"] == {"tools": ["weigh", "measure"]}
     assert len(setup.starts) == 2
+
+
+def running(process: int) -> bool:
+    try:
+        os.kill(process, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def gone(process: int) -> bool:
+    deadline = time.monotonic() + 5
+    while running(process) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return not running(process)
+
+
+@pytest.fixture
+def impatient(setup: Setup) -> Setup:
+    setup.standing_in = (sys.executable, "-I", "-S", "-c", IMPATIENT)
+    return setup
+
+
+@pytest.mark.parametrize("stubborn", [False, True])
+def test_a_server_that_only_told_what_it_answers_is_let_go_until_a_call(
+    impatient: Setup, stubborn: bool
+) -> None:
+    impatient.serve(stubborn=stubborn)
+    session = opened(impatient)
+    session.hears(2)
+    assert gone(impatient.starts[0])
+    (impatient.directory / "heard").unlink()
+
+    session.say(CALL)
+
+    assert session.hears()[0]["result"] == {"echo": CALL["params"]}
+    assert impatient.heard == [message["method"] for message in [*OPENING, CALL]]
+    assert session.leaves() == b""
+    assert len(impatient.starts) == 2
+
+
+@pytest.mark.parametrize(
+    ("does", "says", "hears"),
+    [
+        ({}, [CALL], 3),
+        ({"asks": True}, [], 3),
+        ({"capabilities": {"experimental": {"claude/channel": {}}}}, [], 2),
+    ],
+    ids=["was called", "spoke first", "may speak first"],
+)
+def test_a_server_that_may_be_at_something_is_not_let_go(
+    impatient: Setup, does: dict[str, Any], says: list[dict[str, Any]], hears: int
+) -> None:
+    impatient.serve(**does)
+    session = opened(impatient)
+    session.say(*says)
+    session.hears(hears)
+    time.sleep(1)
+    assert running(impatient.starts[0])
 
 
 def test_a_server_that_asks_as_it_starts_gets_its_answer(setup: Setup) -> None:
@@ -276,6 +346,4 @@ def test_a_server_that_will_not_end_goes_with_its_session(setup: Setup) -> None:
     session.process.send_signal(signal.SIGTERM)
 
     session.process.wait(timeout=5)
-    (server,) = setup.starts
-    with pytest.raises(ProcessLookupError):
-        os.kill(server, 0)
+    assert not running(*setup.starts)

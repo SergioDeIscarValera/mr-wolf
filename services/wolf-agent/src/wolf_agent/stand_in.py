@@ -3,7 +3,7 @@
 The CLI starts every server of its user with each session, and most sessions call none. This
 process takes the place of one: it answers the questions a session opens with by what the server
 said the last time, and starts the server at the first thing it has no answer for. From there on
-it carries what the two say.
+it carries what the two say. A server started only to learn what it answers is let go again.
 
 It runs on its own, once for each server of a session: it imports nothing of the package, and
 little else.
@@ -32,6 +32,9 @@ LISTS = {
 OPENING = {DISCOVER, "initialize", *LISTS}
 # How long, in seconds, what a server said is taken for what it would say.
 FRESH = 24 * 3600
+# How long, in seconds, a server nobody called is quiet before it is let go: as long as the CLI
+# waits for one, for those that go on loading what they list.
+QUIET = 30
 # How long, in seconds, a server has to end by itself: less than the CLI gives this process.
 ENDING = 0.4
 # The variables that tell a process which session it is in, and which start of the service:
@@ -156,7 +159,7 @@ class Server:
         )
         os.close(ours[0])
         os.close(theirs[1])
-        self.input, self.output = ours[1], theirs[0]
+        self.input, self.output, self.said = ours[1], theirs[0], Lines()
         # A server that writes before it reads must not hold up whoever reads what it writes.
         os.set_blocking(self.input, False)
         self.unsent = bytearray()
@@ -183,6 +186,18 @@ class Server:
         with contextlib.suppress(ProcessLookupError):
             os.kill(self.pid, number)
 
+    def let_go(self) -> None:
+        """Ends it as the CLI does: it hangs up, and insists with whoever stays."""
+        self.hang_up()
+        poll = select.poll()
+        poll.register(end := os.pidfd_open(self.pid), select.POLLIN)
+        for number in (signal.SIGTERM, signal.SIGKILL):
+            if not poll.poll(ENDING * 1000):
+                self.signal(number)
+        self.ended()
+        os.close(end)
+        os.close(self.output)
+
     def ended(self) -> int:
         return abs(os.waitstatus_to_exitcode(os.waitpid(self.pid, 0)[1]))
 
@@ -191,6 +206,8 @@ class StandIn:
     def __init__(self, command: list[str], record: Record) -> None:
         self._command, self._record = command, record
         self._server: Server | None = None
+        # What the client said, while it is no more than the opening and the server only answered.
+        self._opening: list[bytes] | None = []
         # What the client said that the server has not been told.
         self._untold: deque[bytes] = deque()
         # What was answered in place of the server, by the id of the question.
@@ -204,10 +221,14 @@ class StandIn:
         for number in (signal.SIGINT, signal.SIGTERM):
             signal.signal(number, self._end)
         signal.signal(signal.SIGALRM, self._kill)
-        from_client, from_server = Lines(), Lines()
+        from_client = Lines()
         listening = True
         while True:
-            for descriptor in self._ready(listening):
+            idle = listening and self._not_needed()
+            ready = self._ready(listening, QUIET if idle else None)
+            if not ready:
+                self._let_go()
+            for descriptor in ready:
                 if self._server and descriptor == self._server.input:
                     self._server.flush()
                     continue
@@ -217,7 +238,8 @@ class StandIn:
                     for line in from_client.feed(piece):
                         self._hear_client(line)
                 elif piece:
-                    for line in from_server.feed(piece):
+                    assert self._server is not None
+                    for line in self._server.said.feed(piece):
                         self._hear_server(line)
                 else:
                     return self._over()
@@ -227,7 +249,7 @@ class StandIn:
                 if not self._server.unsent and not self._untold:
                     self._server.hang_up()
 
-    def _ready(self, listening: bool) -> list[int]:
+    def _ready(self, listening: bool, patience: float | None) -> list[int]:
         poll = select.poll()
         if listening:
             poll.register(CLIENT_IN, select.POLLIN)
@@ -235,10 +257,33 @@ class StandIn:
             poll.register(self._server.output, select.POLLIN)
             if self._server.unsent:
                 poll.register(self._server.input, select.POLLOUT)
-        return [descriptor for descriptor, _ in poll.poll()]
+        return [descriptor for descriptor, _ in poll.poll(patience and patience * 1000)]
+
+    def _not_needed(self) -> bool:
+        """Whether the record could have answered all the server was asked."""
+        if self._server is None or self._opening is None or self._asked or self._untold:
+            return False
+        return all(
+            message["method"] == INITIALIZED or self._record.answer(message) is not None
+            for message in map(parsed, self._opening)
+        )
+
+    def _let_go(self) -> None:
+        """Back to standing in: the next server is told the opening again."""
+        assert self._server is not None and self._opening is not None
+        for message in map(parsed, self._opening):
+            if (answer := self._record.answer(message)) is not None:
+                self._answered[message["id"]] = answer
+        self._untold.extend(self._opening)
+        server, self._server = self._server, None
+        server.let_go()
 
     def _hear_client(self, line: bytes) -> None:
         message = parsed(line)
+        if message.get("method") not in {INITIALIZED, *OPENING}:
+            self._opening = None
+        elif self._opening is not None:
+            self._opening.append(line)
         if self._server is None:
             if self._stands_in(message):
                 self._untold.append(line)
@@ -280,6 +325,7 @@ class StandIn:
     def _hear_server(self, line: bytes) -> None:
         message = parsed(line) if self._asked else {}
         if "method" in message or message.get("id") not in self._asked:
+            self._opening = None
             write(CLIENT_OUT, line)
             return
         question = self._asked.pop(message["id"])
