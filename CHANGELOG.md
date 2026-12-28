@@ -4,6 +4,18 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.28.0 (2026-12-28)
+
+The picture of the analytics stands upright for a phone, and the health page holds still.
+
+- **An upright picture.** "Share", in the analytics, now makes it horizontal or vertical.
+  A phone opens on the vertical one, and either can be chosen on any screen.
+- **The health page stays where you scrolled to.** Processes come and go every second, and
+  the page went up and down with them. It no longer moves, and the list keeps the room of
+  those that left until you fold it.
+- **A shorter list of processes.** It was filled up with idle ones that had just started.
+  Among the idle, the largest now come first, and only what uses a GPU is listed for it.
+
 ## v0.27.0 (2026-12-28)
 
 The analytics become a picture to share.

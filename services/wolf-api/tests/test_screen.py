@@ -1993,6 +1993,55 @@ async def test_screen_what_moves_on_the_health_of_the_machine_moves_in_steps(
         assert [easing for easing in moving if not easing.startswith("steps(")] == []
 
 
+# The stream of the machine in the hands of a test: `tell(tick)` gives the page the last reading
+# with its processes in another order, some gone and others come, and says where that left it.
+MACHINE = """
+const Stream = WebSocket;
+WebSocket = class extends Stream {
+  set onmessage(hear) {
+    if (!this.url.endsWith('/machine')) return void (super.onmessage = hear);
+    super.onmessage = ({ data }) => {
+      super.onmessage = null;
+      const reading = JSON.parse(data);
+      window.tell = async (tick) => {
+        const processes = Array.from({ length: 31 - (tick * 3) % 7 }, (_, at) => ({
+          pid: 1000 + at, name: `process-${at}`, command: `process-${at} --work`,
+          user: 'wolf', cpu: ((at + tick * 2) % 31) / 31, memory: 1e6 * (at + 1),
+        }));
+        hear({ data: JSON.stringify({ ...reading, at: reading.at + tick, processes }) });
+        for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+        const page = document.querySelector('main');
+        const list = page.querySelector('section[aria-label=Processes]').getBoundingClientRect();
+        return [page.scrollTop, list.top, list.height].map(Math.round);
+      };
+      window.tell(0);
+    };
+  }
+};
+"""
+
+
+async def test_screen_the_page_stays_where_it_was_scrolled_to_while_processes_come_and_go(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        await screen.page.call("Page.addScriptToEvaluateOnNewDocument", source=MACHINE)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Health')")
+        processes = "by('section', 'Processes')"
+        await screen.until(f"{processes}?.querySelectorAll('tbody tr').length === 10")
+        seen: dict[str, list[list[int]]] = {}
+        for name, down in {"ten": 150, "all": 450, "all, to its end": 5000}.items():
+            if name == "all":
+                await screen.js(f"{processes}.querySelector('button[aria-expanded]').click()")
+            await screen.js(f"{processes}.scrollIntoView()")
+            await screen.js(f"document.querySelector('main').scrollBy(0, {down})")
+            seen[name] = [await screen.js(f"tell({tick})") for tick in range(12)]
+        assert {name: places for name, places in seen.items() if places != places[:1] * 12} == {}
+
+
 async def test_screen_the_number_of_a_tile_stays_on_one_line_and_whole(tmp_path: Path) -> None:
     async with staged(tmp_path) as stage:
         screen = stage.screen
@@ -2199,14 +2248,14 @@ async def test_screen_the_analytics_become_a_picture_to_copy_or_download(tmp_pat
         )
         assert copied > 10_000
 
+        fits = """[...document.querySelectorAll('[role=dialog], [role=dialog] :is(canvas, button)')]
+          .map((one) => one.getBoundingClientRect())
+          .every((box) => box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight)"""
+        await screen.press("by('[role=radio]', 'Portrait')")
+        await screen.until(f"{picture}.width === 1440 && {picture}.height === 1800")
+        assert await screen.js(fits)
         await screen.phone(360)
-        spilled = await screen.js(
-            """[...document.querySelectorAll('[role=dialog], [role=dialog] :is(canvas, button)')]
-              .map((one) => one.getBoundingClientRect())
-              .filter((box) => box.left < 0 || box.right > innerWidth || box.bottom > innerHeight)
-              .length"""
-        )
-        assert spilled == 0
+        assert await screen.js(fits)
 
 
 SPOKEN = "document.querySelector('textarea').value"

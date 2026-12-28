@@ -19,7 +19,7 @@ from wolf_api.machine.processes import (
     mark,
     owners,
 )
-from wolf_api.machine.reader import Machine
+from wolf_api.machine.reader import LISTED, Machine
 from wolf_api.machine.watch import Watch
 from wolf_api.terminal import Terminals
 from wolf_contracts.api import GpuReading, MachineReading
@@ -217,6 +217,16 @@ def test_a_second_reading_tells_what_the_machine_and_each_session_did_since_the_
     assert session.cpu == pytest.approx(3.5)
     assert session.busiest == "blender"
     assert {load.name: load.wolf for load in reading.processes}["uvicorn"]
+
+
+def test_a_machine_at_rest_lists_its_largest_processes_and_not_whatever_just_started(
+    tmp_path: Path,
+) -> None:
+    machine(tmp_path, busy=0, idle=0, received=0)
+    for pid in range(100, 120):
+        process(tmp_path, pid, f"p{pid}", 1, ticks=0, pages=200 - pid)
+    reading = Machine({}, None, wolf=WOLF, root=tmp_path).read({})
+    assert [load.pid for load in reading.processes] == list(range(100, 100 + LISTED))
 
 
 def test_the_group_of_the_deployment_tells_its_cpu_and_what_the_kernel_ended(

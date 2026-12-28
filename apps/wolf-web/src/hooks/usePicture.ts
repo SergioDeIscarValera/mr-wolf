@@ -11,6 +11,7 @@ export function usePicture(draw: (canvas: HTMLCanvasElement) => Promise<void>) {
   const canvas = useCallback(
     (surface: HTMLCanvasElement) => {
       let left = false
+      setPicture(undefined)
       draw(surface)
         .then(() => pictureOf(surface))
         .then(
