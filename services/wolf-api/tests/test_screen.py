@@ -2155,6 +2155,60 @@ async def test_screen_what_a_finger_presses_stays_to_be_read_until_it_presses_el
         assert await read(readout) == after
 
 
+async def test_screen_the_analytics_become_a_picture_to_copy_or_download(tmp_path: Path) -> None:
+    async with staged(tmp_path, worked(tmp_path, 30)) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.page.call(
+            "Browser.grantPermissions",
+            permissions=["clipboardReadWrite", "clipboardSanitizedWrite"],
+        )
+        await screen.press("by('nav button', 'Analytics')")
+        await screen.press("by('main button', 'Share')")
+        await screen.until("by('[role=dialog] button', 'Download')?.disabled === false")
+        picture = "document.querySelector('[role=dialog] canvas')"
+        assert await screen.js(f"[{picture}.width, {picture}.height]") == [2400, 1350]
+
+        # The title, the city and the band with the address are drawn, each in its place.
+        drawn = await screen.js(
+            f"""(() => {{
+              const canvas = document.createElement('canvas');
+              [canvas.width, canvas.height] = [2400, 1350];
+              const pen = canvas.getContext('2d');
+              pen.drawImage({picture}, 0, 0);
+              const [title, city, band] =
+                [[110, 80, 640, 130], [1100, 320, 1240, 800], [0, 1220, 2400, 130]].map((box) => {{
+                  const dots = pen.getImageData(...box).data;
+                  let yellow = 0;
+                  for (let at = 0; at < dots.length; at += 4)
+                    if (dots[at] > 150 && dots[at + 1] > 110 && dots[at + 2] < 90) yellow++;
+                  return yellow / (dots.length / 4);
+                }});
+              return {{ title, city, band }};
+            }})()"""
+        )
+        assert drawn["title"] > 0.2
+        assert drawn["city"] > 0
+        assert 0.7 < drawn["band"] < 0.99
+
+        await screen.press("by('[role=dialog] button', 'Copy the picture')")
+        await screen.until("!!by('[role=dialog] button', 'Copied')")
+        copied = await screen.js(
+            """navigator.clipboard.read()
+              .then(([one]) => one.getType('image/png')).then(({ size }) => size)"""
+        )
+        assert copied > 10_000
+
+        await screen.phone(360)
+        spilled = await screen.js(
+            """[...document.querySelectorAll('[role=dialog], [role=dialog] :is(canvas, button)')]
+              .map((one) => one.getBoundingClientRect())
+              .filter((box) => box.left < 0 || box.right > innerWidth || box.bottom > innerHeight)
+              .length"""
+        )
+        assert spilled == 0
+
+
 SPOKEN = "document.querySelector('textarea').value"
 
 

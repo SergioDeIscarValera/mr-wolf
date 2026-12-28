@@ -4,6 +4,7 @@ import { compact, percent, whole } from '@/lib/analytics/format'
 import { type Point, band, smooth } from '@/lib/analytics/geometry'
 import { linear } from '@/lib/analytics/scale'
 import { dayOf, tokenSum } from '@/lib/analytics/slice'
+import { totals } from '@/lib/analytics/totals'
 import { t } from '@/lib/i18n'
 import { lasted } from '@/lib/time'
 
@@ -27,57 +28,49 @@ export const Tiles = memo(function Tiles({ data, days }: { data: Analytics; days
     }
     return line
   }
-  const tokens = data.tokens.reduce((sum, { tokens }) => sum + tokenSum(tokens), 0)
-  const cached = data.tokens.reduce((sum, { tokens }) => sum + tokens.cache_read, 0)
-  const completed = data.turns.filter(({ outcome }) => outcome === 'completed').length
-  const seconds = data.turns.reduce((sum, { seconds }) => sum + seconds, 0)
+  const total = totals(data)
   const wolf = data.commits.filter(({ wolf }) => wolf)
-  const added = wolf.reduce((sum, { added }) => sum + added, 0)
-  const removed = wolf.reduce((sum, { removed }) => sum + removed, 0)
-  const pulls = new Set(data.pulls.map(({ url }) => url))
-  const repositories = new Set([...pulls].map((url) => url.split('/pull/')[0]))
-  const extensions = new Set(data.files.map(({ extension }) => extension))
   const tiles: Tile[] = [
     {
       label: t('analytics.tile.tokens'),
-      value: tokens,
+      value: total.tokens,
       shown: compact,
-      detail: t('analytics.tile.tokens.detail', { share: percent(tokens ? cached / tokens : 0) }),
+      detail: t('analytics.tile.tokens.detail', { share: percent(total.tokens ? total.cached / total.tokens : 0) }),
       days: perDay(data.tokens, ({ hour }) => hour, ({ tokens }) => tokenSum(tokens)),
     },
     {
       label: t('analytics.tile.turns'),
-      value: data.turns.length,
+      value: total.turns,
       shown: whole,
-      detail: t('analytics.tile.turns.detail', { share: percent(data.turns.length ? completed / data.turns.length : 0) }),
+      detail: t('analytics.tile.turns.detail', { share: percent(total.turns ? total.completed / total.turns : 0) }),
       days: perDay(data.turns, ({ at }) => at, () => 1),
     },
     {
       label: t('analytics.tile.time'),
-      value: seconds,
+      value: total.seconds,
       shown: lasted,
-      detail: t('analytics.tile.time.detail', { sessions: whole(data.sessions.length) }),
+      detail: t('analytics.tile.time.detail', { sessions: whole(total.sessions) }),
       days: perDay(data.turns, ({ at }) => at, ({ seconds }) => seconds),
     },
     {
       label: t('analytics.tile.commits'),
-      value: wolf.reduce((sum, { commits }) => sum + commits, 0),
+      value: total.commits,
       shown: whole,
-      detail: t('analytics.tile.commits.detail', { added: compact(added), removed: compact(removed) }),
+      detail: t('analytics.tile.commits.detail', { added: compact(total.added), removed: compact(total.removed) }),
       days: perDay(wolf, ({ hour }) => hour, ({ commits }) => commits),
     },
     {
       label: t('analytics.tile.pulls'),
-      value: pulls.size,
+      value: total.pulls,
       shown: whole,
-      detail: t('analytics.tile.pulls.detail', { count: repositories.size }),
+      detail: t('analytics.tile.pulls.detail', { count: total.repositories }),
       days: perDay(data.pulls, ({ at }) => at, () => 1),
     },
     {
       label: t('analytics.tile.files'),
-      value: data.files.reduce((sum, { written, edited }) => sum + written + edited, 0),
+      value: total.files,
       shown: whole,
-      detail: t('analytics.tile.files.detail', { count: extensions.size }),
+      detail: t('analytics.tile.files.detail', { count: total.extensions }),
       days: perDay(data.files, ({ hour }) => hour, ({ written, edited }) => written + edited),
     },
   ]

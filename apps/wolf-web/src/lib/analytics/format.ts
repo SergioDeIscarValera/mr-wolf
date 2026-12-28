@@ -16,6 +16,7 @@ const wholeFormat = cached((lang) => new Intl.NumberFormat(lang))
 const percentSmall = cached((lang) => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }))
 const percentLarge = cached((lang) => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 }))
 const dayFormat = cached((lang) => new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }))
+const spanFormat = cached((lang) => new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric' }))
 const momentFormat = cached((lang) => new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))
 const weekdayFormat = cached((lang) => new Intl.DateTimeFormat(lang, { weekday: 'short' }))
 
@@ -26,6 +27,9 @@ export const whole = (value: number) => wholeFormat().format(Math.round(value))
 export const percent = (share: number) => (share < 0.1 ? percentSmall() : percentLarge()).format(share)
 
 export const day = (seconds: number) => dayFormat().format(seconds * 1000)
+
+/** From one day to another, saying once what both share. */
+export const span = (from: number, to: number) => spanFormat().formatRange(from * 1000, to * 1000)
 
 export const moment = (seconds: number) => momentFormat().format(seconds * 1000)
 
