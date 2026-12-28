@@ -7,12 +7,14 @@ import { Crew } from '@/components/analytics/Crew'
 import { Currents } from '@/components/analytics/Currents'
 import { Reveal } from '@/components/analytics/Panel'
 import { Podium } from '@/components/analytics/Podium'
+import { PosterWindow } from '@/components/analytics/PosterWindow'
 import { River } from '@/components/analytics/River'
 import { Seismograph } from '@/components/analytics/Seismograph'
 import { Swarm } from '@/components/analytics/Swarm'
 import { Tiles } from '@/components/analytics/Tiles'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
+import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Analytics } from '@/contracts.gen'
 import { useAnalytics } from '@/hooks/useAnalytics'
@@ -59,9 +61,11 @@ export function AnalyticsView() {
   const { several } = usePeople()
   const [range, setRange] = useStored<Range>('wolf.analytics.range', 'month')
   const [project, setProject] = useState<string>()
+  const [sharing, setSharing] = useState(false)
   const palette = useMemo(() => analytics && colours(analytics), [analytics])
   const data = useMemo(() => analytics && sliced(analytics, { range, project }), [analytics, range, project])
   const days = useMemo(() => (data ? daysWorked(data) : []), [data])
+  const slice = useMemo(() => data && palette && days.length > 0 && { data, days, models: palette.models, range }, [data, days, palette, range])
   const projects = useMemo(
     () => (analytics ? [...new Set([...analytics.turns, ...analytics.commits].map(({ project }) => project))].sort() : []),
     [analytics],
@@ -100,6 +104,10 @@ export function AnalyticsView() {
               ))}
             </SelectContent>
           </Select>
+          <Button variant="outline" size="sm" className="h-8 text-xs" disabled={!slice} onClick={() => setSharing(true)}>
+            <Icon name="ios_share" className="text-[1rem]!" />
+            {t('analytics.poster')}
+          </Button>
           {readAt && (
             <p className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
               {reading ? <Spinner className="size-3.5" /> : <Icon name="schedule" className="text-[0.875rem]!" />}
@@ -156,6 +164,7 @@ export function AnalyticsView() {
           </div>
         )}
       </div>
+      {sharing && slice && <PosterWindow slice={slice} onClose={() => setSharing(false)} />}
     </main>
   )
 }
