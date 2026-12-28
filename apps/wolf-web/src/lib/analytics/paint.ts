@@ -1,20 +1,17 @@
 import { skyline } from '@/lib/analytics/city'
 import { weekday } from '@/lib/analytics/format'
 import { floor, footprint, iso, shade } from '@/lib/analytics/iso'
+import type { Layout } from '@/lib/analytics/layout'
 import type { Poster } from '@/lib/analytics/poster'
 import { t } from '@/lib/i18n'
 import { WOLF } from '@/lib/logo'
 import { REPOSITORY } from '@/lib/repository'
 
-// The shape a social network shows whole, at twice its size so that it stays sharp.
-export const SIZE = { width: 1200, height: 675 }
+// Twice the size of the layout, so that it stays sharp.
 const DENSITY = 2
-const MARGIN = 56
-const BAND = 68
 const HOURS = 24
-const HERO = { size: 128, least: 72, room: 470 }
-const FACTS = { top: 404, column: 235, row: 68, columns: 2 }
-const STAGE = { left: 500, right: SIZE.width - 32, top: 158, bottom: SIZE.height - BAND - 28 }
+const LEAST_HERO = 72
+const LEGEND = { line: 126, box: 13, inside: 7, apart: 20 }
 
 const DISPLAY = '"Alfa Slab One"'
 const SANS = '"Inter Variable"'
@@ -26,6 +23,7 @@ type Role = 'background' | 'foreground' | 'muted-foreground' | 'primary' | 'prim
 interface Hand {
   pen: CanvasRenderingContext2D
   colour: (role: Role) => string
+  layout: Layout
 }
 
 interface Lettering {
@@ -36,18 +34,19 @@ interface Lettering {
 }
 
 /** Draws the poster on a canvas of the page: nothing of it reaches a server. */
-export async function paint(canvas: HTMLCanvasElement, poster: Poster) {
+export async function paint(canvas: HTMLCanvasElement, poster: Poster, layout: Layout) {
   await Promise.all(FONTS.map((font) => document.fonts.load(font)))
-  canvas.width = SIZE.width * DENSITY
-  canvas.height = SIZE.height * DENSITY
+  canvas.width = layout.width * DENSITY
+  canvas.height = layout.height * DENSITY
   const pen = canvas.getContext('2d', { alpha: false })
   if (!pen) throw new Error('This browser draws no pictures.')
   pen.scale(DENSITY, DENSITY)
   const roles = getComputedStyle(document.documentElement)
-  const hand: Hand = { pen, colour: (role) => roles.getPropertyValue(`--${role}`).trim() }
+  const hand: Hand = { pen, colour: (role) => roles.getPropertyValue(`--${role}`).trim(), layout }
   ground(hand)
   town(hand, poster)
   heading(hand, poster)
+  legend(hand, poster)
   numbers(hand, poster)
   band(hand)
 }
@@ -73,19 +72,19 @@ function polygon(pen: CanvasRenderingContext2D, points: string, fill: string) {
   pen.fill(new Path2D(`M${points}Z`))
 }
 
-function ground({ pen, colour }: Hand) {
+function ground({ pen, colour, layout }: Hand) {
   pen.fillStyle = colour('background')
-  pen.fillRect(0, 0, SIZE.width, SIZE.height)
+  pen.fillRect(0, 0, layout.width, layout.height)
 }
 
 /** The city, as large as its stage allows, standing on the middle of its floor. */
-function town({ pen, colour }: Hand, { towers, days }: Poster) {
+function town({ pen, colour, layout: { stage } }: Hand, { towers, days }: Poster) {
   const span = days.length
   const sky = skyline(towers.map(({ block }) => block))
   const room = footprint(span, HOURS)
-  const scale = Math.min((STAGE.right - STAGE.left) / room.width, (STAGE.bottom - STAGE.top) / (room.height + sky.above))
-  const left = (STAGE.left + STAGE.right - room.width * scale) / 2 + footprint(0, HOURS).width * scale
-  const top = (STAGE.top + STAGE.bottom + (sky.above - room.height) * scale) / 2
+  const scale = Math.min((stage.right - stage.left) / room.width, (stage.bottom - stage.top) / (room.height + sky.above))
+  const left = (stage.left + stage.right - room.width * scale) / 2 + footprint(0, HOURS).width * scale
+  const top = (stage.top + stage.bottom + (sky.above - room.height) * scale) / 2
   const projection = iso(scale, [left, top])
   const paper = (share: number) => `color-mix(in oklch, ${colour('foreground')} ${share}%, ${colour('background')})`
   polygon(pen, floor(projection, 0, 0, span, HOURS), paper(5))
@@ -100,10 +99,10 @@ function town({ pen, colour }: Hand, { towers, days }: Poster) {
   }
 }
 
-function heading(hand: Hand, { period, dates, models }: Poster) {
-  const { pen, colour } = hand
+function heading(hand: Hand, { period, dates }: Poster) {
+  const { pen, colour, layout } = hand
   pen.save()
-  pen.translate(MARGIN - 6, 40)
+  pen.translate(layout.margin - 6, 40)
   pen.scale(2, 2)
   pen.fillStyle = colour('primary')
   pen.fill(new Path2D(WOLF.head))
@@ -112,47 +111,58 @@ function heading(hand: Hand, { period, dates, models }: Poster) {
   pen.fillStyle = colour('blood')
   pen.fill(new Path2D(WOLF.tie))
   pen.restore()
-  title(hand, 'MR. WOLF', MARGIN + 72, 88, 40)
-  const right = SIZE.width - MARGIN
+  title(hand, 'MR. WOLF', layout.margin + 72, 88, 40)
+  const right = layout.width - layout.margin
   write(pen, period.toUpperCase(), right, 68, { font: `600 18px ${MONO}`, fill: colour('foreground'), align: 'right', spacing: 3 })
   write(pen, dates, right, 94, { font: `500 15px ${MONO}`, fill: colour('muted-foreground'), align: 'right' })
-  let x = right
-  for (const { name, share, hue } of models.toReversed()) {
-    for (const [said, role] of [[share, 'foreground'], [name, 'muted-foreground']] as const) {
-      write(pen, said, x, 126, { font: `600 15px ${SANS}`, fill: colour(role), align: 'right' })
-      x -= pen.measureText(said).width + 7
-    }
-    x -= 13
+}
+
+/** The models against the right edge, as many of the first as the width has room for. */
+function legend({ pen, colour, layout }: Hand, { models }: Poster) {
+  const font = `600 15px ${SANS}`
+  const { line, box, inside, apart } = LEGEND
+  pen.font = font
+  pen.letterSpacing = '0px'
+  const wide = (text: string) => pen.measureText(text).width
+  const keys = models.map((model) => ({ ...model, width: box + inside + wide(model.name) + inside + wide(model.share) + apart }))
+  const total = () => keys.reduce((sum, { width }) => sum + width, -apart)
+  while (total() > layout.width - 2 * layout.margin) keys.pop()
+  let x = layout.width - layout.margin - total()
+  for (const { name, share, hue, width } of keys) {
     pen.fillStyle = hue
-    pen.fillRect(x, 114, 13, 13)
-    x -= 20
+    pen.fillRect(x, line - box + 1, box, box)
+    write(pen, name, x + box + inside, line, { font, fill: colour('muted-foreground') })
+    write(pen, share, x + width - apart, line, { font, fill: colour('foreground'), align: 'right' })
+    x += width
   }
 }
 
 function numbers(hand: Hand, { tokens, cached, facts }: Poster) {
-  const { pen, colour } = hand
-  pen.font = `${HERO.size}px ${DISPLAY}`
-  const size = Math.max(HERO.least, Math.min(HERO.size, (HERO.size * HERO.room) / pen.measureText(tokens).width))
-  write(pen, t('analytics.tile.tokens').toUpperCase(), MARGIN, 172, { font: `600 18px ${MONO}`, fill: colour('destructive'), spacing: 6 })
-  title(hand, tokens, MARGIN, 196 + size * 0.78, size)
-  write(pen, cached, MARGIN, 236 + size * 0.78, { font: `500 17px ${SANS}`, fill: colour('muted-foreground') })
+  const { pen, colour, layout } = hand
+  const { margin, hero, facts: grid } = layout
+  pen.font = `${hero.size}px ${DISPLAY}`
+  const size = Math.max(LEAST_HERO, Math.min(hero.size, (hero.size * hero.room) / pen.measureText(tokens).width))
+  const line = hero.top + 24 + size * 0.78
+  write(pen, t('analytics.tile.tokens').toUpperCase(), margin, hero.top, { font: `600 18px ${MONO}`, fill: colour('destructive'), spacing: 6 })
+  title(hand, tokens, margin, line, size)
+  write(pen, cached, margin, line + 40, { font: `500 17px ${SANS}`, fill: colour('muted-foreground') })
   facts.forEach(({ label, value }, index) => {
-    const x = MARGIN + (index % FACTS.columns) * FACTS.column
-    const y = FACTS.top + Math.floor(index / FACTS.columns) * FACTS.row
+    const x = margin + (index % grid.columns) * grid.column
+    const y = grid.top + Math.floor(index / grid.columns) * grid.row
     write(pen, value, x, y, { font: `600 32px ${SANS}`, fill: colour('foreground') })
     write(pen, label, x, y + 22, { font: `500 14px ${SANS}`, fill: colour('muted-foreground') })
   })
 }
 
 /** Where to find Mr. Wolf, on a band of its yellow. */
-function band({ pen, colour }: Hand) {
-  const top = SIZE.height - BAND
+function band({ pen, colour, layout: { width, height, margin, band } }: Hand) {
+  const { address, tagline } = band
+  const top = height - band.height
   pen.fillStyle = colour('primary')
-  pen.fillRect(0, top, SIZE.width, BAND)
+  pen.fillRect(0, top, width, band.height)
   pen.fillStyle = colour('blood')
-  pen.fillRect(0, top - 6, SIZE.width, 6)
-  const middle = top + BAND / 2 + 7
+  pen.fillRect(0, top - 6, width, 6)
   const fill = colour('primary-foreground')
-  write(pen, REPOSITORY.replace('https://', ''), MARGIN, middle, { font: `600 21px ${MONO}`, fill })
-  write(pen, t('analytics.poster.tagline'), SIZE.width - MARGIN, middle, { font: `600 17px ${SANS}`, fill, align: 'right' })
+  write(pen, REPOSITORY.replace('https://', ''), margin, top + address, { font: `600 21px ${MONO}`, fill })
+  write(pen, t('analytics.poster.tagline'), tagline.align === 'left' ? margin : width - margin, top + tagline.line, { font: `600 17px ${SANS}`, fill, align: tagline.align })
 }

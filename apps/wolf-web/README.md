@@ -126,8 +126,9 @@ English or Spanish. Leaving the chat, or starting to dictate, stops it.
 
 ## A picture to share
 
-"Share", in the analytics, makes a picture of the range on screen, 2400 by 1350,
-with the address of Mr. Wolf on it. The page draws it on a canvas, so nothing
+"Share", in the analytics, makes a picture of the range on screen, with the address
+of Mr. Wolf on it: 2400 by 1350, or 1440 by 1800 for a phone, which is where a phone
+starts. `layout` says where each part goes in either shape. The page draws it on a canvas, so nothing
 is sent anywhere until the person downloads it, copies it or hands it to an app
 from the sheet of the phone. Copying and the sheet need HTTPS or localhost. It
 is made for strangers: `posterOf` puts in it no project, no person and no title

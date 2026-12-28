@@ -2199,14 +2199,14 @@ async def test_screen_the_analytics_become_a_picture_to_copy_or_download(tmp_pat
         )
         assert copied > 10_000
 
+        fits = """[...document.querySelectorAll('[role=dialog], [role=dialog] :is(canvas, button)')]
+          .map((one) => one.getBoundingClientRect())
+          .every((box) => box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight)"""
+        await screen.press("by('[role=radio]', 'Portrait')")
+        await screen.until(f"{picture}.width === 1440 && {picture}.height === 1800")
+        assert await screen.js(fits)
         await screen.phone(360)
-        spilled = await screen.js(
-            """[...document.querySelectorAll('[role=dialog], [role=dialog] :is(canvas, button)')]
-              .map((one) => one.getBoundingClientRect())
-              .filter((box) => box.left < 0 || box.right > innerWidth || box.bottom > innerHeight)
-              .length"""
-        )
-        assert spilled == 0
+        assert await screen.js(fits)
 
 
 SPOKEN = "document.querySelector('textarea').value"
