@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Team } from '@/components/people/Team'
-import { Window } from '@/components/people/Window'
+import { Window } from '@/components/Window'
 import { You } from '@/components/people/You'
 import { usePeople } from '@/hooks/usePeople'
 import { t } from '@/lib/i18n'

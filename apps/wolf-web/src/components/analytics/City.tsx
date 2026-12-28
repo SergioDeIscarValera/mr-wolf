@@ -4,17 +4,15 @@ import { Chart, Readout, Spotlight } from '@/components/analytics/Hover'
 import { Empty, Legend, Panel } from '@/components/analytics/Panel'
 import { useHover } from '@/hooks/useHover'
 import { useWidth } from '@/hooks/useWidth'
-import { type Block, city } from '@/lib/analytics/city'
+import { city, skyline } from '@/lib/analytics/city'
 import { compact, day, weekday, whole } from '@/lib/analytics/format'
-import { type Faces, floor, footprint, iso, prism, shade } from '@/lib/analytics/iso'
+import { type Faces, floor, footprint, iso, shade } from '@/lib/analytics/iso'
 import { hueOf, modelName } from '@/lib/analytics/palette'
-import { clamp, spaced, sqrt } from '@/lib/analytics/scale'
+import { clamp, spaced } from '@/lib/analytics/scale'
 import { ranked, totalBy } from '@/lib/analytics/slice'
 import { t } from '@/lib/i18n'
 
 const HOURS = 24
-const TALLEST = 9
-const INSET = 0.14
 // Around the floor: the first day to its left, the hours to its right and below, the peak above.
 const ROOM = { left: 32, right: 16, above: 32, below: 18 }
 const PEAK = { reach: 90, text: 12, line: 18 }
@@ -35,16 +33,14 @@ export const City = memo(function City({ data, days, models }: { data: Analytics
     const span = Math.max(1, days.length)
     const room = footprint(span, HOURS)
     const scale = Math.max(1, Math.min((width - ROOM.left - ROOM.right) / room.width, 30))
-    const most = Math.max(1, ...blocks.map(({ tokens }) => tokens))
-    const rise = sqrt([0, most], [0.12, TALLEST])
+    const { peak, ...sky } = skyline(blocks)
     // Framed on what stands, not on the tallest a tower could be: the room above is the peak's.
     const left = ROOM.left + HOURS * footprint(0, 1).width * scale
-    const above = Math.max(0, ...blocks.map((block) => -iso(scale).at(block.day + 1, block.hour + 1, rise(block.tokens))[1]))
+    const above = sky.above * scale
     const projection = iso(scale, [left, ROOM.above + above])
     const { at } = projection
-    const towers = new Map(blocks.map((block) => [block, prism(projection, block.day + INSET, block.hour + INSET, 1 - 2 * INSET, 1 - 2 * INSET, 0, rise(block.tokens))]))
-    const peak = blocks.reduce<Block | undefined>((best, block) => (!best || block.tokens > best.tokens ? block : best), undefined)
-    const [peakX, peakY] = peak ? at(peak.day + 0.5, peak.hour + 0.5, rise(peak.tokens)) : [0, 0]
+    const towers = new Map(blocks.map((block) => [block, sky.faces(projection, block)]))
+    const [peakX, peakY] = peak ? sky.roof(projection, peak) : [0, 0]
     const label = (x: number, y: number, dx: number, dy: number) => {
       const [px, py] = at(x, y)
       return { x: px + dx, y: py + dy }
