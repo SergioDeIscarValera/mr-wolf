@@ -5,8 +5,9 @@ import os
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from heapq import nlargest
 from pathlib import Path
 
 from wolf_api import memory
@@ -27,7 +28,7 @@ from wolf_contracts.api import (
     Traffic,
 )
 
-# How many of the busiest processes are listed, by CPU and again by memory.
+# How many of the busiest processes are listed, by CPU, again by memory and again by GPU.
 LISTED = 12
 # How much of the command that started a process is told.
 COMMAND = 200
@@ -47,13 +48,6 @@ def _share(now: Ticks, before: Ticks) -> float:
 
 def _rate(now: int, before: int, seconds: float) -> float:
     return max(now - before, 0) / seconds
-
-
-def _busiest[T](items: Iterable[T], *keys: Callable[[T], float]) -> list[T]:
-    """The first `LISTED` by each key, once each, in the order of the first key."""
-    items = list(items)
-    picked = {id(item): item for key in keys for item in sorted(items, key=key)[-LISTED:]}
-    return sorted(picked.values(), key=keys[0], reverse=True)
 
 
 def _gpu_of(tasks: list[Task], gpu: Mapping[int, float]) -> float | None:
@@ -108,13 +102,19 @@ class Machine:
             {task.pid: task.parent for task in tasks}, self._session_marks(tasks), roots, self._wolf
         )
         self._followed = {pid for pid, owner in owners.items() if owner != NOBODY}
-        load, held = (lambda task: cpu[task.pid]), (lambda task: task.resident)
+
+        # Most processes take no CPU at all: among those the largest go first, which stay the same.
+        def load(task: Task) -> tuple[float, int]:
+            return cpu[task.pid], task.resident
+
+        busiest = nlargest(LISTED, tasks, load) + nlargest(LISTED, tasks, lambda it: it.resident)
         # Only the processes looked at closely are asked whether they hold a GPU.
-        closely = {task.pid: task for task in _busiest(tasks, load, held)} | {
+        closely = {task.pid: task for task in busiest} | {
             task.pid: task for task in tasks if task.pid in self._followed
         }
         gpu = self._drm.busy(closely.values(), seconds)
-        listed = _busiest(tasks, load, held, lambda task: gpu.get(task.pid, 0.0))
+        busiest += nlargest(LISTED, (closely[pid] for pid in gpu), lambda task: gpu[task.pid])
+        listed = sorted({task.pid: task for task in busiest}.values(), key=load, reverse=True)
         return MachineReading(
             at=time.time(),
             uptime=system.uptime(root),
