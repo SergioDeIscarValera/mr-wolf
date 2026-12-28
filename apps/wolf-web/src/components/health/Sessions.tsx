@@ -30,7 +30,7 @@ export function Sessions({ loads, sessions, cores, onSelect, onEnd }: Props) {
           <span className="w-14">{t('health.memory')}</span>
           <span className="w-8">{t('health.gpu')}</span>
         </p>
-        <ul className="divide-y">
+        <ul className="divide-y [overflow-anchor:none]">
           {loads.map((load) => {
             const session = known.get(load.session)
             const busy = session?.state === 'busy'

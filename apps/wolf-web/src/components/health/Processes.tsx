@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils'
 const ORDERS = ['cpu', 'memory', 'gpu'] as const
 // How many rows show until the person asks for every one.
 const SHOWN = 10
+// The height of a row, which the room of those that left keeps.
+const ROW_REM = 2.7
 type Order = (typeof ORDERS)[number]
 
 const measure: Record<Order, (load: ProcessLoad) => number> = {
@@ -26,10 +28,14 @@ interface Props {
   onSelect: (id: string) => void
 }
 
-/** The busiest processes of the machine, and whose each one is. */
+/**
+ * The busiest processes of the machine, and whose each one is. Its rows change places every second, so
+ * the browser holds on to none of them, which would take the page along, and the list never shrinks.
+ */
 export function Processes({ loads, owned, count, sessions, onSelect }: Props) {
   const [order, setOrder] = useState<Order>('cpu')
   const [whole, setWhole] = useState(false)
+  const [most, setMost] = useState(0)
   const titles = new Map(sessions.map(({ id, title }) => [id, title ?? t('side.session.new')]))
   const { person } = usePeople()
   const others = new Map(
@@ -37,6 +43,11 @@ export function Processes({ loads, owned, count, sessions, onSelect }: Props) {
   )
   const sorted = [...loads].sort((one, other) => measure[order](other) - measure[order](one))
   const rows = whole ? sorted : sorted.slice(0, SHOWN)
+  if (rows.length > most) setMost(rows.length)
+  const toggle = () => {
+    setWhole(!whole)
+    setMost(0)
+  }
   return (
     <Section
       title={t('health.processes')}
@@ -73,9 +84,9 @@ export function Processes({ loads, owned, count, sessions, onSelect }: Props) {
               <th scope="col" className="pl-2 text-right font-medium">PID</th>
             </tr>
           </thead>
-          <tbody className="font-mono tabular-nums">
+          <tbody className="font-mono tabular-nums [overflow-anchor:none]">
             {rows.map((load) => (
-              <tr key={load.pid} className="border-t">
+              <tr key={load.pid} className="border-t" style={{ height: `${ROW_REM}rem` }}>
                 <td className="max-w-0 py-1.5 pr-2" title={load.command}>
                   <span className="block truncate font-sans font-medium">{load.name}</span>
                   <span className="block truncate text-[0.65rem] text-muted-foreground">{load.command}</span>
@@ -89,6 +100,11 @@ export function Processes({ loads, owned, count, sessions, onSelect }: Props) {
                 <td className="w-16 pl-2 text-right text-muted-foreground">{load.pid}</td>
               </tr>
             ))}
+            {most > rows.length && (
+              <tr aria-hidden style={{ height: `${(most - rows.length) * ROW_REM}rem` }}>
+                <td />
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -96,7 +112,7 @@ export function Processes({ loads, owned, count, sessions, onSelect }: Props) {
         <button
           aria-expanded={whole}
           className="mt-2 w-full rounded-md py-1.5 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => setWhole(!whole)}
+          onClick={toggle}
         >
           {whole ? t('health.processes.fewer') : t('health.processes.all', { count: sorted.length })}
         </button>
