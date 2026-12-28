@@ -44,6 +44,12 @@ for line in sys.stdin:
                 say(id=call["id"], result={"echo": call["params"]})
         case "tools/call" if settings.get("asks"):
             held.append(message)
+        case "subscriptions/listen" if settings.get("closes"):
+            say(id=message["id"], result={})
+        case "subscriptions/listen":
+            mark = {"io.modelcontextprotocol/subscriptionId": message["id"]}
+            params = {"_meta": mark, "notifications": message["params"]["notifications"]}
+            say(method="notifications/subscriptions/acknowledged", params=params)
         case "tools/list":
             say(id=message["id"], result={"tools": settings["tools"]})
         case "tools/call":
@@ -63,6 +69,12 @@ OPENING: list[dict[str, Any]] = [
     {"id": 1, "method": "tools/list"},
 ]
 CALL: dict[str, Any] = {"id": 2, "method": "tools/call", "params": {"name": "weigh"}}
+
+
+def subscribed(subscription: str) -> list[dict[str, Any]]:
+    """An opening as of the 2026-07-28 revision."""
+    listen = {"method": "subscriptions/listen", "params": {"notifications": {"tools": True}}}
+    return [{"id": subscription, **listen}, {"id": 1, "method": "tools/list"}]
 
 
 class Setup:
@@ -234,6 +246,34 @@ def test_a_server_that_may_be_at_something_is_not_let_go(
     session.hears(hears)
     time.sleep(1)
     assert running(impatient.starts[0])
+
+
+def test_a_subscription_is_answered_under_its_own_name_and_once(setup: Setup) -> None:
+    for subscription in ("listen:0", "listen:1"):
+        session = setup.open()
+        session.say(*subscribed(subscription))
+        answer, _ = session.hears(2)
+        mark = {"io.modelcontextprotocol/subscriptionId": subscription}
+        assert answer["params"] == {"_meta": mark, "notifications": {"tools": True}}
+    assert len(setup.starts) == 1
+    setup.serve("weigh", "measure")
+
+    session.say(CALL)
+
+    changed, called = session.hears(2)
+    assert changed["method"] == "notifications/tools/list_changed"
+    assert changed["params"] == {"_meta": mark}
+    assert called["id"] == CALL["id"]
+    assert session.leaves() == b""
+
+
+def test_a_subscription_the_server_ends_at_once_is_ended_in_its_place(setup: Setup) -> None:
+    setup.serve(closes=True)
+    for _ in range(2):
+        session = setup.open()
+        session.say(*subscribed("listen:0"))
+        assert session.hears(2)[0] == {"jsonrpc": "2.0", "id": "listen:0", "result": {}}
+    assert len(setup.starts) == 1
 
 
 def test_a_server_that_asks_as_it_starts_gets_its_answer(setup: Setup) -> None:
