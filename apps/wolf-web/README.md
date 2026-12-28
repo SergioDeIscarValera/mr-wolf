@@ -50,6 +50,7 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
 | `src/hooks/useWhole.ts` | A tool call and its result with all they said, read when one is opened |
 | `src/components/` | The screen: `Gate` (whether to ask for a login), `Login`, `Join` (an invitation), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Listen`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
+| `src/lib/analytics/` | The tables of the analytics into what is drawn: cut to a range (`slice`), added up (`totals`), raised as a city (`city`, `iso`), and as a picture to share (`poster` says what is in it, `paint` draws it) |
 | `src/components/people/` | The people of the deployment: `Team`, sharing a project (`Share`) and oneself (`You`), with the browsers logged in on |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
@@ -122,6 +123,15 @@ sound of the first sentence alone, to be heard soon, and for each piece that
 follows while the one before plays, so what nobody stays to hear is never made.
 Code is not read, and a message is read in the language it is written in,
 English or Spanish. Leaving the chat, or starting to dictate, stops it.
+
+## A picture to share
+
+"Share", in the analytics, makes a picture of the range on screen, 2400 by 1350,
+with the address of Mr. Wolf on it. The page draws it on a canvas, so nothing
+is sent anywhere until the person downloads it, copies it or hands it to an app
+from the sheet of the phone. Copying and the sheet need HTTPS or localhost. It
+is made for strangers: `posterOf` puts in it no project, no person and no title
+of a session, and a test holds it to that.
 
 ## Notices
 
