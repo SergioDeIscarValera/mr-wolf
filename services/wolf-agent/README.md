@@ -138,7 +138,8 @@ there on it carries what the two say. A list that turns out to be another is tol
 to the CLI and kept for the next session.
 
 - A record is of one command in one directory with the same variables, lasts a day
-  and is readable by the user alone. With none, the server starts at once.
+  and is readable by the user alone. With none, the server starts at once, and ends
+  after 30 seconds of silence if nothing was called and it said nothing of its own.
 - Only the servers the user set up in `.claude.json`, for every project or for one
   (`claude mcp add`, with the scope `user` or `local`), are stood in for. Those of a
   project's `.mcp.json` wait for an approval that is not ours to give, and those of
