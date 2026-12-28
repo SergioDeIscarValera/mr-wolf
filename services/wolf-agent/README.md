@@ -138,15 +138,16 @@ there on it carries what the two say. A list that turns out to be another is tol
 to the CLI and kept for the next session.
 
 - A record is of one command in one directory with the same variables, lasts a day
-  and is readable by the user alone. With none, the server starts at once.
+  and is readable by the user alone. With none, the server starts at once, and ends
+  after 30 seconds of silence if nothing was called and it said nothing of its own.
 - Only the servers the user set up in `.claude.json`, for every project or for one
   (`claude mcp add`, with the scope `user` or `local`), are stood in for. Those of a
   project's `.mcp.json` wait for an approval that is not ours to give, and those of
   a plugin are the plugin's. With any policy over the servers, by an
   administrator or in the settings, all start as they are, for the CLI to judge.
 - A server that declares an `experimental` capability, as a channel does, may speak
-  without being asked, and one of the 2026-07-28 revision is asked to as it opens:
-  both start with the session.
+  without being asked: it starts with the session. The subscription a session opens
+  with, as of the 2026-07-28 revision, is answered as its lists are.
 - One that does something just by being up, such as serving a page, belongs in
   `ClaudeEngine(eager=...)`.
 

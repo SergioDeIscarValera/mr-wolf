@@ -44,18 +44,37 @@ for line in sys.stdin:
                 say(id=call["id"], result={"echo": call["params"]})
         case "tools/call" if settings.get("asks"):
             held.append(message)
+        case "subscriptions/listen" if settings.get("closes"):
+            say(id=message["id"], result={})
+        case "subscriptions/listen":
+            mark = {"io.modelcontextprotocol/subscriptionId": message["id"]}
+            params = {"_meta": mark, "notifications": message["params"]["notifications"]}
+            say(method="notifications/subscriptions/acknowledged", params=params)
         case "tools/list":
             say(id=message["id"], result={"tools": settings["tools"]})
         case "tools/call":
             say(id=message["id"], result={"echo": message["params"]})
 """
 STANDING_IN = (sys.executable, "-I", "-S", stand_in.__file__)
+IMPATIENT = f"""
+import sys
+sys.path.insert(0, {str(Path(stand_in.__file__).parent)!r})
+import stand_in
+stand_in.QUIET = 0.2
+sys.exit(stand_in.main(*sys.argv[1:]))
+"""
 OPENING: list[dict[str, Any]] = [
     {"id": 0, "method": "initialize", "params": {"clientInfo": {"name": "cli"}}},
     {"method": "notifications/initialized"},
     {"id": 1, "method": "tools/list"},
 ]
 CALL: dict[str, Any] = {"id": 2, "method": "tools/call", "params": {"name": "weigh"}}
+
+
+def subscribed(subscription: str) -> list[dict[str, Any]]:
+    """An opening as of the 2026-07-28 revision."""
+    listen = {"method": "subscriptions/listen", "params": {"notifications": {"tools": True}}}
+    return [{"id": subscription, **listen}, {"id": 1, "method": "tools/list"}]
 
 
 class Setup:
@@ -65,6 +84,7 @@ class Setup:
         self.directory, self.records = directory, directory / "records"
         self.script = directory / "server.py"
         self.script.write_text(SERVER)
+        self.standing_in: tuple[str, ...] = STANDING_IN
         self.running: list[subprocess.Popen[bytes]] = []
         self.serve()
 
@@ -74,7 +94,10 @@ class Setup:
 
     def open(self, **variables: str) -> Session:
         process = subprocess.Popen(  # noqa: S603
-            [*STANDING_IN, str(self.records), sys.executable, "-I", self.script, self.directory],
+            [
+                *self.standing_in,
+                *(str(self.records), sys.executable, "-I", self.script, self.directory),
+            ],
             env={**os.environ, **variables},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -164,6 +187,93 @@ def test_a_list_that_changed_is_told_and_is_what_the_next_session_hears(setup: S
     session.leaves()
     assert opened(setup).hears(2)[1]["result"] == {"tools": ["weigh", "measure"]}
     assert len(setup.starts) == 2
+
+
+def running(process: int) -> bool:
+    try:
+        os.kill(process, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def gone(process: int) -> bool:
+    deadline = time.monotonic() + 5
+    while running(process) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return not running(process)
+
+
+@pytest.fixture
+def impatient(setup: Setup) -> Setup:
+    setup.standing_in = (sys.executable, "-I", "-S", "-c", IMPATIENT)
+    return setup
+
+
+@pytest.mark.parametrize("stubborn", [False, True])
+def test_a_server_that_only_told_what_it_answers_is_let_go_until_a_call(
+    impatient: Setup, stubborn: bool
+) -> None:
+    impatient.serve(stubborn=stubborn)
+    session = opened(impatient)
+    session.hears(2)
+    assert gone(impatient.starts[0])
+    (impatient.directory / "heard").unlink()
+
+    session.say(CALL)
+
+    assert session.hears()[0]["result"] == {"echo": CALL["params"]}
+    assert impatient.heard == [message["method"] for message in [*OPENING, CALL]]
+    assert session.leaves() == b""
+    assert len(impatient.starts) == 2
+
+
+@pytest.mark.parametrize(
+    ("does", "says", "hears"),
+    [
+        ({}, [CALL], 3),
+        ({"asks": True}, [], 3),
+        ({"capabilities": {"experimental": {"claude/channel": {}}}}, [], 2),
+    ],
+    ids=["was called", "spoke first", "may speak first"],
+)
+def test_a_server_that_may_be_at_something_is_not_let_go(
+    impatient: Setup, does: dict[str, Any], says: list[dict[str, Any]], hears: int
+) -> None:
+    impatient.serve(**does)
+    session = opened(impatient)
+    session.say(*says)
+    session.hears(hears)
+    time.sleep(1)
+    assert running(impatient.starts[0])
+
+
+def test_a_subscription_is_answered_under_its_own_name_and_once(setup: Setup) -> None:
+    for subscription in ("listen:0", "listen:1"):
+        session = setup.open()
+        session.say(*subscribed(subscription))
+        answer, _ = session.hears(2)
+        mark = {"io.modelcontextprotocol/subscriptionId": subscription}
+        assert answer["params"] == {"_meta": mark, "notifications": {"tools": True}}
+    assert len(setup.starts) == 1
+    setup.serve("weigh", "measure")
+
+    session.say(CALL)
+
+    changed, called = session.hears(2)
+    assert changed["method"] == "notifications/tools/list_changed"
+    assert changed["params"] == {"_meta": mark}
+    assert called["id"] == CALL["id"]
+    assert session.leaves() == b""
+
+
+def test_a_subscription_the_server_ends_at_once_is_ended_in_its_place(setup: Setup) -> None:
+    setup.serve(closes=True)
+    for _ in range(2):
+        session = setup.open()
+        session.say(*subscribed("listen:0"))
+        assert session.hears(2)[0] == {"jsonrpc": "2.0", "id": "listen:0", "result": {}}
+    assert len(setup.starts) == 1
 
 
 def test_a_server_that_asks_as_it_starts_gets_its_answer(setup: Setup) -> None:
@@ -276,6 +386,4 @@ def test_a_server_that_will_not_end_goes_with_its_session(setup: Setup) -> None:
     session.process.send_signal(signal.SIGTERM)
 
     session.process.wait(timeout=5)
-    (server,) = setup.starts
-    with pytest.raises(ProcessLookupError):
-        os.kill(server, 0)
+    assert not running(*setup.starts)

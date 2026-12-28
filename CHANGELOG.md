@@ -4,6 +4,18 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.26.1 (2026-12-28)
+
+The tool servers nobody calls are gone from the first session of the day too.
+
+- **The first session of the day is as light as the rest.** It starts each server once
+  to learn what it offers, and the server then stayed for as long as the session did.
+  It now ends after 30 seconds of silence and starts again at the first call. With two
+  Python servers, what they held went from 143 to 11 MB.
+- **Servers made with the Python SDK 2.x wait as well.** With its defaults they offer to
+  tell of changes, the CLI asked them to as it opened, and that started them with every
+  session. That request is now answered in their place.
+
 ## v0.26.0 (2026-12-27)
 
 A session no longer holds the tool servers it does not use.
