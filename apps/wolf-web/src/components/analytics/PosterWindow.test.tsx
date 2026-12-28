@@ -2,9 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { PosterWindow } from '@/components/analytics/PosterWindow'
+import { LAYOUTS } from '@/lib/analytics/layout'
 import { paint } from '@/lib/analytics/paint'
 
-vi.mock('@/lib/analytics/paint', () => ({ paint: vi.fn(), SIZE: { width: 1200, height: 675 } }))
+vi.mock('@/lib/analytics/paint', () => ({ paint: vi.fn() }))
 
 const slice = {
   data: { generated_at: 0, sessions: [], turns: [], tokens: [], tools: [], files: [], commits: [], pulls: [] },
@@ -38,7 +39,27 @@ test('the picture says what it shows, and is downloaded under the name of its ra
   expect(screen.getByRole('img', { name: '0 tokens. Last 7 days.' })).toBeTruthy()
   await made()
   fireEvent.click(button('Download'))
-  expect(saved).toEqual(['mr-wolf-week.png blob:poster'])
+  expect(saved).toEqual(['mr-wolf-week-landscape.png blob:poster'])
+})
+
+test('the other shape is drawn at once, and the file of the one before is not to be had meanwhile', async () => {
+  const user = userEvent.setup()
+  show()
+  await made()
+  let drawn = () => {}
+  vi.mocked(paint).mockReturnValue(new Promise((done) => (drawn = done)))
+  await user.click(screen.getByRole('radio', { name: 'Portrait' }))
+  expect(vi.mocked(paint).mock.lastCall?.[2]).toBe(LAYOUTS.portrait)
+  expect(button('Download').disabled).toBe(true)
+  drawn()
+  await made()
+})
+
+test('on a phone it starts in the shape of a phone', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  show()
+  expect(screen.getByRole('radio', { name: 'Portrait' }).getAttribute('aria-checked')).toBe('true')
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
 })
 
 test('a browser that can neither copy a picture nor hand it over offers the download alone', async () => {
@@ -55,7 +76,7 @@ test('changing their mind in the sheet of the phone is no failure, and a refusal
   show()
   await made()
   await user.click(button('Share'))
-  expect(share.mock.calls[0][0]).toMatchObject({ text: expect.stringContaining('github.com'), files: [{ name: 'mr-wolf-week.png', type: 'image/png' }] })
+  expect(share.mock.calls[0][0]).toMatchObject({ text: expect.stringContaining('github.com'), files: [{ name: 'mr-wolf-week-landscape.png', type: 'image/png' }] })
   expect(screen.queryByRole('alert')).toBeNull()
   share.mockRejectedValueOnce(new DOMException('', 'NotAllowedError'))
   await user.click(button('Share'))
