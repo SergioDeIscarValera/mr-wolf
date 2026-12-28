@@ -12,6 +12,7 @@ import { River } from '@/components/analytics/River'
 import { Seismograph } from '@/components/analytics/Seismograph'
 import { Swarm } from '@/components/analytics/Swarm'
 import { Tiles } from '@/components/analytics/Tiles'
+import { Choices } from '@/components/Choices'
 import { Icon } from '@/components/Icon'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
@@ -24,7 +25,6 @@ import { moment } from '@/lib/analytics/format'
 import { hues } from '@/lib/analytics/palette'
 import { RANGES, type Range, daysBetween, ranked, sliced, tokenSum, totalBy } from '@/lib/analytics/slice'
 import { t } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 
 const EVERY = '\u0000every'
 const DAY = 24 * 3600
@@ -74,22 +74,7 @@ export function AnalyticsView() {
     <main className="min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <div role="radiogroup" aria-label={t('analytics.range')} className="flex rounded-lg border bg-card p-0.5">
-            {RANGES.map((each) => (
-              <button
-                key={each}
-                role="radio"
-                aria-checked={range === each}
-                className={cn(
-                  'rounded-md px-2.5 py-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2',
-                  range === each ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
-                onClick={() => setRange(() => each)}
-              >
-                {t(`analytics.range.${each}`)}
-              </button>
-            ))}
-          </div>
+          <Choices label={t('analytics.range')} options={RANGES} chosen={range} says={(each) => t(`analytics.range.${each}`)} onChoose={(each) => setRange(() => each)} />
           <Select value={project ?? EVERY} onValueChange={(chosen) => setProject(chosen === EVERY ? undefined : chosen)}>
             <SelectTrigger aria-label={t('analytics.project')} className="h-8! min-w-44 gap-1.5 text-xs">
               <Icon name="folder" className="text-[1rem]! text-muted-foreground" />
