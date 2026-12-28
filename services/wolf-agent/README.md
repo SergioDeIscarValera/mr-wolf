@@ -146,8 +146,8 @@ to the CLI and kept for the next session.
   a plugin are the plugin's. With any policy over the servers, by an
   administrator or in the settings, all start as they are, for the CLI to judge.
 - A server that declares an `experimental` capability, as a channel does, may speak
-  without being asked, and one of the 2026-07-28 revision is asked to as it opens:
-  both start with the session.
+  without being asked: it starts with the session. The subscription a session opens
+  with, as of the 2026-07-28 revision, is answered as its lists are.
 - One that does something just by being up, such as serving a page, belongs in
   `ClaudeEngine(eager=...)`.
 

@@ -22,6 +22,9 @@ from hashlib import sha256
 type Message = dict[str, object]
 
 DISCOVER, INITIALIZED = "server/discover", "notifications/initialized"
+# A subscription is a question that stays open: a notification that names it is its answer.
+LISTEN, LISTENING = "subscriptions/listen", "notifications/subscriptions/acknowledged"
+SUBSCRIPTION = "io.modelcontextprotocol/subscriptionId"
 # What a session lists of a server, and how the server says that the list is another.
 LISTS = {
     "tools/list": "notifications/tools/list_changed",
@@ -29,7 +32,7 @@ LISTS = {
     "resources/list": "notifications/resources/list_changed",
     "resources/templates/list": "notifications/resources/list_changed",
 }
-OPENING = {DISCOVER, "initialize", *LISTS}
+OPENING = {DISCOVER, "initialize", LISTEN, *LISTS}
 # How long, in seconds, what a server said is taken for what it would say.
 FRESH = 24 * 3600
 # How long, in seconds, a server nobody called is quiet before it is let go: as long as the CLI
@@ -72,6 +75,15 @@ def speaks_first(answer: Message) -> bool:
     return isinstance(capabilities, dict) and bool(capabilities.get("experimental"))
 
 
+def answered(message: Message) -> object:
+    """The id of the question a message answers, if it answers one."""
+    if message.get("method") != LISTENING:
+        return None if "method" in message else message.get("id")
+    params = message.get("params")
+    meta = params.get("_meta") if isinstance(params, dict) else None
+    return meta.get(SUBSCRIPTION) if isinstance(meta, dict) else None
+
+
 def write(descriptor: int, data: bytes) -> None:
     while data:
         data = data[os.write(descriptor, data) :]
@@ -94,7 +106,7 @@ class Record:
     def keep(self, question: Message, answer: Message) -> None:
         if speaks_first(answer):
             self.forget()
-        elif "result" in answer or question["method"] == DISCOVER:
+        elif "error" not in answer or question["method"] == DISCOVER:
             self._answers[self._key(question)] = answer
             # A server runs as well with nothing written down.
             with contextlib.suppress(OSError):
@@ -216,6 +228,8 @@ class StandIn:
         self._asked: dict[object, Message] = {}
         # The one already answered in its place that it must answer before it hears more.
         self._awaited: object = None
+        # What marks a notification as one the client subscribed to.
+        self._mark: Message = {}
 
     def run(self) -> int:
         for number in (signal.SIGINT, signal.SIGTERM):
@@ -284,6 +298,8 @@ class StandIn:
             self._opening = None
         elif self._opening is not None:
             self._opening.append(line)
+        if message.get("method") == LISTEN:
+            self._mark = {"_meta": {SUBSCRIPTION: message["id"]}}
         if self._server is None:
             if self._stands_in(message):
                 self._untold.append(line)
@@ -306,9 +322,18 @@ class StandIn:
         if answer is None:
             return False
         self._answered[message["id"]] = answer
-        write(CLIENT_OUT, json.dumps({"jsonrpc": "2.0", "id": message["id"], **answer}).encode())
-        write(CLIENT_OUT, b"\n")
+        if "params" in answer:
+            self._notify(LISTENING, answer["params"])
+        else:
+            self._say({"id": message["id"], **answer})
         return True
+
+    def _notify(self, method: str, params: object = None) -> None:
+        params = {**(params if isinstance(params, dict) else {}), **self._mark}
+        self._say({"method": method, **({"params": params} if params else {})})
+
+    def _say(self, message: Message) -> None:
+        write(CLIENT_OUT, json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n")
 
     def _tell(self) -> None:
         """Tells the server what the client said, as fast as the client could have."""
@@ -324,20 +349,21 @@ class StandIn:
 
     def _hear_server(self, line: bytes) -> None:
         message = parsed(line) if self._asked else {}
-        if "method" in message or message.get("id") not in self._asked:
+        if (asked := answered(message)) not in self._asked:
             self._opening = None
             write(CLIENT_OUT, line)
             return
-        question = self._asked.pop(message["id"])
-        answer: Message = {part: message[part] for part in ("result", "error") if part in message}
+        question = self._asked.pop(asked)
+        parts = ("result", "error", "params")
+        answer: Message = {part: message[part] for part in parts if part in message}
         self._record.keep(question, answer)
-        said = self._answered.pop(message["id"], None)
+        said = self._answered.pop(asked, None)
         if said is None:
             write(CLIENT_OUT, line)
             return
         changed = LISTS.get(str(question["method"]))
         if changed and answer != said:
-            write(CLIENT_OUT, json.dumps({"jsonrpc": "2.0", "method": changed}).encode() + b"\n")
+            self._notify(changed)
         self._awaited = None
         self._tell()
 
