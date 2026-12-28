@@ -93,3 +93,23 @@ test('a session of somebody else is known by its owner, and is not mine to end',
   expect(within(sessions).getByText('A session of Mia')).toBeTruthy()
   expect(within(sessions).queryByRole('button', { name: /^End/ })).toBeNull()
 })
+
+test('the list of processes keeps the room of those that left, until it is folded', async () => {
+  render(<HealthView sessions={SESSIONS} onSelect={() => {}} />)
+  const list = () => screen.getByRole('region', { name: 'Processes' })
+  const tell = (count: number) => {
+    const processes = Array.from({ length: count }, (_, pid) => ({ ...READING.processes[1], pid }))
+    act(() => socket.onmessage?.({ data: JSON.stringify({ ...READING, processes }) }))
+  }
+  const room = () =>
+    [...list().querySelectorAll<HTMLElement>('tbody tr')].reduce((sum, row) => sum + parseFloat(row.style.height), 0)
+  tell(30)
+  const ten = room()
+  await userEvent.click(within(list()).getByRole('button', { name: /30/ }))
+  expect(room()).toBeCloseTo(ten * 3)
+  tell(24)
+  expect(within(list()).getAllByRole('row')).toHaveLength(1 + 24)
+  expect(room()).toBeCloseTo(ten * 3)
+  await userEvent.click(within(list()).getByRole('button', { expanded: true }))
+  expect(room()).toBeCloseTo(ten)
+})
