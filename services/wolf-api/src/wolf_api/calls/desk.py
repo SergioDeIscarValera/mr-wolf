@@ -75,7 +75,34 @@ class SessionsDesk:
                 self._read,
                 {"session": "Its title, or part of it."},
             ),
+            (
+                "look_at_project",
+                "Tells what a project is, its files, its branch and its last commits.",
+                self._look_at_project,
+                {"project": "Its name."},
+            ),
+            (
+                "look_at_changes",
+                "Shows, line by line, what a commit changed or what is not committed yet.",
+                self._look_at_changes,
+                {
+                    "project": "Its name.",
+                    "commit": f"Part of its message, or “{state.LAST}”. Empty for the uncommitted.",
+                },
+            ),
             ("look_at_projects", "Lists the projects of the caller.", self._projects, {}),
+            (
+                "look_at_services",
+                "Lists the services and containers of the server, and the ones that failed.",
+                self._services,
+                {},
+            ),
+            (
+                "look_at_log",
+                "Shows the last lines a service or a container of the server wrote.",
+                self._log,
+                {"service": "Its name, as look_at_services gives it."},
+            ),
             (
                 "propose_session",
                 "Readies a new session in a project. Nothing starts until confirm.",
@@ -177,6 +204,18 @@ class SessionsDesk:
 
     async def _projects(self, _: Mapping[str, Any]) -> str:
         return ", ".join(self.reached())
+
+    async def _look_at_project(self, asked: Mapping[str, Any]) -> str:
+        return await state.project(self.reached()[self._place(asked["project"])])
+
+    async def _look_at_changes(self, asked: Mapping[str, Any]) -> str:
+        return await state.changes(self.reached()[self._place(asked["project"])], asked["commit"])
+
+    async def _services(self, _: Mapping[str, Any]) -> str:
+        return await state.services()
+
+    async def _log(self, asked: Mapping[str, Any]) -> str:
+        return await state.written(asked["service"])
 
     async def _propose_session(self, asked: Mapping[str, Any]) -> str:
         project, task = self._place(asked["project"]), asked["task"]
