@@ -62,6 +62,7 @@ export type DiskRole = "projects" | "data" | "temporary";
 export type Event =
   | SessionStarted
   | Text
+  | Words
   | ToolCall
   | ToolResult
   | PermissionRequest
@@ -91,6 +92,11 @@ export type PersonName = string;
 export type NewPassword = string;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Language".
+ */
+export type Language = "en" | "es";
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "SessionName".
  */
 export type SessionName = string;
@@ -111,6 +117,17 @@ export type BrowserInput =
  * via the `definition` "TerminalInput".
  */
 export type TerminalInput = TerminalSize | TerminalCommand;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallOutput".
+ */
+export type CallOutput =
+  CallOpened | CallHeard | CallThinking | CallAnswered | CallSpoken | CallDucked | CallHushed | CallActed | CallEnded;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallInput".
+ */
+export type CallInput = CallPlayed | CallHangUp;
 
 export interface MrWolfApiV1 {
   [k: string]: unknown;
@@ -534,6 +551,16 @@ export interface Text {
   parent?: string | null;
 }
 /**
+ * What the agent says in a call, a few letters at a time, as it writes it.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Words".
+ */
+export interface Words {
+  type?: "words";
+  text: string;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "ToolCall".
  */
@@ -830,6 +857,16 @@ export interface GpuReading {
   shared_total?: Bytes | null;
   temperature?: number | null;
   power?: number | null;
+}
+/**
+ * Something he may pick up with. Its recording never changes: another one has another id.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Greeting".
+ */
+export interface Greeting {
+  id: string;
+  text: string;
 }
 /**
  * The control group the deployment runs in, with everything its sessions started there:
@@ -1194,7 +1231,7 @@ export interface Shared {
  */
 export interface Speech {
   text: string;
-  language: "en" | "es";
+  language: Language;
 }
 /**
  * Whether a `command` was left at the prompt, or the shell had a program open in it.
@@ -1506,4 +1543,111 @@ export interface TerminalSize {
   type?: "resize";
   cols: number;
   rows: number;
+}
+/**
+ * The agent started a session or wrote to one, as it was told to.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallActed".
+ */
+export interface CallActed {
+  type?: "acted";
+  session: string;
+  title: string;
+  started: boolean;
+}
+/**
+ * The agent is done with what it was told, and all it had to say was heard.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallAnswered".
+ */
+export interface CallAnswered {
+  type?: "answered";
+}
+/**
+ * The person may be breaking in: the voice of the agent goes low, or comes back.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallDucked".
+ */
+export interface CallDucked {
+  type?: "ducked";
+  low: boolean;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallEnded".
+ */
+export interface CallEnded {
+  type?: "ended";
+  why: "said" | "quiet" | "refused" | "elsewhere" | "failed";
+}
+/**
+ * All the person said so far. `done`: it is what the agent is told, or nothing when it was
+ * not for them.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallHeard".
+ */
+export interface CallHeard {
+  type?: "heard";
+  text: string;
+  done?: boolean;
+}
+/**
+ * The person broke in: nothing of what is still to be heard is.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallHushed".
+ */
+export interface CallHushed {
+  type?: "hushed";
+}
+/**
+ * The other end picked up. With this id a call whose link dropped is taken up again.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallOpened".
+ */
+export interface CallOpened {
+  type?: "opened";
+  call: string;
+}
+/**
+ * What the agent says next. Its sound follows as bytes: the number of the piece in four of
+ * them, the highest first, and a WAV file. Each `played` says that one was heard.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallSpoken".
+ */
+export interface CallSpoken {
+  type?: "spoken";
+  piece: number;
+  text: string;
+}
+/**
+ * The agent works on what it was told, and with which tool, when it uses one.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallThinking".
+ */
+export interface CallThinking {
+  type?: "thinking";
+  tool?: string;
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallHangUp".
+ */
+export interface CallHangUp {
+  type?: "hang.up";
+}
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "CallPlayed".
+ */
+export interface CallPlayed {
+  type?: "played";
+  piece: number;
 }

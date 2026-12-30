@@ -901,11 +901,117 @@ class Transcript(Message):
     done: bool = False
 
 
+type Language = Literal["en", "es"]
+
+
 class Speech(Message):
     """Something to say aloud: a piece of a message, short enough to be heard soon."""
 
     text: Annotated[str, StringConstraints(min_length=1, max_length=600)]
-    language: Literal["en", "es"]
+    language: Language
+
+
+class Greeting(Message):
+    """Something he may pick up with. Its recording never changes: another one has another id."""
+
+    id: str
+    text: str
+
+
+class CallOpened(Message):
+    """The other end picked up. With this id a call whose link dropped is taken up again."""
+
+    type: Literal["opened"] = "opened"
+    call: str
+
+
+class CallHeard(Message):
+    """All the person said so far. `done`: it is what the agent is told, or nothing when it was
+    not for them."""
+
+    type: Literal["heard"] = "heard"
+    text: str
+    done: bool = False
+
+
+class CallThinking(Message):
+    """The agent works on what it was told, and with which tool, when it uses one."""
+
+    type: Literal["thinking"] = "thinking"
+    tool: str = ""
+
+
+class CallAnswered(Message):
+    """The agent is done with what it was told, and all it had to say was heard."""
+
+    type: Literal["answered"] = "answered"
+
+
+class CallSpoken(Message):
+    """What the agent says next. Its sound follows as bytes: the number of the piece in four of
+    them, the highest first, and a WAV file. Each `played` says that one was heard."""
+
+    type: Literal["spoken"] = "spoken"
+    piece: int = Field(ge=0)
+    text: str
+
+
+class CallDucked(Message):
+    """The person may be breaking in: the voice of the agent goes low, or comes back."""
+
+    type: Literal["ducked"] = "ducked"
+    low: bool
+
+
+class CallHushed(Message):
+    """The person broke in: nothing of what is still to be heard is."""
+
+    type: Literal["hushed"] = "hushed"
+
+
+class CallActed(Message):
+    """The agent started a session or wrote to one, as it was told to."""
+
+    type: Literal["acted"] = "acted"
+    session: str
+    title: str
+    started: bool
+
+
+class CallEnded(Message):
+    type: Literal["ended"] = "ended"
+    # `said`: they said goodbye. `quiet`: nobody spoke for long. `refused`: the account is at its
+    # limit. `elsewhere`: the person called from another place. `failed`: this end broke.
+    why: Literal["said", "quiet", "refused", "elsewhere", "failed"]
+
+
+type CallOutput = Annotated[
+    CallOpened
+    | CallHeard
+    | CallThinking
+    | CallAnswered
+    | CallSpoken
+    | CallDucked
+    | CallHushed
+    | CallActed
+    | CallEnded,
+    Field(discriminator="type"),
+]
+
+
+class CallPlayed(Message):
+    type: Literal["played"] = "played"
+    piece: int = Field(ge=0)
+
+
+class CallHangUp(Message):
+    type: Literal["hang.up"] = "hang.up"
+
+
+type CallInput = Annotated[CallPlayed | CallHangUp, Field(discriminator="type")]
+
+CALL_OUTPUT: TypeAdapter[CallOutput] = TypeAdapter(CallOutput)
+CALL_INPUT: TypeAdapter[CallInput] = TypeAdapter(CallInput)
 
 
 class _FieldsUntitled(GenerateJsonSchema):
@@ -935,6 +1041,7 @@ def schema() -> dict[str, Any]:
         TerminalWritten,
         Transcript,
         Speech,
+        Greeting,
         PushKey,
         Device,
         Notice,
@@ -967,14 +1074,23 @@ def schema() -> dict[str, Any]:
     command = COMMAND.json_schema(schema_generator=_FieldsUntitled)
     browsing = BROWSER_INPUT.json_schema(schema_generator=_FieldsUntitled)
     typing = TERMINAL_INPUT.json_schema(schema_generator=_FieldsUntitled)
+    telling = CALL_OUTPUT.json_schema(schema_generator=_FieldsUntitled)
+    calling = CALL_INPUT.json_schema(schema_generator=_FieldsUntitled)
     definitions = (
         served["$defs"]
         | event.pop("$defs")
         | command.pop("$defs")
         | browsing.pop("$defs")
         | typing.pop("$defs")
+        | telling.pop("$defs")
+        | calling.pop("$defs")
     )
-    inputs = {"BrowserInput": browsing, "TerminalInput": typing}
+    inputs = {
+        "BrowserInput": browsing,
+        "TerminalInput": typing,
+        "CallOutput": telling,
+        "CallInput": calling,
+    }
     return {
         "$id": f"mr-wolf/api/v{VERSION}",
         "$defs": definitions | {"Event": event, "Command": command} | inputs,
