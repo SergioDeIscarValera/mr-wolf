@@ -2628,3 +2628,64 @@ async def test_screen_the_menu_opened_on_a_phone_while_the_page_loads_stays_open
         await screen.until("!!by('p', 'The car is clean.')")
         await screen.until("document.querySelector('nav').getAnimations().length === 0")
         assert await screen.js("document.querySelector('nav').getBoundingClientRect().left") == 0
+
+
+async def test_screen_the_administrator_sets_the_deployment_with_a_finger_and_it_stays_set(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path, data=tmp_path / "data", speaker=Speaker(SPEAKS)) as stage:
+        await stage.session(wire.Text(text="The car is clean."))
+        screen = stage.screen
+        nav = "document.querySelector('nav').getBoundingClientRect()"
+
+        async def go(row: str) -> None:
+            await screen.tap("by('header button', 'Projects and sessions')")
+            await screen.until(f"{nav}.left === 0")
+            await screen.tap(f"by('nav button', '{row}')")
+            await screen.until(f"!document.querySelector('nav') || {nav}.right <= 0")
+
+        async def flip(switch: str) -> None:
+            await screen.js(f"{switch}.scrollIntoView({{block: 'center'}})")
+            await screen.tap(switch)
+
+        async def limit() -> dict[str, float]:
+            settings = (await stage.http.get("/api/settings")).json()
+            return dict(settings["limits"]["five_hour"])
+
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await go("Fill the basket.")
+        await screen.until("!!by('button', 'Listen')")
+
+        await go("Settings")
+        hours = "by('[role=group]', 'Every 5 hours')"
+        top = f"{hours}?.querySelector('[role=slider][aria-label=Limit]')"
+        await screen.slide(top, across=-80)
+        await screen.until(f"Number({top}.getAttribute('aria-valuenow')) < 65")
+        # Dragged faster than any hand does, the browser drops a tap that comes right after.
+        await asyncio.sleep(0.5)
+        await flip(f"[...{hours}.querySelectorAll('[role=radio]')].at(-1)")
+        await screen.until(f"!!{hours}.querySelector('[aria-label=\"At the start\"]')")
+        for _ in range(100):
+            if (await limit()).get("head_start"):
+                break
+            await asyncio.sleep(0.05)
+        kept = await limit()
+        assert 0.4 < kept["limit"] < 0.65 and kept["head_start"] == 0.2
+        outside = """[...document.querySelectorAll('main *')]
+          .filter((one) => one.getBoundingClientRect().right > innerWidth).length"""
+        assert await screen.js(outside) == 0
+
+        # The voice goes from the chats that are there, with nothing opened again.
+        await flip("by('[role=switch]', 'Read aloud')")
+        await screen.until("by('[role=switch]', 'Read aloud').ariaChecked === 'false'")
+        await go("Fill the basket.")
+        await screen.until("!!by('p', 'The car is clean.') && !by('button', 'Listen')")
+
+        await screen.js("(window.before = true)")
+        await screen.page.call("Page.reload")
+        await screen.until("!window.before && !!by('header button', 'Projects and sessions')")
+        await go("Settings")
+        await screen.until(f"!!{top}")
+        shown = await screen.js(f"Number({top}.getAttribute('aria-valuenow'))")
+        assert shown == round(kept["limit"] * 100)

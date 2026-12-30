@@ -52,7 +52,7 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/components/` | The screen: `Gate` (whether to ask for a login), `Login`, `Join` (an invitation), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Listen`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
 | `src/lib/analytics/` | The tables of the analytics into what is drawn: cut to a range (`slice`), added up (`totals`), raised as a city (`city`, `iso`), and as a picture to share (`poster` says what is in it, `paint` draws it) |
 | `src/components/people/` | The people of the deployment: `Team`, sharing a project (`Share`) and oneself (`You`), with the browsers logged in on |
-| `src/components/settings/` | What the administrator sets of the deployment: a page (`SettingsView`), the part of it that is of the deployment (`Deployment`), each limit with its pace drawn (`Limit`, `Pace`) and the model behind each level of a chat (`Levels`) |
+| `src/components/settings/` | What the administrator sets of the deployment: a page (`SettingsView`), the part of it that is of the deployment (`Deployment`), each limit with its pace drawn (`Limit`, `Pace`), the model behind each level of a chat (`Levels`) and the speech models as they arrive (`Voice`) |
 | `src/hooks/useSettings.ts`, `src/lib/settings/` | Those settings, changed one at a time, and how much of a window is allowed by now |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
