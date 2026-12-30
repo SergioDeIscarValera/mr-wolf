@@ -49,6 +49,7 @@ from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
 from wolf_contracts.api import DiskRole
+from wolf_voice.ability import Ability
 from wolf_voice.model import HEARING, SPEAKING, Model
 from wolf_voice.speaker import Speaker
 from wolf_voice.transcriber import Transcriber
@@ -56,6 +57,8 @@ from wolf_voice.transcriber import Transcriber
 log = logging.getLogger(__name__)
 
 
+# What comes with a tool that needs no model fetched for it.
+NO_MODEL = Model("none", "", {})
 # How often, in seconds, the sessions are looked over for an engine to let go, and the memory
 # the API freed is given back.
 TICK = 10
@@ -98,13 +101,6 @@ def _machine(settings: Settings) -> Machine:
     return Machine(places, group, data=os.environ.get("WOLF_DATA_DIR"))
 
 
-def _installed(model: Model) -> bool:
-    if there := model.installed():
-        return there
-    log.warning("no %s on this machine: run `./wolf up`", model.name)
-    return False
-
-
 def create_app(
     engine: GuardedEngine,
     settings: Settings,
@@ -141,9 +137,9 @@ def create_app(
         terminals = Terminals()
     elif terminals is None:
         log.warning("no terminal for the sessions: this machine has no setsid")
-    if settings.voice:
-        voice = voice or (Transcriber() if _installed(HEARING) else None)
-        speaker = speaker or (Speaker() if _installed(SPEAKING) else None)
+    hearing = Ability(voice or Transcriber(), NO_MODEL if voice else HEARING, settings.hears)
+    speaking = Ability(speaker or Speaker(), NO_MODEL if speaker else SPEAKING, settings.speaks)
+    hearing.changed = speaking.changed = lambda: changes.tell("settings")
     herald = herald or Herald(Devices(data / "devices.json" if data else None))
     herald.sharing = sharing
     registry.hearing = herald.hear
@@ -164,10 +160,10 @@ def create_app(
         people,
         Logins(database),
         sharing,
+        hearing,
+        speaking,
         browser,
         terminals,
-        voice,
-        speaker,
         archive,
     )
     sessions = registry
@@ -191,6 +187,8 @@ def create_app(
         await workspaces.clear()
         await context.registry.restore()
         memory.settle()
+        await hearing.turn(hearing.on)
+        await speaking.turn(speaking.on)
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
         resting = asyncio.create_task(_rest(context, settings.idle_seconds))
         tasks = [watch, resting, asyncio.create_task(runs.watch(context))]
@@ -209,10 +207,8 @@ def create_app(
             await browser.close()
         if terminals is not None:
             await terminals.close_all()
-        if voice is not None:
-            await voice.close()
-        if speaker is not None:
-            await speaker.close()
+        await hearing.close()
+        await speaking.close()
         await workspaces.clear()
         database.close()
 
