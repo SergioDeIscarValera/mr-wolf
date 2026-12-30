@@ -174,6 +174,12 @@ async def test_voice_it_speaks_well_before_the_listener_catches_up(speaker: Spea
     assert time.perf_counter() - started < len(sound) / BYTES_A_SECOND / 3
 
 
+async def test_voice_a_few_words_are_always_heard(speaker: Speaker) -> None:
+    few = ("Sí.", "No.", "Vale.", "Hecho.", "Muy bien.", "Un momento,", "Lo miro.")
+    said = [await speaker.say(words, "es") for words in few * 4]
+    assert min(len(_sound(io.BytesIO(one))) for one in said) > BYTES_A_SECOND / 4
+
+
 async def test_voice_nothing_is_said_where_there_are_no_words(speaker: Speaker) -> None:
     assert await speaker.say("🚀", "es") == b""
 

@@ -13,8 +13,8 @@ import sherpa_onnx
 from wolf_voice.frames import BYTES_A_SECOND, RATE, SAMPLE, Answer, work
 from wolf_voice.model import HEARING, PIECES
 
-# Past four, each thread costs more than it saves.
-THREADS = min(4, os.cpu_count() or 1)
+# Past two, each thread costs the processor more than it saves whoever waits.
+THREADS = min(2, os.cpu_count() or 1)
 # How hard the model is pulled towards the words it is told to expect.
 PULL = 3.0
 # Shorter than any word, and the model fails on nothing at all.
