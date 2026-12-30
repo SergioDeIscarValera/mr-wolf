@@ -172,8 +172,7 @@ class ClaudeSession(Session):
             max_buffer_size=MESSAGE_BYTES,
             # Git signs the commits, so the CLI's own line, written by the model, would be a
             # second co-author.
-            env=(git_env(spec.coauthor) if spec.coauthor else {})
-            | ({MARK: spec.mark} if spec.mark else {}),
+            env=git_env(spec.coauthor, spec.acting) | ({MARK: spec.mark} if spec.mark else {}),
             settings=json.dumps({"attribution": {"commit": ""}}) if spec.coauthor else None,
             # A copy of each file before the agent changes it: what a rewind puts back.
             enable_file_checkpointing=True,

@@ -89,6 +89,14 @@ Whatever runs git in the session is covered: the agent, a script, a merge.
 The CLI's own attribution is turned off, so it is the only co-author. A clone
 with `git config wolf.coauthor false` is left alone.
 
+## Who it acts for
+
+`SessionSpec.acting` is a directory that says who git and the GitHub CLI act for:
+`gitconfig`, included over the configuration of the repository, and `gh`, given
+to the CLI as its `GH_CONFIG_DIR`. Both are read each time git or `gh` runs, so
+pointing the directory at somebody else changes who the next commit is by with
+the engine still up. Without it, both act for whoever the machine does.
+
 ## Files
 
 A `prompt` may carry `media`. The Claude engine writes each one into a
