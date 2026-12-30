@@ -806,6 +806,18 @@ export interface Rewound {
   files?: boolean;
 }
 /**
+ * The account of GitHub what a person has an agent do goes out under.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "GitHubAccount".
+ */
+export interface GitHubAccount {
+  state: "unavailable" | "disconnected" | "connecting" | "connected";
+  login?: string;
+  code?: string;
+  address?: string;
+}
+/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "GpuReading".
  */

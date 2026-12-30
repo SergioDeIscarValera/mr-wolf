@@ -61,6 +61,7 @@ commands and stream its events, so the two contracts share their messages.
 | `Login` | `POST /login` | The address and the password. With no address, the administrator |
 | `Person` | `GET /people` | Somebody who uses the deployment, invited and yet to come in, or gone |
 | `PersonChange` | `PATCH /me` | The name, the address or the password a person changes of themselves |
+| `GitHubAccount` | `/me/github` | The account of GitHub a person connected, or the code to type and where while it connects |
 | `Address`, `Invitation` | `POST /people` | The person meant, by e-mail, and what lets them in, once |
 | `Ticket`, `Joining` | `POST /invitation`, `POST /join` | An invitation brought back, and the name and password chosen with it |
 | `Shared` | `POST /projects/{name}/members` | The project shared, and the invitation to hand over when the person is new |
