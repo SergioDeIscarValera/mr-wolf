@@ -89,3 +89,37 @@ def test_hooks_kept_where_the_repository_points_run_with_their_arguments_and_inp
     assert git(repo, "push", "-q", "origin", "HEAD:refs/heads/main").returncode == 0
     assert (tmp_path / "remote").read_text().strip() == "origin"
     assert "refs/heads/main" in (tmp_path / "pushed").read_text()
+
+
+def acting_for(directory: Path, name: str) -> None:
+    directory.mkdir()
+    (directory / "gitconfig").write_text(f"[user]\n\tname = {name}\n\temail = {name}@example.com\n")
+
+
+def test_a_commit_is_by_whoever_the_session_acts_for_at_that_moment(
+    repo: Path, tmp_path: Path
+) -> None:
+    git(repo, "config", "user.name", "Marsellus")
+    git(repo, "config", "user.email", "marsellus@example.com")
+    acting_for(tmp_path / "vincent", "vincent")
+    acting_for(tmp_path / "jules", "jules")
+    acting = tmp_path / "acting"
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    # Made once, as the environment of a process is: only what the directory holds changes.
+    env |= git_env(WOLF, acting)
+    for who in ("vincent", "jules"):
+        acting.unlink(missing_ok=True)
+        acting.symlink_to(who)
+        subprocess.run(  # noqa: S603
+            [GIT, "-C", str(repo), "commit", "-q", "--allow-empty", "-m", who], env=env, check=True
+        )
+    said = git(repo, "log", "--format=%s %an %ae %cn %(trailers:key=Co-Authored-By,valueonly)")
+    assert [line for line in said.stdout.splitlines() if line] == [
+        f"jules jules jules@example.com jules {WOLF}",
+        f"vincent vincent vincent@example.com vincent {WOLF}",
+    ]
+
+
+def test_a_session_that_acts_for_somebody_uses_their_login_of_github(tmp_path: Path) -> None:
+    assert git_env(acting=tmp_path)["GH_CONFIG_DIR"] == str(tmp_path / "gh")
+    assert git_env() == {}

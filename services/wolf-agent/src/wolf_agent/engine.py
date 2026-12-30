@@ -57,6 +57,9 @@ class SessionSpec:
     terminal: bool = False
     # Who signs every commit of the session beside the person, as `Name <email>`. None: nobody.
     coauthor: str | None = None
+    # The directory that says who git and the GitHub CLI act for, as `wolf_agent.coauthor` lays it
+    # out. What it holds may change while the session is open. None: whoever the machine does.
+    acting: Path | None = None
     # What its processes carry in `MARK`. Empty: they carry nothing.
     mark: str = ""
     # Where in `resume` it is taken up, on a branch of its own. None: at its end.
