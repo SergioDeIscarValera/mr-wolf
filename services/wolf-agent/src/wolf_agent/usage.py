@@ -9,10 +9,9 @@ from wolf_contracts.engine import UsageReported, Window
 LIMITS: Mapping[str, float] = {"five_hour": 0.8, "seven_day": 0.5}
 # How long each window of the account lasts, in seconds.
 LENGTHS: Mapping[str, float] = {"five_hour": 5 * 3600, "seven_day": 7 * 86400}
-# The windows whose limit is earned as they go by, instead of standing whole from the start.
-PACED = frozenset({"seven_day"})
-# The part of a paced window that is there from its first moment: one day of a week.
-HEAD_START = 1 / 7
+# The windows whose limit is earned as they go by, instead of standing whole from the start, and
+# the part of it that is there from their first moment: one day of a week.
+HEAD_STARTS: Mapping[str, float] = {"seven_day": 1 / 7}
 
 
 @dataclass
@@ -21,8 +20,7 @@ class UsageGuard:
     max_age: float = 900
     clock: Callable[[], float] = time.time
     last: UsageReported | None = None
-    paced: frozenset[str] = PACED
-    head_start: float = HEAD_START
+    head_starts: Mapping[str, float] = field(default_factory=lambda: HEAD_STARTS)
     _read_at: float | None = None
 
     def record(self, usage: UsageReported) -> None:
@@ -46,7 +44,7 @@ class UsageGuard:
     def _gone(self, name: str) -> float | None:
         """How much of a paced window has gone by, from 0 to 1. None when it is not paced."""
         window = self.last.windows.get(name) if self.last else None
-        if name not in self.paced or name not in LENGTHS or window is None:
+        if name not in self.head_starts or name not in LENGTHS or window is None:
             return None
         if window.resets_at is None:
             return None
@@ -61,13 +59,15 @@ class UsageGuard:
         gone = self._gone(name)
         if gone is None:
             return self.limits[name]
-        return self.limits[name] * min(1.0, gone + self.head_start)
+        return self.limits[name] * min(1.0, gone + self.head_starts[name])
 
     def _opens_in(self, name: str, used: float) -> float | None:
         """Seconds until a paced window allows what is already spent. None when it never will."""
         gone = self._gone(name)
-        needed = used / self.limits[name] - self.head_start
-        if gone is None or needed >= 1:
+        if gone is None:
+            return None
+        needed = used / self.limits[name] - self.head_starts[name]
+        if needed >= 1:
             return None
         return max(0.0, needed - gone) * LENGTHS[name]
 

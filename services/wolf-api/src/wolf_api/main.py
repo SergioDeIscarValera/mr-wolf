@@ -25,7 +25,7 @@ def app() -> ASGIApp:
         records=data / "servers" if data else None,
         eager=settings.eager_servers,
     )
-    guard = UsageGuard(limits=settings.limits, paced=settings.paced)
+    guard = UsageGuard(limits=settings.limits, head_starts=settings.head_starts)
     engine = GuardedEngine(claude, guard)
     api = create_app(engine, settings)
     return Site(api, settings.web_dist) if settings.web_dist else api

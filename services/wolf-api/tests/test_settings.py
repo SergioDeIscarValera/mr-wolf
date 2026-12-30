@@ -67,11 +67,11 @@ def test_the_engine_judges_the_tools_unless_the_deployment_wants_every_one_asked
 
 def test_the_week_is_paced_unless_the_deployment_says_which_windows_are(tmp_path: Path) -> None:
     env = {"WOLF_PROJECTS_ROOT": str(tmp_path)}
-    assert Settings.from_env(env).paced == {"seven_day"}
-    assert Settings.from_env(env | {"WOLF_PACED": ""}).paced == frozenset()
-    assert Settings.from_env(env | {"WOLF_PACED": "five_hour, seven_day"}).paced == {
-        "five_hour",
-        "seven_day",
+    assert Settings.from_env(env).head_starts == {"seven_day": 1 / 7}
+    assert Settings.from_env(env | {"WOLF_PACED": ""}).head_starts == {}
+    assert Settings.from_env(env | {"WOLF_PACED": "five_hour, seven_day"}).head_starts == {
+        "five_hour": 1 / 7,
+        "seven_day": 1 / 7,
     }
 
 
