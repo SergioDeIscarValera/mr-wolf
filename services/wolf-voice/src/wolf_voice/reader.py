@@ -20,6 +20,9 @@ THREADS = 2
 # Each step costs a tenth of the whole. With fewer than eight a Spanish z slips into an s.
 STEPS = {"en": 5, "es": 8}
 SPEED = 1.2
+# So few letters are lost when they are hurried: two in three "Sí." made no sound, and one in four
+# "One moment,".
+SHORT, UNHURRIED = 14, 0.94
 # Played this much slower a voice is deeper, so it is asked to speak that much faster.
 DEPTH = 0.94
 # The model says one z of Spain in five as an s: it keeps to them when they are written in Greek.
@@ -90,13 +93,18 @@ def speaker() -> Answer:
         words = spoken(text.decode(), tongue)
         if not words:
             return b""
+        speed = UNHURRIED if len(words) <= SHORT else SPEED
         if tongue == "es":
             words = castilian(words)
         how = sherpa_onnx.GenerationConfig()
-        how.num_steps, how.speed, how.extra = STEPS[tongue], SPEED / DEPTH, {"lang": tongue}
-        sound = speaking.generate(words, how)
-        rate = int(sound.sample_rate * DEPTH)
-        samples = dressed(sound.samples, rate)
+        how.num_steps, how.extra = STEPS[tongue], {"lang": tongue}
+        # Once more, unhurried, when nothing came out of it.
+        for pace in (speed, UNHURRIED):
+            how.speed = pace / DEPTH
+            sound = speaking.generate(words, how)
+            rate = int(sound.sample_rate * DEPTH)
+            if samples := dressed(sound.samples, rate):
+                break
         with tempfile.NamedTemporaryFile(suffix=".wav") as file:
             sherpa_onnx.write_wave(file.name, samples, rate)
             return Path(file.name).read_bytes()

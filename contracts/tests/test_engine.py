@@ -26,6 +26,7 @@ EVENTS = [
     {"type": "session.started", "session_id": "s1", "engine": "claude", "model": "opus"},
     {"type": "text", "text": "It's handled.", "parent": None},
     {"type": "text", "text": "Two files.", "parent": "c0"},
+    {"type": "words", "text": "It's han"},
     {"type": "tool.call", "call_id": "c1", "tool": "Bash", "input": {}, "parent": None},
     {
         "type": "tool.result",

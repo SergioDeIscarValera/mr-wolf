@@ -28,7 +28,7 @@ def serve(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Serve]:
 
     def start(speaker: Speaker | None = None, **settings: object) -> TestClient:
         engine = GuardedEngine(FakeEngine(None), UsageGuard(limits={}))
-        chosen = Settings(projects_root=tmp_path, limits={}, **settings)  # type: ignore[arg-type]
+        chosen = Settings(projects_root=tmp_path, limits={}, **{"speaks": True} | settings)  # type: ignore[arg-type]
         client = TestClient(create_app(engine, chosen, speaker=speaker))
         running.append(client.__enter__())
         return client
@@ -65,14 +65,14 @@ def test_a_piece_too_long_to_be_heard_soon_is_refused(serve: Serve) -> None:
 
 
 def test_a_deployment_speaks_only_when_it_is_told_to_and_has_the_model(serve: Serve) -> None:
-    mute = serve(voice=True)
+    mute = serve()
     assert mute.get("/options").json()["speech"] is False
     assert mute.post("/speech", json=LINE).json()["code"] == "no_speech"
     SPEAKING.folder().mkdir(parents=True)
     for name in SPEAKING.files:
         (SPEAKING.folder() / name).touch()
-    assert serve(voice=False).get("/options").json()["speech"] is False
-    assert serve(voice=True).get("/options").json()["speech"] is True
+    assert serve(speaks=False).get("/options").json()["speech"] is False
+    assert serve().get("/options").json()["speech"] is True
 
 
 def test_nothing_is_said_to_who_has_not_logged_in(serve: Serve) -> None:

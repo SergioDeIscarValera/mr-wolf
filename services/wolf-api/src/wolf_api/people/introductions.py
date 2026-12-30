@@ -16,8 +16,10 @@ class Introductions:
     def of(self, person: str, project: str | None) -> tuple[str, str]:
         """The name of somebody, and that name with what they are to the project. Nothing where
         only one person comes in, who needs no telling apart, nor of somebody who left."""
-        if not self._people.shared:
-            return "", ""
+        return self.whole(person, project) if self._people.shared else ("", "")
+
+    def whole(self, person: str, project: str | None) -> tuple[str, str]:
+        """The same, for an agent that is to know them even when nobody else comes in."""
         try:
             said = self._named(person)
         except ApiError:

@@ -2,11 +2,11 @@
 
 import asyncio
 import json
-from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
-from contextlib import asynccontextmanager, suppress
+from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
+from time import monotonic
 from typing import Any, cast
 from uuid import uuid4
 
@@ -15,6 +15,7 @@ from claude_agent_sdk._internal.sessions import _resolve_session_file_path
 from claude_agent_sdk.types import McpStdioServerConfig
 
 from wolf_agent.claude_browser import pinned
+from wolf_agent.claude_call import ClaudeCall
 from wolf_agent.claude_context import Limits, filled
 from wolf_agent.claude_events import QUESTION, models, translate, usage
 from wolf_agent.claude_files import LIMIT, Inbox, message, sender
@@ -22,12 +23,14 @@ from wolf_agent.claude_jobs import job_tools
 from wolf_agent.claude_peers import NATIVE, peer_tools
 from wolf_agent.claude_servers import stand_ins
 from wolf_agent.claude_spending import Transcripts, transcripts_root
+from wolf_agent.claude_stderr import Stderr
 from wolf_agent.claude_terminal import suggester
 from wolf_agent.claude_traces import erase, scratch_root
 from wolf_agent.coauthor import git_env
 from wolf_agent.engine import (
     MARK,
     AskedBy,
+    CallSpec,
     Engine,
     EngineError,
     Rewind,
@@ -43,28 +46,15 @@ MESSAGE_BYTES = LIMIT * 2
 STOPPING = 2.0
 
 
-class _Stderr(deque[str]):
-    """The last lines the CLI wrote to stderr, which is where it says why it stopped."""
-
-    def __init__(self) -> None:
-        super().__init__(maxlen=5)
-
-    def reason(self, error: Exception) -> str:
-        return "\n".join(line.strip() for line in self if line.strip()) or str(error)
-
-    @asynccontextmanager
-    async def explained(self) -> AsyncIterator[None]:
-        try:
-            yield
-        except sdk.ClaudeSDKError as error:
-            raise EngineError(self.reason(error)) from error
+# How long, in seconds, the models of the login are taken for known: listing them starts a CLI.
+MODELS_FRESH = 3600
 
 
 async def _ask_cli[T](
     request: Callable[[sdk.ClaudeSDKClient], Awaitable[T]], model: str | None = None
 ) -> T:
     """One request to a CLI started for it, with no settings and no turn."""
-    stderr = _Stderr()
+    stderr = Stderr()
     options = sdk.ClaudeAgentOptions(setting_sources=[], stderr=stderr.append, model=model)
     async with stderr.explained(), sdk.ClaudeSDKClient(options) as client:
         reply = await request(client)
@@ -133,7 +123,7 @@ class ClaudeSession(Session):
         self._waiting: list[str] = []
         self._started = False
         self._cancel: wire.Cancel | None = None
-        self._stderr = _Stderr()
+        self._stderr = Stderr()
         self._inbox = Inbox()
         # The CLI has flags the SDK has no option for: the echo of each prompt as it is taken
         # in, which tells when a prompt that waited starts, and its browser extension.
@@ -167,8 +157,7 @@ class ClaudeSession(Session):
             max_buffer_size=MESSAGE_BYTES,
             # Git signs the commits, so the CLI's own line, written by the model, would be a
             # second co-author.
-            env=(git_env(spec.coauthor) if spec.coauthor else {})
-            | ({MARK: spec.mark} if spec.mark else {}),
+            env=git_env(spec.coauthor, spec.acting) | ({MARK: spec.mark} if spec.mark else {}),
             settings=json.dumps({"attribution": {"commit": ""}}) if spec.coauthor else None,
             # A copy of each file before the agent changes it: what a rewind puts back.
             enable_file_checkpointing=True,
@@ -434,6 +423,9 @@ class ClaudeEngine(Engine):
         self._limits = Limits(
             lambda model: _ask_cli(lambda client: client.get_context_usage(), model)
         )
+        self._models: list[wire.ModelOption] = []
+        self._listed_at = 0.0
+        self._listing = asyncio.Lock()
 
     async def open(self, spec: SessionSpec) -> ClaudeSession:
         servers = (
@@ -445,6 +437,11 @@ class ClaudeEngine(Engine):
         await session.connect()
         return session
 
+    async def call(self, spec: CallSpec) -> ClaudeCall:
+        call = ClaudeCall(spec)
+        await call.connect()
+        return call
+
     async def usage(self) -> wire.UsageReported | None:
         # The SDK has no public call for this request of the CLI. It spends nothing.
         return usage(
@@ -454,7 +451,11 @@ class ClaudeEngine(Engine):
         )
 
     async def models(self) -> list[wire.ModelOption]:
-        return models(await _ask_cli(lambda client: client.get_server_info()))
+        async with self._listing:
+            if not self._models or monotonic() - self._listed_at > MODELS_FRESH:
+                self._models = models(await _ask_cli(lambda client: client.get_server_info()))
+                self._listed_at = monotonic()
+            return self._models
 
     async def spending(self, under: Path, asked_by: AskedBy = unnoted) -> list[wire.Spend]:
         return await asyncio.to_thread(self._transcripts.spending, under, asked_by)

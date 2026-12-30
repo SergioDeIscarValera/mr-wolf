@@ -13,7 +13,7 @@ from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
-from wolf_api.auth import COOKIE, LIFETIME, hash_password
+from wolf_api.auth import LIFETIME, cookie_of, hash_password
 from wolf_api.errors import ApiError
 from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
@@ -296,7 +296,7 @@ def test_a_browser_turned_away_is_out_at_once_with_what_it_had_open(
 
 def test_a_copied_cookie_is_worth_nothing_after_logging_out(admin: TestClient) -> None:
     copied = browser(admin)
-    copied.cookies.set(COOKIE, admin.cookies[COOKIE])
+    copied.cookies.set(cookie_of("wolf"), admin.cookies[cookie_of("wolf")])
     assert copied.get("/projects").status_code == 200
     admin.post("/logout")
     assert copied.get("/projects").status_code == 401
@@ -392,7 +392,7 @@ def test_everybody_is_told_apart_after_a_restart(
     settings = admin.app.state.context.settings  # type: ignore[attr-defined]
     again = create_app(GuardedEngine(FakeEngine(), UsageGuard(limits={})), settings)
     with TestClient(again) as second:
-        second.cookies.set(COOKIE, mia.cookies[COOKIE])
+        second.cookies.set(cookie_of("wolf"), mia.cookies[cookie_of("wolf")])
         assert names(second) == ["car"]
         assert [(one["id"], one["owner"]) for one in second.get("/sessions").json()] == [
             (session, second.get("/access").json()["person"]["id"])

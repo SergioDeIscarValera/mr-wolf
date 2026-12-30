@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from wolf_api.context import Me, Wolf, require_login, session_for
 from wolf_api.errors import ApiError
+from wolf_api.people.github import typed_in
 from wolf_api.terminal import Shell, Viewer
 from wolf_contracts.api import TERMINAL_INPUT, TerminalCommand, TerminalSize, TerminalWritten
 
@@ -66,7 +67,11 @@ async def terminal(socket: WebSocket, session_id: str, me: Me, wolf: Wolf) -> No
     if wolf.terminals is None:
         await socket.close(NO_TERMINAL, "no_terminal")
         return
-    shell = await wolf.terminals.open(session.id, session.spec.cwd)
+    acting = None
+    if wolf.github is not None:
+        wolf.github.act(typed_in(session.id), me)
+        acting = wolf.github.of(typed_in(session.id))
+    shell = await wolf.terminals.open(session.id, session.spec.cwd, acting)
     with shell.watched() as viewer:
         showing = asyncio.create_task(_show(socket, viewer))
         taking = asyncio.create_task(_take(socket, shell))

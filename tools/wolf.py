@@ -267,12 +267,6 @@ def lingers() -> bool:
     return asked.stdout.strip() == "yes"
 
 
-def fetch_voice() -> None:
-    """A machine out of reach of the models starts all the same, and the chat lacks what they do."""
-    if subprocess.run((python(), "-m", "wolf_voice.model"), cwd=REPO).returncode:
-        print("The chat may not hear or speak until `./wolf up` gets the speech models.")
-
-
 def up() -> None:
     env = settings()
     service, update = names(env)
@@ -287,8 +281,6 @@ def up() -> None:
     if built(env):
         run("pnpm", "install", "--frozen-lockfile", cwd=WEB)
         run("pnpm", "build", cwd=WEB)
-    if env.get("WOLF_VOICE") == "on":
-        fetch_voice()
     units.mkdir(parents=True, exist_ok=True)
     host = env.get("WOLF_WEB_HOST") or LOCAL
     path = os.environ["PATH"]
@@ -332,10 +324,13 @@ def ask(env: dict[str, str], path: str) -> Any:
     headers = {}
     if secret := env.get("WOLF_SECRET"):
         # The API signs its own way in: the same code that checks the cookie writes this one.
-        script = "import sys; from wolf_api.auth import COOKIE, issue; "
-        script += "print(f'{COOKIE}={issue(sys.stdin.read())}')"
+        script = "import sys; from wolf_api.auth import cookie_of, issue; "
+        script += "print(f'{cookie_of(sys.argv[1])}={issue(sys.stdin.read())}')"
         signed = subprocess.run(
-            (python(), "-c", script), input=secret, capture_output=True, text=True
+            (python(), "-c", script, env.get("WOLF_NAME") or NAME),
+            input=secret,
+            capture_output=True,
+            text=True,
         )
         headers["Cookie"] = signed.stdout.strip()
     try:

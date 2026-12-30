@@ -31,6 +31,7 @@ https://github.com/user-attachments/assets/51fa2224-a7a2-4009-9e1a-fffbe1a3c595
 - **A chat from any browser.** Replies in Markdown, the tool calls as they happen, and the agent's questions as choices to pick. On a phone too, in English or Spanish.
 - **Your say on what it does.** A tool the settings do not allow stops the agent and asks you: *Allow* or *Deny*.
 - **Say it.** Speak, and it is written as you speak. A model on your own server hears you: no service, nothing to pay, and no sound leaves the machine.
+- **Call me.** Press the telephone beside a project and talk. I look at your projects, your sessions and your services while you speak, and set a session to work once you say yes. The voices are heard and made on your own server.
 - **I call you.** Your phone or your desk hears when a session needs an answer, when one is done and when the disk is nearly full, with the page closed. Not while you are looking. One press opens the session.
 - **Files both ways.** Attach images, audio, video and documents to a prompt; the agent hands back what it made, and it shows in the chat.
 - **Temporary chats.** For a job of no project. The same agent and the same tools, in an empty directory; leave it and the conversation and its files are gone.
@@ -39,6 +40,7 @@ https://github.com/user-attachments/assets/51fa2224-a7a2-4009-9e1a-fffbe1a3c595
 - **A terminal beside the chat.** The server's shell, in the project of the session. When a step is yours alone, such as `sudo`, the agent hands you the command written at the prompt, and you press Enter.
 - **Sub-agents in sight.** The panel beside the chat lists the sub-agents and background commands of a session, with their model, their time and the context each has left; one opens to show all it does. The chat says how long the agent has worked, and how much context it has left before it compacts.
 - **Sessions that talk.** One session lists the others and sends one a message; the answer comes back as a message of its own.
+- **A page to set it all.** The limits, the models, the voice and what a session may do, changed from the web with no restart. Each person connects their own GitHub there, and their work goes out under their name.
 - **A limit on what it spends.** It stops before a set share of the account's five-hour and weekly allowance is gone.
 - **It keeps itself.** Sessions survive a restart, and a job that eats the memory ends alone, not the whole deployment. `./wolf update` moves to the latest release, and goes back by itself if that release does not start.
 

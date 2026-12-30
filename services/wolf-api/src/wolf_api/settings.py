@@ -7,25 +7,40 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import get_args
 
-from wolf_agent.engine import Permissions
-from wolf_agent.usage import LIMITS, PACED
-from wolf_contracts.engine import Effort
+from wolf_agent.usage import HEAD_STARTS, LIMITS
+from wolf_api.auth import cookie_of
+from wolf_contracts.api import Level
+from wolf_contracts.engine import Effort, Permissions
 
 # What lets anybody in: the API keeps them, and no process it starts inherits them.
 SECRETS = ("WOLF_PASSWORD_HASH", "WOLF_SECRET")
 # The bot of the Mr. Wolf GitHub App: GitHub shows its logo beside the person on a commit.
 COAUTHOR = "Mr. Wolf <365276186+mr-wolf-agent[bot]@users.noreply.github.com>"
 
+# How much thinking a session gets, for whoever would rather not pick a model and an effort.
+LEVELS = (
+    Level(name="Low", model="haiku", effort="medium"),
+    Level(name="Medium", model="sonnet", effort="high"),
+    Level(name="High", model="opus", effort="high"),
+)
+
 
 @dataclass(frozen=True)
 class Settings:
     projects_root: Path
+    # What `./wolf` calls the deployment, for a machine that runs more than one.
+    name: str = "wolf"
     limits: Mapping[str, float] = field(default_factory=lambda: LIMITS)
     usage_check_seconds: float = 300
-    # The windows whose limit is earned as they go by.
-    paced: frozenset[str] = PACED
+    # The windows whose limit is earned as they go by, and the part there is from the start.
+    head_starts: Mapping[str, float] = field(default_factory=lambda: HEAD_STARTS)
     model: str | None = None
     effort: Effort = "medium"
+    levels: tuple[Level, ...] = LEVELS
+    calls: bool = True
+    # Whoever answers a call must be quick: what takes thought is done by the sessions he starts.
+    call_model: str = "haiku"
+    call_effort: Effort = "low"
     permissions: Permissions = "auto"
     web_dist: Path | None = None
     data_dir: Path | None = None
@@ -45,8 +60,10 @@ class Settings:
     secret: str | None = None
     # Whether each session has a terminal of this machine for the person to type in.
     terminal: bool = True
-    # Whether what the person says is turned into text, by a model on this machine.
-    voice: bool = False
+    # Whether what the person says is turned into text, and what the agent writes into sound, each
+    # by a model on this machine.
+    hears: bool = False
+    speaks: bool = False
     # Who signs every commit of a session beside the person. None: nobody.
     coauthor: str | None = COAUTHOR
 
@@ -61,16 +78,26 @@ class Settings:
         return self.browser or next(iter(self.browsers or {}), "")
 
     @property
+    def cookie(self) -> str:
+        return cookie_of(self.name)
+
+    @property
+    def takes_calls(self) -> bool:
+        return self.calls and self.hears and self.speaks
+
+    @property
     def login(self) -> bool:
         return bool(self.password_hash)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
         limits = env.get("WOLF_LIMITS")
+        voice = _switch("WOLF_VOICE", env.get("WOLF_VOICE") or "off")
         return cls(
             projects_root=Path(env["WOLF_PROJECTS_ROOT"]).expanduser().resolve(),
+            name=env.get("WOLF_NAME") or "wolf",
             limits=_shares(limits) if limits else LIMITS,
-            paced=_names(env["WOLF_PACED"]) if "WOLF_PACED" in env else PACED,
+            head_starts=_head_starts(env["WOLF_PACED"]) if "WOLF_PACED" in env else HEAD_STARTS,
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
@@ -87,7 +114,8 @@ class Settings:
             password_hash=env.get("WOLF_PASSWORD_HASH") or None,
             secret=env.get("WOLF_SECRET") or None,
             terminal=_switch("WOLF_TERMINAL", env.get("WOLF_TERMINAL") or "on"),
-            voice=_switch("WOLF_VOICE", env.get("WOLF_VOICE") or "off"),
+            hears=voice,
+            speaks=voice,
             coauthor=COAUTHOR
             if _switch("WOLF_COAUTHOR", env.get("WOLF_COAUTHOR") or "on")
             else None,
@@ -103,6 +131,11 @@ class Settings:
 def _names(text: str) -> frozenset[str]:
     """`seven_day,five_hour`, or nothing for none."""
     return frozenset(name.strip() for name in text.split(",") if name.strip())
+
+
+def _head_starts(text: str) -> dict[str, float]:
+    """`seven_day,five_hour`, each with the head start a week has unless told otherwise."""
+    return dict.fromkeys(_names(text), HEAD_STARTS["seven_day"])
 
 
 def _shares(text: str) -> dict[str, float]:

@@ -50,15 +50,18 @@ commands and stream its events, so the two contracts share their messages.
 | `SessionInfo` | `/sessions` | A session: whether it is `idle`, `busy` or `closed`, its title, the name a person gave it or else the start of its first prompt, when it was last active, the `job` that opened it if one did, and whether it holds something `unread` or is `waiting` for an answer |
 | `Job` | `GET /jobs` | A prompt that runs by itself on a `schedule`, each time in a new session of its project: when it runs next, when it last ran and in which session |
 | `JobChange` | `PATCH /jobs/{id}` | Whether the job is paused, and the model and the effort its runs get |
-| `Change` | `WS /changes` | Which list changed: `projects`, `sessions`, `jobs` or `people`. The reader asks for that list again |
+| `Change` | `WS /changes` | Which list changed: `projects`, `sessions`, `jobs`, `people` or `settings`. The reader asks for that list again |
 | `BrowserState`, `BrowserClipboard`, `BrowserList`, `BrowserCursor`, `BrowserInput` | `WS /browser` | The browser of the machine for a viewer: its tabs and which of them load, the one shown and whether the viewer may drive it, and what the page asks in a dialog, as text beside the picture, which comes as bytes; what the viewer copied or cut, for their own clipboard; the options of a list they pressed; and the shape of the pointer where they have it. Back go the tab to show, open or close, the room there is for the picture and whether anybody looks at it, the pointer, the wheel, keys with what they edit, text, where to go, the answer to a dialog and the option picked |
 | `Frame` | `WS /sessions/{id}/stream` | One event, or the prompt the session was sent, with `seq`, its place in the stream, so a reader resumes after the last one it saw |
 | `MachineReading` | `WS /machine` | The machine as it is now, one reading a second while somebody watches: CPU, memory, GPU, disks, traffic and pressure, the deployment's own control group, the busiest processes and what each session's processes take together |
 | `UsageStatus` | `GET /usage` | The last reading of the account and the limits it is held to |
+| `DeploymentSettings` | `GET /settings` | What the administrator sets while it runs, as it stands: the limits, the defaults of a session and whether it hears and speaks, with how the model of each is |
+| `SettingsChange`, `WindowLimit` | `PATCH /settings` | The settings that change; what is left out stays |
 | `Access` | `GET /access` | Whether the deployment asks for a login, whether several people use it, and who the caller is |
 | `Login` | `POST /login` | The address and the password. With no address, the administrator |
 | `Person` | `GET /people` | Somebody who uses the deployment, invited and yet to come in, or gone |
 | `PersonChange` | `PATCH /me` | The name, the address or the password a person changes of themselves |
+| `GitHubAccount` | `/me/github` | The account of GitHub a person connected, or the code to type and where while it connects |
 | `Address`, `Invitation` | `POST /people` | The person meant, by e-mail, and what lets them in, once |
 | `Ticket`, `Joining` | `POST /invitation`, `POST /join` | An invitation brought back, and the name and password chosen with it |
 | `Shared` | `POST /projects/{name}/members` | The project shared, and the invitation to hand over when the person is new |

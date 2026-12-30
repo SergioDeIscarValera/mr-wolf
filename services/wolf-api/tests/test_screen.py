@@ -36,6 +36,7 @@ from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
 from wolf_api.auth import hash_password
 from wolf_api.browser import ManagedBrowser
+from wolf_api.calls.exchange import Exchange
 from wolf_api.cdp import Cdp
 from wolf_api.push.devices import Devices
 from wolf_api.push.fake import Phone
@@ -45,7 +46,8 @@ from wolf_api.site import Site
 from wolf_api.terminal import Terminals
 from wolf_contracts import engine as wire
 from wolf_voice.fake import COMMAND as HEARS
-from wolf_voice.fake import LINE, SPEAKS
+from wolf_voice.fake import LINE, NOTICES, SPEAKS
+from wolf_voice.listener import Listener
 from wolf_voice.speaker import Speaker
 from wolf_voice.transcriber import Transcriber
 
@@ -338,6 +340,8 @@ async def staged(
         data_dir=data,
         password_hash=hash_password(password) if password else None,
         secret="pretty please" if password else None,
+        hears=voice is not None,
+        speaks=speaker is not None,
     )
     guarded = GuardedEngine(engine, UsageGuard(limits=LIMITS))
     # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,
@@ -354,6 +358,7 @@ async def staged(
         voice=voice,
         speaker=speaker,
         herald=herald,
+        exchange=Exchange(lambda: Listener(NOTICES)),
     )
     site = Site(app, DIST)
     with socket.socket() as listening:
@@ -2362,6 +2367,218 @@ async def test_screen_a_message_is_heard_to_its_end_or_until_it_is_stopped(tmp_p
         await screen.until("heard.length === 1 && !!by('button', 'Listen')")
 
 
+# A microphone that is silent until the test speaks into it, for so many seconds.
+MOUTH = """
+let mic, out;
+navigator.mediaDevices.getUserMedia = async () => {
+  mic = new AudioContext();
+  out = mic.createMediaStreamDestination();
+  const hush = new ConstantSourceNode(mic, { offset: 0 });
+  hush.connect(out);
+  hush.start();
+  return out.stream;
+};
+window.speak = (seconds) => {
+  const voice = new OscillatorNode(mic);
+  voice.connect(out);
+  voice.start();
+  voice.stop(mic.currentTime + seconds);
+};
+"""
+STATUS = "document.querySelector('section[aria-label^=Call] [role=status]')?.textContent"
+MOOD = "document.querySelector('.mascot')?.dataset.mood"
+WORKING = "!!document.querySelector('section[aria-label^=Call] li .animate-pulse')"
+SAID = "[...document.querySelectorAll('section[aria-label^=Call] li')].map((o) => o.textContent)"
+
+
+async def test_screen_a_project_is_called_from_a_phone_and_the_call_goes_on_unseen(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path, voice=Transcriber(HEARS), speaker=Speaker(SPEAKS)) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        await screen.page.call("Page.addScriptToEvaluateOnNewDocument", source=MOUTH)
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.tap("by('button', 'Projects and sessions')")
+        await asyncio.sleep(0.4)
+        await screen.tap("by('button', 'Call car')")
+        # Recorded before anybody called: he is heard before any of what listens is up.
+        await screen.until(f"{SAID}[0]?.match(/Wolfe/)")
+        await screen.until(f"{STATUS} === 'I am listening.'")
+        _, mind = stage.engine.calls[-1]
+        # What wakes him is not heard.
+        mind.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+
+        async def answer(at: int, text: str) -> None:
+            for _ in range(200):
+                if len(mind.received) > at:
+                    break
+                await asyncio.sleep(0.05)
+            prompt = mind.received[at]
+            assert isinstance(prompt, wire.Prompt) and "Clean the car" in prompt.text
+            await screen.until(f"{WORKING} && {MOOD} === 'thinking'")
+            mind.queue.put_nowait(wire.Words(text=text))
+            mind.queue.put_nowait(wire.TurnFinished(outcome="completed"))
+
+        await screen.js("speak(2)")
+        await answer(1, "It is clean.")
+        await screen.until(f"{SAID}[2] === 'It is clean.'")
+        assert (await screen.js(f"{SAID}[1]")).startswith("Clean the car")
+
+        # The page behind another one is what it is under a locked screen: there, and not drawn.
+        await screen.until(f"{STATUS} === 'I am listening.'")
+        assert not await screen.js(WORKING)
+        assert await screen.js(MOOD) == "listening"
+        # His ears follow the voice of the person, and rest when it does.
+        level = "+document.querySelector('.mascot').style.getPropertyValue('--level')"
+        await screen.js("speak(0.3)")
+        await screen.until(f"{level} > 0")
+        await screen.until(f"{level} === 0")
+        await stage.viewer.visit("about:blank")
+        await screen.until("document.visibilityState === 'hidden'")
+        await screen.js("speak(2)")
+        await answer(2, "It still is.")
+        await screen.until(f"{SAID}.at(-1) === 'It still is.' && {STATUS} === 'I am listening.'")
+
+        await screen.page.call("Page.bringToFront")
+        await screen.tap("by('button', 'Turn the microphone off')")
+        await screen.until(f"{STATUS} === 'Your microphone is off.'")
+        await screen.js("speak(1)")
+        await asyncio.sleep(1.5)
+        assert len(mind.received) == 3
+
+        await screen.tap("by('button', 'Put the call away')")
+        await screen.until("!!by('button', 'Show the call')")
+        assert await screen.js("document.documentElement.scrollWidth <= innerWidth")
+        edge = await screen.js("by('button', 'Hang up').getBoundingClientRect().right")
+        assert edge <= 320
+        await screen.tap("by('button', 'Hang up')")
+        await screen.until("!by('button', 'Hang up')")
+        for _ in range(100):
+            if (await stage.http.get("/api/working")).json() is False:
+                return
+            await asyncio.sleep(0.05)
+        raise AssertionError("the call never ended")
+
+
+# The microphones a phone lists, which are the places it sounds at, and each one taken. What the
+# page plays is noted as it starts: where it plays, and from which second of it.
+ROUTES = """
+const taken = [], opened = [], order = [];
+window.AudioContext = class extends AudioContext {
+  constructor() { super(); order.push('sound'); }
+};
+const give = navigator.mediaDevices.getUserMedia;
+navigator.mediaDevices.enumerateDevices = async () =>
+  ['Default', 'Speakerphone', 'Headset earpiece'].map((label) =>
+    ({ kind: 'audioinput', label, deviceId: label.toLowerCase() }));
+navigator.mediaDevices.getUserMedia = (asked) => {
+  taken.push(asked.audio.deviceId?.exact);
+  order.push('microphone');
+  return give(asked);
+};
+const start = AudioBufferSourceNode.prototype.start;
+AudioBufferSourceNode.prototype.start = function (at, from = 0) {
+  opened.push({ context: this.context, from, long: this.buffer.duration });
+  return start.call(this, at, from);
+};
+"""
+
+
+async def test_screen_a_call_moves_to_the_loudspeaker_in_the_middle_of_a_word(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path, voice=Transcriber(HEARS), speaker=Speaker(SPEAKS)) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        await screen.page.call("Page.addScriptToEvaluateOnNewDocument", source=MOUTH + ROUTES)
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.tap("by('button', 'Call Mr. Wolf')")
+        loud = "by('button', 'Loudspeaker')"
+        await screen.until(f"{loud}?.ariaPressed === 'false' && opened.length === 1")
+        await screen.tap(loud)
+        await screen.until(f"{loud}.ariaPressed === 'true' && opened.length === 2")
+        assert await screen.js("taken") == ["headset earpiece", "speakerphone"]
+        # The same piece, from where it was, through a sound opened after the microphone.
+        assert await screen.js("opened[1].from > 0 && opened[1].from < opened[1].long")
+        assert await screen.js("opened[0].context.state") == "closed"
+        assert await screen.js("opened[1].context.state") == "running"
+        assert await screen.js("document.documentElement.scrollWidth <= innerWidth")
+        await screen.until(f"{STATUS} === 'I am listening.'")
+        await screen.tap("by('button', 'Hang up')")
+        await screen.until("!by('button', 'Hang up')")
+
+        await screen.js("order.length = 0")
+        await screen.tap("by('button', 'Call Mr. Wolf')")
+        await screen.until(f"{loud}?.ariaPressed === 'true' && opened.length === 3")
+        assert await screen.js("taken.at(-1)") == "speakerphone"
+        # A phone keeps quiet what was open before the microphone, and may stop what is not.
+        assert await screen.js("order[0]") == "microphone"
+        await screen.js("opened[2].context.suspend()")
+        await screen.until(f"{STATUS} === 'I am listening.'")
+        await screen.tap("by('button', 'Hang up')")
+        await screen.until("!by('button', 'Hang up')")
+
+
+@pytest.mark.parametrize("whole", [True, False])
+async def test_screen_a_locked_call_minds_no_ear_and_opens_with_a_slide(
+    tmp_path: Path, whole: bool
+) -> None:
+    async with staged(tmp_path, voice=Transcriber(HEARS), speaker=Speaker(SPEAKS)) as stage:
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        # An iPhone gives no page the whole screen.
+        iphone = "" if whole else "delete Element.prototype.requestFullscreen;"
+        source = MOUTH + ROUTES + iphone
+        await screen.page.call("Page.addScriptToEvaluateOnNewDocument", source=source)
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.tap("by('button', 'Call Mr. Wolf')")
+        await screen.until(f"{STATUS} === 'I am listening.' && !!by('button', 'Loudspeaker')")
+        assert await screen.js("document.documentElement.scrollWidth <= innerWidth")
+        edge = await screen.js("by('button', 'Hang up').getBoundingClientRect().right")
+        assert edge <= 320
+        await screen.tap("by('button', 'Lock the screen')")
+        knob = "by('button', 'Slide to unlock')"
+        await screen.until(f"!!{knob} && !!document.fullscreenElement === {json.dumps(whole)}")
+
+        # All over the glass, there is nothing under the ear but the lock.
+        lock = f"{knob}.closest('section')"
+        under = "document.elementFromPoint(innerWidth * x, innerHeight * y)"
+        ends = "[0.01, 0.25, 0.5, 0.75, 0.99]"
+        covered = f"{ends}.every((x) => {ends}.every((y) => {lock}.contains({under})))"
+        assert await screen.js(covered)
+        assert await screen.js(f"getComputedStyle({lock}).backgroundColor") == "rgb(0, 0, 0)"
+        far = await screen.js(f"{knob}.parentElement.clientWidth - {knob}.offsetWidth")
+        await screen.tap(knob)
+        await screen.slide(knob, across=far / 2)
+        await screen.slide(knob, down=-300)
+        await screen.until(f"{knob}.style.translate === '0px'")
+        # Out of the whole screen by a gesture of an ear, the next touch puts it back.
+        await screen.js("document.fullscreenElement && document.exitFullscreen()")
+        await screen.until("!document.fullscreenElement")
+        await screen.tap(f"{knob}.closest('section').firstElementChild")
+        await screen.until(f"!!document.fullscreenElement === {json.dumps(whole)}")
+
+        # The call goes on under it.
+        _, mind = stage.engine.calls[-1]
+        await screen.js("speak(2)")
+        for _ in range(200):
+            if len(mind.received) > 1:
+                break
+            await asyncio.sleep(0.05)
+        assert len(mind.received) > 1
+        assert await screen.js(f"!!{knob}")
+
+        await screen.slide(knob, across=far + 20)
+        await screen.until("!!by('button', 'Hang up') && !document.fullscreenElement")
+        # At once: a browser may take the touch after a slide for the end of it.
+        await screen.tap("by('button', 'Hang up')")
+        await screen.until("!by('button', 'Hang up')")
+
+
 class Told:
     """The notices of the browser of the person. Its push service is `phone`: what the API sends
     there is handed to what the browser runs with no page open, as its own service would."""
@@ -2600,3 +2817,159 @@ async def test_screen_a_project_shared_by_e_mail_is_there_for_whoever_takes_the_
         await screen.until("!document.querySelector('[role=alertdialog]')")
         await screen.press("by('button', 'Leave the project')")
         await screen.until("!by('nav button', 'car') && !!by('nav button', 'house')")
+
+
+async def test_screen_the_menu_opened_on_a_phone_while_the_page_loads_stays_open(
+    tmp_path: Path,
+) -> None:
+    late = """
+    const ask = window.fetch;
+    window.fetch = async (...given) => {
+      if (String(given[0]).includes('/sessions')) await new Promise((go) => setTimeout(go, 700));
+      return ask(...given);
+    };
+    """
+    async with staged(tmp_path) as stage:
+        session = await stage.session(wire.Text(text="The car is clean."))
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        await screen.page.call("Page.addScriptToEvaluateOnNewDocument", source=late)
+        await screen.phone()
+        await screen.page.call(
+            "Page.navigate", url=str(stage.http.base_url.join(f"/car/{session}"))
+        )
+        await screen.tap("by('header button', 'Projects and sessions')")
+        assert not await screen.js("!!by('p', 'The car is clean.')")
+        await screen.until("!!by('p', 'The car is clean.')")
+        await screen.until("document.querySelector('nav').getAnimations().length === 0")
+        assert await screen.js("document.querySelector('nav').getBoundingClientRect().left") == 0
+
+
+async def test_screen_the_administrator_sets_the_deployment_with_a_finger_and_it_stays_set(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path, data=tmp_path / "data", speaker=Speaker(SPEAKS)) as stage:
+        await stage.session(wire.Text(text="The car is clean."))
+        screen = stage.screen
+        nav = "document.querySelector('nav').getBoundingClientRect()"
+
+        async def go(row: str) -> None:
+            await screen.tap("by('header button', 'Projects and sessions')")
+            await screen.until(f"{nav}.left === 0")
+            await screen.tap(f"by('nav button', '{row}')")
+            await screen.until(f"!document.querySelector('nav') || {nav}.right <= 0")
+
+        async def flip(switch: str) -> None:
+            await screen.js(f"{switch}.scrollIntoView({{block: 'center'}})")
+            await screen.tap(switch)
+
+        async def limit() -> dict[str, float]:
+            settings = (await stage.http.get("/api/settings")).json()
+            return dict(settings["limits"]["five_hour"])
+
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await go("Fill the basket.")
+        await screen.until("!!by('button', 'Listen')")
+
+        await go("Settings")
+        hours = "by('[role=group]', 'Every 5 hours')"
+        top = f"{hours}?.querySelector('[role=slider][aria-label=Limit]')"
+        await screen.until(f"!!{top}")
+        await screen.js(f"{top}.scrollIntoView({{block: 'center'}})")
+        await screen.slide(top, across=-80)
+        await screen.until(f"Number({top}.getAttribute('aria-valuenow')) < 65")
+        # Dragged faster than any hand does, the browser drops a tap that comes right after.
+        await asyncio.sleep(0.5)
+        await flip(f"[...{hours}.querySelectorAll('[role=radio]')].at(-1)")
+        await screen.until(f"!!{hours}.querySelector('[aria-label=\"At the start\"]')")
+        for _ in range(100):
+            if (await limit()).get("head_start"):
+                break
+            await asyncio.sleep(0.05)
+        kept = await limit()
+        assert 0.4 < kept["limit"] < 0.65 and kept["head_start"] == 0.2
+        outside = """[...document.querySelectorAll('main *')]
+          .filter((one) => one.getBoundingClientRect().right > innerWidth).length"""
+        assert await screen.js(outside) == 0
+
+        # The voice goes from the chats that are there, with nothing opened again.
+        await flip("by('[role=switch]', 'Read aloud')")
+        await screen.until("by('[role=switch]', 'Read aloud').ariaChecked === 'false'")
+        await go("Fill the basket.")
+        await screen.until("!!by('p', 'The car is clean.') && !by('button', 'Listen')")
+
+        await screen.js("(window.before = true)")
+        await screen.page.call("Page.reload")
+        await screen.until("!window.before && !!by('header button', 'Projects and sessions')")
+        await go("Settings")
+        await screen.until(f"!!{top}")
+        shown = await screen.js(f"Number({top}.getAttribute('aria-valuenow'))")
+        assert shown == round(kept["limit"] * 100)
+
+
+async def test_screen_a_person_connects_their_github_with_a_finger(
+    tmp_path: Path, desk: Path
+) -> None:
+    async with staged(tmp_path, data=tmp_path / "data") as stage:
+        screen = stage.screen
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        nav = "document.querySelector('nav').getBoundingClientRect()"
+        await screen.tap("by('header button', 'Projects and sessions')")
+        await screen.until(f"{nav}.left === 0")
+        await screen.tap("by('nav button', 'Settings')")
+        await screen.until(f"!document.querySelector('nav') || {nav}.right <= 0")
+        await screen.tap("by('main button', 'Connect')")
+        await screen.until("!!by('main output', 'ABCD-1234')")
+        away = "by('main a', 'Open GitHub')"
+        assert await screen.js(f"{away}.href") == "https://github.com/login/device"
+        outside = """[...document.querySelectorAll('main *')]
+          .filter((one) => one.getBoundingClientRect().right > innerWidth).length"""
+        assert await screen.js(outside) == 0
+        # Typed on another device: the page is not touched.
+        (desk / "typed").write_text("yes")
+        await screen.until("!!by('main h4', '@mia-w')")
+        await screen.tap("by('main button', 'Disconnect')")
+        await screen.tap("by('[role=alertdialog] button', 'Disconnect')")
+        await screen.until("!!by('main button', 'Connect')")
+
+
+async def test_screen_the_calls_and_who_answers_them_are_set_with_a_finger(tmp_path: Path) -> None:
+    async with staged(
+        tmp_path, data=tmp_path / "data", voice=Transcriber(HEARS), speaker=Speaker(SPEAKS)
+    ) as stage:
+        screen = stage.screen
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.tap("by('header button', 'Projects and sessions')")
+        await screen.until("document.querySelector('nav').getBoundingClientRect().left === 0")
+        await screen.tap("by('nav button', 'Settings')")
+        effort = (
+            "by('main [role=group]', 'Calls')?.querySelector('[role=combobox][aria-label=Effort]')"
+        )
+        await screen.until(f"!!{effort}")
+        await screen.until("document.querySelector('nav')?.getBoundingClientRect().left !== 0")
+        await screen.js(f"{effort}.scrollIntoView({{block: 'center'}})")
+        await screen.tap(effort)
+        await screen.tap("by('[role=option]', 'medium effort')")
+        await screen.until(f"{effort}.textContent === 'medium effort'")
+        kept = (await stage.http.get("/api/settings")).json()
+        assert (kept["call_model"], kept["call_effort"]) == ("haiku", "medium")
+        outside = """[...document.querySelectorAll('main *')]
+          .filter((one) => one.getBoundingClientRect().right > innerWidth).length"""
+        assert await screen.js(outside) == 0
+
+        # What it brings and takes away above it does not move the switch from under the finger.
+        switch, telephone = "by('[role=switch]', 'Calls')", "by('header button', 'Call')"
+        await screen.js("by('main [role=group]', 'High').scrollIntoView({block: 'start'})")
+        # The list that closes takes every touch until it is gone.
+        gone = "!document.querySelector('[role=listbox]') && !document.body.style.pointerEvents"
+        await screen.until(f"!!{telephone} && {gone}")
+        before = await screen.js(f"middle({switch})")
+        await screen.tap(switch)
+        await screen.until(f"!{telephone} && !{effort}")
+        assert await screen.js(f"middle({switch})") == pytest.approx(before, abs=1)
+        await screen.tap(switch)
+        await screen.until(f"!!{telephone} && !!{effort}")
+        assert await screen.js(f"middle({switch})") == pytest.approx(before, abs=1)

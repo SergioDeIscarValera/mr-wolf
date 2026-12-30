@@ -8,6 +8,8 @@ RULES = files(__package__).joinpath("wolfe.md").read_text(encoding="utf-8")
 # What the character says in the film, and the moment each line belongs to.
 LINES = files(__package__).joinpath("lines.md").read_text(encoding="utf-8")
 WOLFE = f"{RULES}\n{LINES}"
+# Who answers a call: the same man, with a fraction of the words, for they are read at each turn.
+CALLER = files(__package__).joinpath("caller.md").read_text(encoding="utf-8")
 
 BROWSER = """
 # The browser

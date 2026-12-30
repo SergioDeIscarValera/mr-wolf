@@ -140,7 +140,8 @@ released, unread: leave it empty on a machine where that is not acceptable.
 
 A second checkout runs beside the first when its `infra/.env` gives it a
 `WOLF_NAME` and ports of its own: its units are `<name>-api.service` and
-`<name>-update`, and its sessions are kept in its own `data/`. `./wolf up`
+`<name>-update`, its sessions are kept in its own `data/`, and a browser stays
+logged in to both. `./wolf up`
 refuses to start a checkout under the name another one already runs.
 
 That is how a change is tried before it is released: the branch runs under
@@ -196,8 +197,10 @@ same, but is not shown.
 
 ## Voice
 
-Set `WOLF_VOICE=on` and run `./wolf up`: it fetches two speech models once, 780 MB
-in `~/.cache/mr-wolf`, and the chat gets a microphone and a voice. What a person says is
+Turn on listening, speaking or both in the web, under **Settings**: the server
+fetches the speech model of each once, 640 and 140 MB in `~/.cache/mr-wolf`, and the
+chat gets a microphone and a voice. `WOLF_VOICE=on` starts a deployment with both. What a
+person says is
 written down as they say it, by the machine itself: no service, nothing to pay,
 and the sound is not kept. A browser gives its microphone only to a page over
 [HTTPS](#https) or on localhost, so the button shows nowhere else.
@@ -205,8 +208,13 @@ and the sound is not kept. A browser gives its microphone only to a page over
 Under the last message of the agent a button says it aloud, code aside, with a voice
 made on the machine too. It works over plain HTTP as well.
 
-Without the models, because the machine could not reach them for instance, the
-rest starts as always and `./wolf up` says so.
+With both on, and over HTTPS too, there are calls: a telephone beside each project, and
+one at the top for no project in particular. **Settings** turns them off and leaves the
+voice. The sound stays on the machine; the words go to Claude, as any message does, and
+count against the same limits.
+
+While a model is on its way, or when the machine could not reach it, the rest works
+as always and **Settings** says so.
 
 ## Notices
 
@@ -216,7 +224,13 @@ Apple or Microsoft. They are free, ask for no account and cannot read a notice.
 
 ## Settings
 
-`infra/.env`, copied from [`.env.example`](.env.example) and never committed.
+What can change while it runs is in the web, under **Settings**, for the administrator
+alone: how much of the usage the sessions may spend and how it is earned, which model
+stands behind Low, Medium and High and which of them they start on, what they may do
+without asking, the voice, the calls, and how long an idle one keeps its memory. It
+applies at once, with no restart, and stands over the file below until it is undone there.
+
+The rest is in `infra/.env`, copied from [`.env.example`](.env.example) and never committed.
 The ports and the settings of the API are described there and in the
 [API README](../services/wolf-api/README.md#settings). Every other variable in
 the file reaches the API and the agent as it is, for example

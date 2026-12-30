@@ -1,0 +1,214 @@
+/* His colours, and how he looks in each mood. What goes on for as long as a mood lasts moves in steps:
+   smoothly, the browser would draw him sixty times a second. */
+.mascot {
+  --tone: oklch(0.72 0.03 240);
+  --level: 0;
+  overflow: visible;
+}
+.mascot :is(.head, .ear, .brow, .eye, .pupil, .cup, .sheet, .phone) {
+  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* What follows the voice jumps from a tenth to the next: they come faster than any easing. */
+.mascot :is(.halo, .disc) {
+  transition: fill 0.3s;
+}
+.mascot .fur {
+  fill: var(--primary);
+}
+.mascot .shade {
+  fill: color-mix(in oklab, var(--primary) 68%, #3a1d00);
+}
+.mascot .muzzle {
+  fill: color-mix(in oklab, var(--primary) 30%, #fff6e0);
+}
+.mascot .dark {
+  fill: #17130c;
+}
+.mascot .white {
+  fill: #f6f1e6;
+}
+.mascot .ink {
+  fill: none;
+  stroke: #8b8577;
+  stroke-width: 2;
+}
+.mascot .coat {
+  fill: #24222a;
+}
+.mascot .lapel {
+  fill: #3a3742;
+}
+.mascot .red {
+  fill: var(--blood);
+}
+.mascot .throat {
+  fill: #5a0f16;
+}
+.mascot .disc {
+  fill: color-mix(in oklab, var(--tone) 26%, var(--card));
+}
+.mascot .halo {
+  fill: var(--tone);
+  opacity: 0.28;
+  transform: scale(calc(1 + var(--level) * 0.2));
+  transform-origin: 80px 86px;
+}
+.mascot .head {
+  transform-origin: 80px 118px;
+}
+.mascot .left.ear {
+  transform: rotate(calc(var(--level) * 12deg));
+  transform-origin: 52px 52px;
+}
+.mascot .right.ear {
+  transform: rotate(calc(var(--level) * -12deg));
+  transform-origin: 108px 52px;
+}
+.mascot :is(.eye, .brow) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mascot :is(.cup, .sheet, .phone) {
+  transform: translateY(5.5rem);
+  visibility: hidden;
+}
+
+@keyframes mascot-blink {
+  0%,
+  96% {
+    transform: none;
+  }
+  97%,
+  to {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes mascot-sip {
+  0%,
+  50% {
+    transform: none;
+  }
+  70%,
+  90% {
+    transform: translateY(-6px) rotate(-5deg);
+  }
+}
+@keyframes mascot-read {
+  from {
+    transform: translate(-4px, 2.5px);
+  }
+  to {
+    transform: translate(4px, 2.5px);
+  }
+}
+@keyframes mascot-ring {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(3deg);
+  }
+}
+
+.mascot:is([data-mood='listening'], [data-mood='speaking']) .eye {
+  animation: mascot-blink 4.5s steps(1) infinite;
+}
+
+.mascot[data-mood='calling'] .phone {
+  transform-origin: 118px 90px;
+  visibility: visible;
+  animation: mascot-ring 0.24s steps(2, jump-none) infinite alternate;
+}
+.mascot[data-mood='calling'] .pupil {
+  transform: translateX(3px);
+}
+.mascot[data-mood='calling'] .head {
+  transform: rotate(4deg);
+}
+
+.mascot[data-mood='hearing'] {
+  --tone: oklch(0.78 0.12 235);
+}
+.mascot[data-mood='hearing'] .head {
+  transform: rotate(-5deg);
+}
+.mascot[data-mood='hearing'] .brow {
+  transform: translateY(-4px);
+}
+.mascot[data-mood='hearing'] .left.ear {
+  transform: rotate(calc(6deg + var(--level) * 10deg)) scale(1.08);
+}
+.mascot[data-mood='hearing'] .right.ear {
+  transform: rotate(calc(-6deg - var(--level) * 10deg)) scale(1.08);
+}
+
+.mascot:is([data-mood='thinking'], [data-mood='looking']) {
+  --tone: oklch(0.72 0.15 300);
+}
+.mascot[data-mood='thinking'] .cup {
+  transform: none;
+  transform-origin: 80px 120px;
+  visibility: visible;
+  animation: mascot-sip 3.2s steps(5) infinite;
+}
+.mascot[data-mood='thinking'] .pupil {
+  transform: translate(3.5px, -2px);
+}
+.mascot[data-mood='thinking'] .head {
+  transform: rotate(3deg);
+}
+.mascot[data-mood='thinking'] .right.brow {
+  transform: translateY(-5px);
+}
+.mascot[data-mood='thinking'] .left.ear {
+  transform: rotate(-14deg);
+}
+.mascot[data-mood='looking'] .sheet {
+  transform: none;
+  visibility: visible;
+}
+.mascot[data-mood='looking'] .pupil {
+  animation: mascot-read 1.1s steps(5, jump-none) infinite alternate;
+}
+.mascot[data-mood='looking'] .head {
+  transform: translateY(-3px);
+}
+
+.mascot[data-mood='speaking'] {
+  --tone: var(--primary);
+}
+.mascot[data-mood='speaking'] .jaw {
+  transform: translateY(calc(var(--level) * 11px));
+}
+.mascot[data-mood='speaking'] .brow {
+  transform: translateY(calc(var(--level) * -4px));
+}
+
+.mascot[data-mood='muted'] {
+  --tone: var(--blood);
+}
+.mascot[data-mood='muted'] .left.ear {
+  transform: rotate(-62deg) scale(0.86);
+}
+.mascot[data-mood='muted'] .right.ear {
+  transform: rotate(62deg) scale(0.86);
+}
+.mascot[data-mood='muted'] .eye {
+  transform: scaleY(0.55);
+}
+
+.mascot[data-mood='away'] {
+  --tone: var(--muted-foreground);
+}
+.mascot[data-mood='away'] .head {
+  transform: translateY(5px);
+}
+.mascot[data-mood='away'] .eye {
+  transform: scaleY(0.14);
+}
+.mascot[data-mood='away'] .left.ear {
+  transform: rotate(-28deg);
+}
+.mascot[data-mood='away'] .right.ear {
+  transform: rotate(28deg);
+}

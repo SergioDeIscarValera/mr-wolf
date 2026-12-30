@@ -23,6 +23,8 @@ interface Props {
   onToggle: () => void
   onSelect: (id: string) => void
   onOpen: () => void
+  /** Left out where a call cannot be held. */
+  onCall?: () => void
   onClose: (session: SessionInfo) => void
   onPin: () => void
   onPinSession: (id: string) => void
@@ -41,7 +43,7 @@ const DRAGGED = 'application/x-wolf-project'
 
 /** A project and, folded under it, the sessions working in it. */
 export function ProjectGroup(props: Props) {
-  const { project, sessions, open, selected, onToggle, onSelect, onOpen, onClose } = props
+  const { project, sessions, open, selected, onToggle, onSelect, onOpen, onCall, onClose } = props
   const { name, owner = '', members = [] } = project
   const { move } = props
   const { me, person } = usePeople()
@@ -131,6 +133,7 @@ export function ProjectGroup(props: Props) {
                 ),
               }}
             >
+              {onCall && <RowButton label={t('call.of', { name })} hint={t('call.start')} icon="call" onClick={onCall} />}
               <RowButton label={t('side.session.new.in', { name })} hint={t('side.session.new')} icon="add" large onClick={onOpen} />
             </RowTools>
           </>

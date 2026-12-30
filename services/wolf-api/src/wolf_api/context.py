@@ -13,13 +13,17 @@ from wolf_api import auth
 from wolf_api.analytics.analyst import Analyst
 from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
+from wolf_api.calls.exchange import Exchange
+from wolf_api.calls.recordings import Recordings
 from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.machine.watch import Watch
 from wolf_api.people.accounts import People
+from wolf_api.people.github import GitHub
 from wolf_api.people.logins import UNAUTHENTICATED, Logins
 from wolf_api.people.sharing import Sharing
+from wolf_api.preferences import Preferences
 from wolf_api.push.herald import Herald
 from wolf_api.registry import SessionRegistry
 from wolf_api.sessions import LiveSession
@@ -27,6 +31,7 @@ from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
 from wolf_contracts.engine import ADMIN
+from wolf_voice.ability import Ability
 from wolf_voice.speaker import Speaker
 from wolf_voice.transcriber import Transcriber
 
@@ -34,7 +39,7 @@ from wolf_voice.transcriber import Transcriber
 @dataclass(frozen=True)
 class Context:
     engine: GuardedEngine
-    settings: Settings
+    preferences: Preferences
     registry: SessionRegistry
     jobs: Jobs
     changes: Changes
@@ -45,16 +50,41 @@ class Context:
     people: People
     logins: Logins
     sharing: Sharing
+    hearing: Ability[Transcriber]
+    speaking: Ability[Speaker]
+    # The calls people have with it, while it both hears and speaks.
+    calling: Ability[Exchange]
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
-    # The terminals of the sessions, when the deployment gives them one.
-    terminals: Terminals | None = None
-    # What hears the person, when the deployment has a model for it.
-    voice: Transcriber | None = None
-    # What speaks to them, likewise.
-    speaker: Speaker | None = None
+    # The terminals of the sessions, where the machine can have them.
+    shells: Terminals | None = None
+    # The accounts of GitHub of the people, when there is a directory to keep them in.
+    github: GitHub | None = None
+    recordings: Recordings = field(default_factory=Recordings)
     archive: Archive = field(default_factory=Archive)
     door: auth.Door = field(default_factory=auth.Door)
+
+    @property
+    def settings(self) -> Settings:
+        """As they stand now: whoever holds them for later holds those of before."""
+        return self.preferences.current
+
+    @property
+    def terminals(self) -> Terminals | None:
+        return self.shells if self.settings.terminal else None
+
+    @property
+    def voice(self) -> Transcriber | None:
+        return self.hearing.tool
+
+    @property
+    def speaker(self) -> Speaker | None:
+        return self.speaking.tool
+
+    @property
+    def exchange(self) -> Exchange | None:
+        """The calls, while there is all that one takes."""
+        return self.calling.tool if self.voice and self.speaker else None
 
 
 def _context(connection: HTTPConnection) -> Context:
@@ -65,7 +95,7 @@ Wolf = Annotated[Context, Depends(_context)]
 
 
 def token_of(connection: HTTPConnection) -> str:
-    return connection.cookies.get(auth.COOKIE, "")
+    return connection.cookies.get(_context(connection).settings.cookie, "")
 
 
 def caller(connection: HTTPConnection, wolf: Wolf) -> str | None:
@@ -119,3 +149,11 @@ def require_owner(wolf: Context, person: str, project: str) -> None:
     require_project(wolf, person, project)
     if wolf.sharing.owner(project) != person:
         raise ApiError(403, "not_the_owner", "Only whoever owns the project can do that.")
+
+
+async def require_admin(me: Me) -> None:
+    if me != ADMIN:
+        raise ApiError(403, "not_the_admin", "Only the administrator can do that.")
+
+
+ADMIN_ONLY = [Depends(require_admin)]

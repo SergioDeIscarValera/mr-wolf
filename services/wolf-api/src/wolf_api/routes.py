@@ -29,7 +29,6 @@ from wolf_contracts.api import (
     Analytics,
     Frame,
     JobChange,
-    Level,
     Login,
     Options,
     Project,
@@ -51,12 +50,6 @@ log = logging.getLogger(__name__)
 # Which of the devices that take notices is asking, by the name it gave itself.
 type From = Annotated[str, Header(alias="x-wolf-device")]
 USAGE_FRESH_WORKING, USAGE_FRESH_IDLE = 60, 300
-# How much thinking a job gets, for whoever would rather not pick a model and an effort.
-LEVELS = (
-    Level(name="Low", model="haiku", effort="medium"),
-    Level(name="Medium", model="sonnet", effort="high"),
-    Level(name="High", model="opus", effort="high"),
-)
 
 
 @door.get("/health")
@@ -78,7 +71,7 @@ def access_of(wolf: Context, person: str | None) -> Access:
 def let_in(wolf: Context, person: str, request: Request, response: Response) -> Access:
     """Logs the browser that asks in as that person."""
     response.set_cookie(
-        auth.COOKIE,
+        wolf.settings.cookie,
         wolf.logins.open(person, request.headers.get("user-agent", "")),
         max_age=auth.LIFETIME,
         httponly=True,
@@ -113,7 +106,7 @@ async def login(attempt: Login, request: Request, response: Response, wolf: Wolf
 @door.post("/logout", status_code=204)
 async def logout(request: Request, response: Response, wolf: Wolf) -> None:
     await wolf.logins.leave(token_of(request))
-    response.delete_cookie(auth.COOKIE, httponly=True, samesite="strict")
+    response.delete_cookie(wolf.settings.cookie, httponly=True, samesite="strict")
 
 
 def project_of(wolf: Context, name: str) -> Project:
@@ -316,8 +309,12 @@ async def delete_job(job_id: str, me: Me, wolf: Wolf) -> None:
 
 @router.get("/working")
 async def working(wolf: Wolf) -> bool:
-    """Whether anybody's session is at work, in a turn or beside it: what a restart would cut."""
-    return any(session.working or session.background for session in wolf.registry.all())
+    """Whether anybody's session is at work, in a turn or beside it, or somebody is on a call: what
+    a restart would cut."""
+    calls = wolf.exchange
+    return bool(calls and calls.busy) or any(
+        session.working or session.background for session in wolf.registry.all()
+    )
 
 
 @router.get("/usage")
@@ -343,13 +340,16 @@ async def options(wolf: Wolf) -> Options:
         model=wolf.settings.model,
         effort=wolf.settings.effort,
         # A level only stands where the login has its model and that model takes its effort.
-        levels=[level for level in LEVELS if level.effort in offered.get(level.model, [])],
+        levels=[
+            level for level in wolf.settings.levels if level.effort in offered.get(level.model, [])
+        ],
         browsers=list(wolf.settings.browsers or {}),
         browser=wolf.settings.default_browser,
         watchable=wolf.browser is not None,
         terminal=wolf.terminals is not None,
         voice=wolf.voice is not None,
         speech=wolf.speaker is not None,
+        calls=wolf.exchange is not None,
     )
 
 

@@ -1,7 +1,13 @@
+import io
+import wave
 from array import array
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
+from wolf_voice import reader
 from wolf_voice.reader import BLEND, GAIN, LOUDEST, SHAPES, blended, castilian, dressed
 
 
@@ -30,3 +36,23 @@ def test_a_sound_keeps_a_breath_around_it_and_is_raised_without_breaking() -> No
 
 def test_every_z_of_spain_is_written_as_the_model_keeps_to_it() -> None:
     assert castilian("Cinco casas, quizá luz") == "θzinco casas, quiθθhá luθθh"
+
+
+def test_a_reading_with_no_sound_in_it_is_made_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    readings = [[0.0] * 50, [0.5] * 50]
+
+    class Mute:
+        def __init__(self, _: object) -> None: ...
+
+        def generate(self, _: str, how: Any) -> SimpleNamespace:
+            return SimpleNamespace(samples=readings.pop(0), sample_rate=100)
+
+    (tmp_path / "voice.bin").write_bytes(b"")
+    monkeypatch.setattr(reader, "SPEAKING", SimpleNamespace(folder=lambda: tmp_path))
+    monkeypatch.setattr(reader, "blended", bytes)
+    monkeypatch.setattr("sherpa_onnx.OfflineTts", Mute)
+    with wave.open(io.BytesIO(reader.speaker()(b"en", b"One moment,"))) as said:
+        assert said.getnframes() == 50
+    assert readings == []

@@ -3,8 +3,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import type { UsageStatus } from '@/contracts.gen'
 import { cn } from '@/lib/utils'
 import { said, t } from '@/lib/i18n'
+import { percent } from '@/lib/numbers'
 
-const percent = (share: number) => `${Math.round(share * 100)}%`
 const when = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** Each limited window: how much is spent, and the mark it may not pass. */

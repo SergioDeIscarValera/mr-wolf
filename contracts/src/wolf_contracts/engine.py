@@ -28,6 +28,13 @@ class Text(Message):
     parent: str | None = None
 
 
+class Words(Message):
+    """What the agent says in a call, a few letters at a time, as it writes it."""
+
+    type: Literal["words"] = "words"
+    text: str
+
+
 class ToolCall(Message):
     type: Literal["tool.call"] = "tool.call"
     call_id: str
@@ -192,6 +199,9 @@ class PromptTaken(Message):
 
 
 type Effort = Literal["low", "medium", "high", "xhigh", "max"]
+# `ask`: every tool the settings do not allow waits for the person. `auto`: the engine
+# judges each one itself, runs what it finds safe and asks about the rest.
+type Permissions = Literal["ask", "auto"]
 
 
 class ModelOption(Message):
@@ -356,6 +366,7 @@ class Cancel(Message):
 type Event = Annotated[
     SessionStarted
     | Text
+    | Words
     | ToolCall
     | ToolResult
     | PermissionRequest

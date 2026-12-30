@@ -2,10 +2,11 @@
 
 import hashlib
 import os
+import signal
 import sys
 import tempfile
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,11 +35,16 @@ class Model:
     def installed(self) -> bool:
         return all((self.folder() / name).is_file() for name in self.files)
 
-    def fetch(self) -> None:
+    def fetch(self, told: Callable[[int], None] = lambda _: None) -> None:
+        """`told` hears how many bytes of it are here, each time there are more."""
         self.folder().mkdir(parents=True, exist_ok=True)
+        here = 0
         for name, digest in self.files.items():
-            if not (self.folder() / name).is_file():
-                _fetch(f"{self.source}/{name}", self.folder() / name, digest)
+            file = self.folder() / name
+            if not file.is_file():
+                _fetch(f"{self.source}/{name}", file, digest, here, told)
+            here += file.stat().st_size
+            told(here)
 
 
 HEARING = Model(
@@ -75,9 +81,16 @@ SPEAKING = Model(
     },
     megabytes=140,
 )
+# Tells a voice from any other sound: Silero VAD, under the MIT licence.
+NOTICING = Model(
+    "silero-vad-5",
+    "https://huggingface.co/csukuangfj/vad/resolve/fba88cd2e921609e7675c3aaf51e0b9b295da4bc",
+    {"silero_vad_v5.onnx": "6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396"},
+    megabytes=2,
+)
 
 
-def _fetch(url: str, to: Path, digest: str) -> None:
+def _fetch(url: str, to: Path, digest: str, before: int, told: Callable[[int], None]) -> None:
     """The file takes its name once it is whole and proven: one cut short is never read."""
     found = hashlib.sha256()
     with tempfile.NamedTemporaryFile(dir=to.parent, delete_on_close=False) as part:
@@ -86,6 +99,7 @@ def _fetch(url: str, to: Path, digest: str) -> None:
                 while chunk := response.read(CHUNK):
                     found.update(chunk)
                     part.write(chunk)
+                    told(before + part.tell())
         except OSError as error:
             raise ModelError(f"{url} cannot be fetched: {error}") from error
         part.close()
@@ -95,16 +109,14 @@ def _fetch(url: str, to: Path, digest: str) -> None:
 
 
 def main() -> None:
-    for model in (HEARING, SPEAKING):
-        if model.installed():
-            continue
-        print(
-            f"Fetching {model.name} into {model.folder()}: {model.megabytes} MB, once.", flush=True
-        )
-        try:
-            model.fetch()
-        except (ModelError, OSError) as error:
-            sys.exit(str(error))
+    """Fetches the model named, and prints how many bytes of it are here as they come."""
+    # Ended halfway, it takes along the file it was writing.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    [model] = [one for one in (HEARING, SPEAKING, NOTICING) if one.name == sys.argv[1]]
+    try:
+        model.fetch(lambda here: print(here, flush=True))
+    except (ModelError, OSError) as error:
+        sys.exit(str(error))
 
 
 if __name__ == "__main__":

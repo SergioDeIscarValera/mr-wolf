@@ -17,6 +17,7 @@ from wolf_contracts.engine import (
     Media,
     Message,
     ModelOption,
+    Permissions,
     Prompt,
     QuestionAnswer,
     Tokens,
@@ -118,7 +119,7 @@ class JobChange(Message):
 
 
 # What a listener is told has changed. It then reads that list again.
-type Changed = Literal["projects", "sessions", "jobs", "browser", "people"]
+type Changed = Literal["projects", "sessions", "jobs", "browser", "people", "settings"]
 
 
 class Change(Message):
@@ -345,8 +346,8 @@ type BrowserInput = Annotated[
 class Level(Message):
     """A model and an effort under one plain name, for whoever does not want to pick both."""
 
-    name: str
-    model: str
+    name: Literal["Low", "Medium", "High"]
+    model: Annotated[str, Field(min_length=1)]
     effort: Effort
 
 
@@ -368,6 +369,8 @@ class Options(Message):
     voice: bool = False
     # Whether this machine says aloud what the agent writes.
     speech: bool = False
+    # Whether a project, or Mr. Wolf himself, can be called.
+    calls: bool = False
 
 
 class Rewound(Message):
@@ -460,6 +463,72 @@ class UsageStatus(Message):
     usage: UsageReported | None
     limits: dict[str, float]
     ceilings: dict[str, float]
+
+
+type Allowance = Annotated[float, Field(gt=0, le=1)]
+
+
+class WindowLimit(Message):
+    """The share of a usage window sessions may spend. With a head start it is earned evenly as
+    the window goes by, that part of it being there from its first moment."""
+
+    limit: Allowance
+    head_start: Allowance | None = None
+
+
+class SettingsChange(Message):
+    """What the administrator sets of the deployment while it runs. A field left out, or a window,
+    stays as it is."""
+
+    limits: dict[str, WindowLimit] | None = None
+    hears: bool | None = None
+    speaks: bool | None = None
+    # Empty: the one of the login.
+    model: str | None = None
+    effort: Effort | None = None
+    # What stands behind the name of each. One left out goes back to what it started with.
+    levels: list[Level] | None = None
+    # Whether the calls are wanted, where it both hears and speaks, and who answers them.
+    calls: bool | None = None
+    call_model: Annotated[str, Field(min_length=1)] | None = None
+    call_effort: Effort | None = None
+    permissions: Permissions | None = None
+    coauthor: bool | None = None
+    terminal: bool | None = None
+    browser: str | None = None
+    # How long, in seconds, a session sits untouched before its engine is let go.
+    idle_seconds: Annotated[float, Field(ge=10, le=86400)] | None = None
+
+
+class SpeechAbility(Message):
+    """Hearing or speaking: whether it is wanted, and how its model on this machine is."""
+
+    on: bool
+    state: Literal["absent", "fetching", "ready", "failed"]
+    megabytes: int
+    # From 0 to 1, while it is fetched.
+    fetched: float
+
+
+class DeploymentSettings(Message):
+    """What a `SettingsChange` changes, as it stands."""
+
+    limits: dict[str, WindowLimit]
+    hears: SpeechAbility
+    speaks: SpeechAbility
+    model: str
+    effort: Effort
+    levels: list[Level]
+    calls: bool
+    call_model: str
+    call_effort: Effort
+    permissions: Permissions
+    coauthor: bool
+    terminal: bool
+    browser: str
+    idle_seconds: float
+    # Whether any of it was set here, over what the deployment starts with.
+    changed: bool
 
 
 class TokenSpend(Message):
@@ -726,6 +795,17 @@ class PersonChange(Message):
     current: str = ""
 
 
+class GitHubAccount(Message):
+    """The account of GitHub what a person has an agent do goes out under."""
+
+    # `unavailable`: the server has no GitHub CLI, which is what connects one.
+    state: Literal["unavailable", "disconnected", "connecting", "connected"]
+    login: str = ""
+    # While it connects: what to type, and the page of GitHub to type it in.
+    code: str = ""
+    address: str = ""
+
+
 class Address(Message):
     """The person meant, by their e-mail address."""
 
@@ -830,11 +910,117 @@ class Transcript(Message):
     done: bool = False
 
 
+type Language = Literal["en", "es"]
+
+
 class Speech(Message):
     """Something to say aloud: a piece of a message, short enough to be heard soon."""
 
     text: Annotated[str, StringConstraints(min_length=1, max_length=600)]
-    language: Literal["en", "es"]
+    language: Language
+
+
+class Greeting(Message):
+    """Something he may pick up with. Its recording never changes: another one has another id."""
+
+    id: str
+    text: str
+
+
+class CallOpened(Message):
+    """The other end picked up. With this id a call whose link dropped is taken up again."""
+
+    type: Literal["opened"] = "opened"
+    call: str
+
+
+class CallHeard(Message):
+    """All the person said so far. `done`: it is what the agent is told, or nothing when it was
+    not for them."""
+
+    type: Literal["heard"] = "heard"
+    text: str
+    done: bool = False
+
+
+class CallThinking(Message):
+    """The agent works on what it was told, and with which tool, when it uses one."""
+
+    type: Literal["thinking"] = "thinking"
+    tool: str = ""
+
+
+class CallAnswered(Message):
+    """The agent is done with what it was told, and all it had to say was heard."""
+
+    type: Literal["answered"] = "answered"
+
+
+class CallSpoken(Message):
+    """What the agent says next. Its sound follows as bytes: the number of the piece in four of
+    them, the highest first, and a WAV file. Each `played` says that one was heard."""
+
+    type: Literal["spoken"] = "spoken"
+    piece: int = Field(ge=0)
+    text: str
+
+
+class CallDucked(Message):
+    """The person may be breaking in: the voice of the agent goes low, or comes back."""
+
+    type: Literal["ducked"] = "ducked"
+    low: bool
+
+
+class CallHushed(Message):
+    """The person broke in: nothing of what is still to be heard is."""
+
+    type: Literal["hushed"] = "hushed"
+
+
+class CallActed(Message):
+    """The agent started a session or wrote to one, as it was told to."""
+
+    type: Literal["acted"] = "acted"
+    session: str
+    title: str
+    started: bool
+
+
+class CallEnded(Message):
+    type: Literal["ended"] = "ended"
+    # `said`: they said goodbye. `quiet`: nobody spoke for long. `refused`: the account is at its
+    # limit. `elsewhere`: the person called from another place. `failed`: this end broke.
+    why: Literal["said", "quiet", "refused", "elsewhere", "failed"]
+
+
+type CallOutput = Annotated[
+    CallOpened
+    | CallHeard
+    | CallThinking
+    | CallAnswered
+    | CallSpoken
+    | CallDucked
+    | CallHushed
+    | CallActed
+    | CallEnded,
+    Field(discriminator="type"),
+]
+
+
+class CallPlayed(Message):
+    type: Literal["played"] = "played"
+    piece: int = Field(ge=0)
+
+
+class CallHangUp(Message):
+    type: Literal["hang.up"] = "hang.up"
+
+
+type CallInput = Annotated[CallPlayed | CallHangUp, Field(discriminator="type")]
+
+CALL_OUTPUT: TypeAdapter[CallOutput] = TypeAdapter(CallOutput)
+CALL_INPUT: TypeAdapter[CallInput] = TypeAdapter(CallInput)
 
 
 class _FieldsUntitled(GenerateJsonSchema):
@@ -864,6 +1050,7 @@ def schema() -> dict[str, Any]:
         TerminalWritten,
         Transcript,
         Speech,
+        Greeting,
         PushKey,
         Device,
         Notice,
@@ -872,12 +1059,15 @@ def schema() -> dict[str, Any]:
         VersionRequest,
         Frame,
         UsageStatus,
+        SettingsChange,
+        DeploymentSettings,
         Analytics,
         MachineReading,
         Access,
         Login,
         Person,
         PersonChange,
+        GitHubAccount,
         Address,
         Invitation,
         Ticket,
@@ -893,14 +1083,23 @@ def schema() -> dict[str, Any]:
     command = COMMAND.json_schema(schema_generator=_FieldsUntitled)
     browsing = BROWSER_INPUT.json_schema(schema_generator=_FieldsUntitled)
     typing = TERMINAL_INPUT.json_schema(schema_generator=_FieldsUntitled)
+    telling = CALL_OUTPUT.json_schema(schema_generator=_FieldsUntitled)
+    calling = CALL_INPUT.json_schema(schema_generator=_FieldsUntitled)
     definitions = (
         served["$defs"]
         | event.pop("$defs")
         | command.pop("$defs")
         | browsing.pop("$defs")
         | typing.pop("$defs")
+        | telling.pop("$defs")
+        | calling.pop("$defs")
     )
-    inputs = {"BrowserInput": browsing, "TerminalInput": typing}
+    inputs = {
+        "BrowserInput": browsing,
+        "TerminalInput": typing,
+        "CallOutput": telling,
+        "CallInput": calling,
+    }
     return {
         "$id": f"mr-wolf/api/v{VERSION}",
         "$defs": definitions | {"Event": event, "Command": command} | inputs,

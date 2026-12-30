@@ -67,6 +67,10 @@ def received(client: TestClient, session: FakeSession, kind: type) -> Any:
     raise AssertionError(f"no {kind.__name__} in {session.received}")
 
 
+def chats(temporary: Path) -> list[Path]:
+    return list(temporary.glob("wolf-chat-*"))
+
+
 def test_a_temporary_chat_works_in_an_empty_directory_erased_when_it_closes(
     tmp_path: Path, temporary: Path
 ) -> None:
@@ -86,7 +90,7 @@ def test_a_temporary_chat_works_in_an_empty_directory_erased_when_it_closes(
         assert not list((tmp_path / "data").rglob(f"*{first['id']}*"))
 
         assert client.delete(f"/sessions/{first['id']}").status_code == 204
-        assert (engine.forgotten, list(temporary.iterdir())) == ([cwd], [other])
+        assert (engine.forgotten, chats(temporary)) == ([cwd], [other])
         assert [session["id"] for session in client.get("/sessions").json()] == [second["id"]]
 
 
@@ -95,7 +99,7 @@ def test_no_temporary_chat_comes_back_after_a_restart(tmp_path: Path, temporary:
     with first:
         kept = first.post("/sessions", json={"project": "car"}).json()["id"]
         opened(first)
-    assert (engine.forgotten, list(temporary.iterdir())) == ([engine.opened[1][0].cwd], [])
+    assert (engine.forgotten, chats(temporary)) == ([engine.opened[1][0].cwd], [])
 
     second, _ = process(tmp_path)
     with second:
@@ -109,7 +113,7 @@ def test_what_a_process_that_died_left_is_erased_by_the_next(
     (left / "list.txt").write_text("Nautilus")
     client, engine = process(tmp_path)
     with client:
-        assert (engine.forgotten, list(temporary.iterdir())) == ([left], [])
+        assert (engine.forgotten, chats(temporary)) == ([left], [])
         assert json.loads((tmp_path / "data" / "temporary.json").read_text()) == []
 
 
@@ -139,7 +143,7 @@ def test_a_chat_nobody_came_back_to_is_erased_unless_it_still_works(
             assert set(left()) == {kept, chat}
         while context.registry.get(chat).readers:
             client.get("/health")
-        assert (left(), list(temporary.iterdir())) == ([kept], [])
+        assert (left(), chats(temporary)) == ([kept], [])
 
 
 @pytest.mark.parametrize(("code", "ends"), [(1001, True), (1006, False)])
@@ -158,12 +162,12 @@ def test_a_temporary_chat_ends_with_its_page_and_not_with_its_connection(
             stream.close(code)
             # The client of the test cancels what is still under way once this block ends.
             for _ in range(100):
-                if not list(temporary.iterdir()):
+                if not chats(temporary):
                     break
                 client.get("/health")
         left = {session["id"] for session in client.get("/sessions").json()}
         assert left == ({kept} if ends else {kept, chat})
-        assert bool(list(temporary.iterdir())) is not ends
+        assert bool(chats(temporary)) is not ends
 
 
 def test_a_chat_that_waits_for_an_answer_is_not_at_work(tmp_path: Path) -> None:
@@ -190,7 +194,7 @@ def test_a_chat_that_cannot_start_leaves_no_directory(tmp_path: Path, temporary:
     with client:
         assert client.post("/sessions", json={"project": None}).status_code >= 400
         assert client.get("/sessions").json() == []
-        assert list(temporary.iterdir()) == []
+        assert chats(temporary) == []
 
 
 def test_a_temporary_chat_changes_model_where_it_is(tmp_path: Path) -> None:

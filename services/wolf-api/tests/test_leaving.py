@@ -23,7 +23,7 @@ async def test_whoever_left_before_a_door_failed_to_open_makes_no_error(
 ) -> None:
     app = create_app(
         GuardedEngine(FakeEngine(), UsageGuard(limits={})),
-        Settings(projects_root=tmp_path),
+        Settings(projects_root=tmp_path, hears=True),
         browser=ManagedBrowser(FAILS, tmp_path / "browser"),
         voice=Transcriber(FAILS),
     )

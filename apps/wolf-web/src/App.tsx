@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { type Side, Beside } from '@/components/Beside'
 import { Chat } from '@/components/Chat'
+import { CallView } from '@/components/CallView'
 import { type Asking, Confirm } from '@/components/Confirm'
 import { Icon } from '@/components/Icon'
 import { Jobs } from '@/components/Jobs'
@@ -24,10 +25,13 @@ import { useTemporary } from '@/hooks/useTemporary'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import type { Address } from '@/lib/address'
 import { api } from '@/lib/api'
+import { type Call, dial } from '@/lib/call/dial'
+import { prepareGreeting } from '@/lib/call/greeting'
 import { Conversations } from '@/lib/conversations'
 import { t } from '@/lib/i18n'
 import { loadedTerminal, preloadTerminal } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
+import { hasMicrophone } from '@/lib/voice/microphone'
 
 const AnalyticsView = late(() => {
   // What it draws is asked for beside the code that draws it, not once that is here.
@@ -35,11 +39,13 @@ const AnalyticsView = late(() => {
   return import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView)
 })
 const HealthView = late(() => import('@/components/health/HealthView').then((module) => module.HealthView))
+const SettingsView = late(() => import('@/components/settings/SettingsView').then((module) => module.SettingsView))
 const BrowserView = late(() => import('@/components/BrowserView').then((module) => module.BrowserView))
 
 /** Asks for a board, and for what it shows, as the pointer reaches for its button. */
-function reach(board: 'analytics' | 'health') {
+function reach(board: Exclude<Board, 'jobs'>) {
   if (board === 'analytics') return AnalyticsView.warm()
+  if (board === 'settings') return SettingsView.warm()
   HealthView.warm()
   reachMachine()
 }
@@ -71,7 +77,7 @@ export default function App({ onLogout, person }: Props) {
     () => (offerable ? { onTake: () => void start().then((done) => done || setNoticing(true)), onLeave: leave } : undefined),
     [offerable, start, leave],
   )
-  // The list of jobs, the analytics or the health of the machine take the place of the chat while asked for.
+  // The list of jobs, the analytics, the health of the machine or its settings take the place of the chat while asked for.
   const [board, setBoard] = useState<Board>()
   // What stands beside the chat when wide and over it when narrow: the browser the selected
   // session works on, or its terminal.
@@ -93,6 +99,20 @@ export default function App({ onLogout, person }: Props) {
   const [menu, setMenu] = useState(false)
   // On a wide one they stand beside the chat, until put away.
   const [folded, setFolded] = useKept('wolf.sidebar.folded')
+  const [call, setCall] = useState<Call>()
+  const [callFolded, setCallFolded] = useState(false)
+  // One call at a time, and none once the person is gone.
+  useEffect(() => () => call?.hangUp(), [call])
+  const endCall = useCallback(() => setCall(undefined), [])
+  const ring = (project: string | null) => {
+    if (call?.project !== project || call.shown().phase === 'over') setCall(dial(project))
+    setCallFolded(false)
+    setMenu(false)
+  }
+  const callable = Boolean(options?.calls) && hasMicrophone()
+  useEffect(() => {
+    if (callable && !call) prepareGreeting()
+  }, [callable, call])
   const show = useCallback((next: Side) => {
     setSide(next)
     if (next === 'terminal') setTerminal(true)
@@ -138,7 +158,7 @@ export default function App({ onLogout, person }: Props) {
     setTerminal(false)
     setCommand(undefined)
     setDraft(undefined)
-    setMenu(false)
+    setCallFolded(true)
   }
   // What the last session was set to is what the next one starts on.
   const { model, effort, browser, choose } = useChoice(options)
@@ -175,9 +195,10 @@ export default function App({ onLogout, person }: Props) {
     },
     () => read('sessions'),
   )
-  const select = (id: string) => {
+  const select = (id?: string) => {
     moved()
     pick(id)
+    setMenu(false)
   }
   const close = (id: string) =>
     run(async () => {
@@ -202,8 +223,7 @@ export default function App({ onLogout, person }: Props) {
   const toggleTemporary = () =>
     leaving(() => {
       if (!temporary) return void open(null, select)
-      moved()
-      pick()
+      select()
     })
   /** A temporary chat is closed, and the notices stopped, while the person may still ask for it. */
   const logout = async (out: () => void) => {
@@ -246,6 +266,9 @@ export default function App({ onLogout, person }: Props) {
     })
 
   const problem = failure ?? error
+  const calling = call && (
+    <CallView call={call} sessions={sessions} folded={callFolded} onFold={setCallFolded} onSelect={select} onClose={endCall} />
+  )
   const page = (
     <div className="flex h-(--screen) flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4">
@@ -280,6 +303,16 @@ export default function App({ onLogout, person }: Props) {
         )}
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-4">
           <UsageBar status={usage} />
+          {callable && (
+            <button
+              aria-label={t('call.general')}
+              title={t('call.general')}
+              className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:size-7"
+              onClick={() => ring(null)}
+            >
+              <Icon name="call" className="text-[1.125rem]!" />
+            </button>
+          )}
           <button
             aria-label={t('temporary.title')}
             title={t(temporary ? 'temporary.leave' : 'temporary.hint')}
@@ -294,7 +327,9 @@ export default function App({ onLogout, person }: Props) {
           </button>
         </div>
       </header>
+      {callFolded && calling}
       <div className="relative flex min-h-0 flex-1">
+        {!callFolded && calling}
         {menu && (
           <button
             aria-label={t('app.menu.close')}
@@ -317,6 +352,7 @@ export default function App({ onLogout, person }: Props) {
               setBoard(shown)
               setSide(undefined)
               setMenu(false)
+              setCallFolded(true)
             })
           }
           onSelect={(id) => leaving(() => select(id))}
@@ -326,6 +362,7 @@ export default function App({ onLogout, person }: Props) {
               void open(project, select)
             })
           }
+          onCall={callable ? ring : undefined}
           onClose={(id) => void close(id)}
           onCreate={(name) => void shelve(() => api.createProject(name))}
           onRename={(name, next) => shelve(() => api.changeProject(name, { name: next }))}
@@ -344,6 +381,8 @@ export default function App({ onLogout, person }: Props) {
           <HealthView sessions={sessions} onSelect={select} />
         ) : board === 'analytics' ? (
           <AnalyticsView />
+        ) : board === 'settings' ? (
+          <SettingsView options={options} usage={usage} />
         ) : board === 'jobs' ? (
           <Jobs
             jobs={jobs}

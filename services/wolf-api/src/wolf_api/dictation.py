@@ -8,7 +8,7 @@ import asyncio
 
 from fastapi import APIRouter, Depends, WebSocket
 
-from wolf_api.context import Me, Wolf, require_login
+from wolf_api.context import Context, Me, Wolf, require_login
 from wolf_api.sessions import projects
 from wolf_contracts.api import Transcript
 from wolf_voice.dictation import Dictation
@@ -31,6 +31,12 @@ TRADE = (
     "script", "SQL", "token", "TypeScript", "websocket", "worktree", "Lobo", "Wolf",
 )
 # fmt: on
+
+
+def expected(wolf: Context, person: str) -> list[str]:
+    """The words a person is likely to say here, the names of their projects among them."""
+    known = (name for name in projects(wolf.settings) if wolf.sharing.reaches(person, name))
+    return [*TRADE, *(name.replace("-", " ") for name in known)]
 
 
 async def _take(socket: WebSocket, speech: Dictation) -> bool:
@@ -65,8 +71,7 @@ async def dictation(socket: WebSocket, me: Me, wolf: Wolf) -> None:
     if (voice := wolf.voice) is None:
         await socket.close(NO_VOICE, "no_voice")
         return
-    known = (name for name in projects(wolf.settings) if wolf.sharing.reaches(me, name))
-    words = [*TRADE, *(name.replace("-", " ") for name in known)]
+    words = expected(wolf, me)
     speech = Dictation(lambda sound: voice.hear(sound, words))
     taking = asyncio.create_task(_take(socket, speech))
     try:

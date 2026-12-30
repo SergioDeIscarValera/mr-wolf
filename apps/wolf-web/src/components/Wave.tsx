@@ -1,11 +1,17 @@
 import { type RefObject, useEffect, useRef } from 'react'
+import { cn } from '@/lib/utils'
 
 const BAR = 2
 const GAP = 2
 const LOWEST = 0.08
 
+interface Props {
+  levelRef: RefObject<((level: number) => void) | undefined>
+  className?: string
+}
+
 /** How loud it has been, a bar for each moment, the last one at the right. */
-export function Wave({ levelRef }: { levelRef: RefObject<((level: number) => void) | undefined> }) {
+export function Wave({ levelRef, className }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const surface = canvas.current
@@ -38,5 +44,5 @@ export function Wave({ levelRef }: { levelRef: RefObject<((level: number) => voi
       levelRef.current = undefined
     }
   }, [levelRef])
-  return <canvas ref={canvas} aria-hidden className="h-6 min-w-0 flex-1 text-primary" />
+  return <canvas ref={canvas} aria-hidden className={cn('h-6 min-w-0 flex-1 text-primary', className)} />
 }
