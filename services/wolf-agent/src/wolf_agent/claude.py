@@ -2,9 +2,8 @@
 
 import asyncio
 import json
-from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
-from contextlib import asynccontextmanager, suppress
+from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
 from time import monotonic
@@ -23,6 +22,7 @@ from wolf_agent.claude_jobs import job_tools
 from wolf_agent.claude_peers import NATIVE, peer_tools
 from wolf_agent.claude_servers import stand_ins
 from wolf_agent.claude_spending import Transcripts, transcripts_root
+from wolf_agent.claude_stderr import Stderr
 from wolf_agent.claude_terminal import suggester
 from wolf_agent.claude_traces import erase, scratch_root
 from wolf_agent.coauthor import git_env
@@ -48,28 +48,11 @@ STOPPING = 2.0
 MODELS_FRESH = 3600
 
 
-class _Stderr(deque[str]):
-    """The last lines the CLI wrote to stderr, which is where it says why it stopped."""
-
-    def __init__(self) -> None:
-        super().__init__(maxlen=5)
-
-    def reason(self, error: Exception) -> str:
-        return "\n".join(line.strip() for line in self if line.strip()) or str(error)
-
-    @asynccontextmanager
-    async def explained(self) -> AsyncIterator[None]:
-        try:
-            yield
-        except sdk.ClaudeSDKError as error:
-            raise EngineError(self.reason(error)) from error
-
-
 async def _ask_cli[T](
     request: Callable[[sdk.ClaudeSDKClient], Awaitable[T]], model: str | None = None
 ) -> T:
     """One request to a CLI started for it, with no settings and no turn."""
-    stderr = _Stderr()
+    stderr = Stderr()
     options = sdk.ClaudeAgentOptions(setting_sources=[], stderr=stderr.append, model=model)
     async with stderr.explained(), sdk.ClaudeSDKClient(options) as client:
         reply = await request(client)
@@ -138,7 +121,7 @@ class ClaudeSession(Session):
         self._waiting: list[str] = []
         self._started = False
         self._cancel: wire.Cancel | None = None
-        self._stderr = _Stderr()
+        self._stderr = Stderr()
         self._inbox = Inbox()
         # The CLI has flags the SDK has no option for: the echo of each prompt as it is taken
         # in, which tells when a prompt that waited starts, and its browser extension.
