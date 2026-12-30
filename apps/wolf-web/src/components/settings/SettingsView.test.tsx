@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { SettingsView } from '@/components/settings/SettingsView'
-import type { DeploymentSettings, SettingsChange, UsageStatus } from '@/contracts.gen'
+import type { DeploymentSettings, Options, SettingsChange, UsageStatus } from '@/contracts.gen'
 import { Crew } from '@/hooks/usePeople'
 import { api } from '@/lib/api'
 
@@ -22,6 +22,16 @@ const SETTINGS: DeploymentSettings = {
   browser: '',
   idle_seconds: 90,
   changed: false,
+}
+const OPTIONS: Options = {
+  models: [
+    { id: 'haiku', name: 'Haiku 5.5', efforts: ['low', 'medium'] },
+    { id: 'opus', name: 'Opus 5.5', efforts: ['medium', 'high', 'max'] },
+    { id: 'old', name: 'Haiku 4.5', efforts: [] },
+  ],
+  model: 'opus',
+  effort: 'high',
+  levels: SETTINGS.levels,
 }
 const USAGE: UsageStatus = {
   usage: { windows: { five_hour: { used: 0.3 }, seven_day: { used: 0.46, resets_at: Date.now() / 1000 + 6 * 86_400 } } },
@@ -100,6 +110,38 @@ test('what was set is undone whole, and only where something was', async () => {
   await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo all changes' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo all changes' })).toBeNull())
   expect(reset).toHaveBeenCalledOnce()
+})
+
+const picking = async (user: ReturnType<typeof userEvent.setup>, level: string, of: string, option: string) => {
+  await user.click(within(await screen.findByRole('group', { name: level })).getByRole('combobox', { name: of }))
+  await user.click(screen.getByRole('option', { name: option }))
+}
+
+test('the model behind a level is chosen among those that take an effort, with the nearest one', async () => {
+  const user = userEvent.setup()
+  render(<SettingsView options={OPTIONS} usage={USAGE} />)
+  await user.click(within(await screen.findByRole('group', { name: 'Low' })).getByRole('combobox', { name: 'Model' }))
+  expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual(['Haiku 5.5', 'Opus 5.5'])
+  await user.keyboard('{Escape}')
+  await picking(user, 'Low', 'Model', 'Opus 5.5')
+  expect(sent).toHaveBeenLastCalledWith({ levels: [{ name: 'Low', model: 'opus', effort: 'medium' }, SETTINGS.levels[1]] })
+})
+
+test('new sessions follow the level they start on when what stands behind it changes', async () => {
+  const user = userEvent.setup()
+  render(<SettingsView options={OPTIONS} usage={USAGE} />)
+  expect((await screen.findByRole('radio', { name: 'High' })).getAttribute('aria-checked')).toBe('true')
+  await picking(user, 'High', 'Model', 'Haiku 5.5')
+  const high = { model: 'haiku', effort: 'medium' }
+  expect(sent).toHaveBeenLastCalledWith({ levels: [SETTINGS.levels[0], { name: 'High', ...high }], ...high })
+  await user.click(screen.getByRole('radio', { name: 'Low' }))
+  expect(sent).toHaveBeenLastCalledWith({ model: 'haiku', effort: 'medium' })
+})
+
+test('a start that is none of the levels is said', async () => {
+  held = { ...SETTINGS, model: '', effort: 'medium' }
+  render(<SettingsView options={OPTIONS} usage={USAGE} />)
+  expect(await screen.findByText('Now the default model, medium effort')).toBeTruthy()
 })
 
 test('what is of the deployment is neither shown nor asked for to whoever does not run it', async () => {

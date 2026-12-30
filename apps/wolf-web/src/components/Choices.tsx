@@ -3,13 +3,14 @@ import { cn } from '@/lib/utils'
 interface Props<T extends string> {
   label: string
   options: readonly T[]
-  chosen: T
+  /** Nothing, while it stands on none of them. */
+  chosen?: T
   says: (option: T) => string
   className?: string
   onChoose: (option: T) => void
 }
 
-/** A few options side by side, one of them always taken. */
+/** A few options side by side, one of them taken. */
 export function Choices<T extends string>({ label, options, chosen, says, className, onChoose }: Props<T>) {
   return (
     <div role="radiogroup" aria-label={label} className={cn('flex rounded-lg border bg-card p-0.5', className)}>

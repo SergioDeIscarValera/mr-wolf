@@ -2,19 +2,21 @@ import { useState } from 'react'
 import { type Asking, Confirm } from '@/components/Confirm'
 import { Failure } from '@/components/Failure'
 import { Section } from '@/components/health/Gauges'
+import { Levels } from '@/components/settings/Levels'
 import { Limit } from '@/components/settings/Limit'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
-import type { UsageStatus } from '@/contracts.gen'
+import type { Options, UsageStatus } from '@/contracts.gen'
 import { useSettings } from '@/hooks/useSettings'
 import { t } from '@/lib/i18n'
 
 interface Props {
+  options?: Options
   usage?: UsageStatus
 }
 
 /** What the administrator sets of the deployment. Each thing applies as it is set. */
-export function Deployment({ usage }: Props) {
+export function Deployment({ options, usage }: Props) {
   const { settings, error, change, reset } = useSettings()
   const [asking, setAsking] = useState<Asking>()
   const askReset = () =>
@@ -36,6 +38,9 @@ export function Deployment({ usage }: Props) {
                 <Limit key={name} name={name} window={window} usage={usage} onChange={(next) => change({ limits: { [name]: next } })} />
               ))}
             </div>
+          </Section>
+          <Section title={t('settings.levels')}>
+            <Levels settings={settings} options={options} onChange={(next) => void change(next)} />
           </Section>
           {/* Last, so that nothing moves under the finger when the first change brings it. */}
           {settings.changed && (
