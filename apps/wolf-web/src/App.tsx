@@ -138,7 +138,6 @@ export default function App({ onLogout, person }: Props) {
     setTerminal(false)
     setCommand(undefined)
     setDraft(undefined)
-    setMenu(false)
   }
   // What the last session was set to is what the next one starts on.
   const { model, effort, browser, choose } = useChoice(options)
@@ -175,9 +174,10 @@ export default function App({ onLogout, person }: Props) {
     },
     () => read('sessions'),
   )
-  const select = (id: string) => {
+  const select = (id?: string) => {
     moved()
     pick(id)
+    setMenu(false)
   }
   const close = (id: string) =>
     run(async () => {
@@ -202,8 +202,7 @@ export default function App({ onLogout, person }: Props) {
   const toggleTemporary = () =>
     leaving(() => {
       if (!temporary) return void open(null, select)
-      moved()
-      pick()
+      select()
     })
   /** A temporary chat is closed, and the notices stopped, while the person may still ask for it. */
   const logout = async (out: () => void) => {
