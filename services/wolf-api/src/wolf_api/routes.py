@@ -309,8 +309,12 @@ async def delete_job(job_id: str, me: Me, wolf: Wolf) -> None:
 
 @router.get("/working")
 async def working(wolf: Wolf) -> bool:
-    """Whether anybody's session is at work, in a turn or beside it: what a restart would cut."""
-    return any(session.working or session.background for session in wolf.registry.all())
+    """Whether anybody's session is at work, in a turn or beside it, or somebody is on a call: what
+    a restart would cut."""
+    calls = wolf.exchange
+    return bool(calls and calls.busy) or any(
+        session.working or session.background for session in wolf.registry.all()
+    )
 
 
 @router.get("/usage")

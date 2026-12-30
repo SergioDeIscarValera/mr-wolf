@@ -56,6 +56,7 @@ def _of_sessions(settings: Settings) -> tuple[object, ...]:
 async def _apply(wolf: Context, before: Settings) -> DeploymentSettings:
     now = wolf.settings
     hold(wolf.engine, now)
+    await wolf.calling.turn(now.hears and now.speaks)
     await wolf.hearing.turn(now.hears)
     await wolf.speaking.turn(now.speaks)
     if wolf.shells is not None and not now.terminal:
