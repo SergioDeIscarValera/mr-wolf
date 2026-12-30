@@ -63,6 +63,15 @@ import stand_in
 stand_in.QUIET = 0.2
 sys.exit(stand_in.main(*sys.argv[1:]))
 """
+# Its signals come to a thread of its own, so none interrupts what the other one waits for.
+UNINTERRUPTED = f"""
+import signal, sys, threading, time
+sys.path.insert(0, {str(Path(stand_in.__file__).parent)!r})
+import stand_in
+threading.Thread(target=time.sleep, args=(60,), daemon=True).start()
+signal.pthread_sigmask(signal.SIG_BLOCK, {{signal.SIGTERM}})
+sys.exit(stand_in.main(*sys.argv[1:]))
+"""
 OPENING: list[dict[str, Any]] = [
     {"id": 0, "method": "initialize", "params": {"clientInfo": {"name": "cli"}}},
     {"method": "notifications/initialized"},
@@ -380,6 +389,17 @@ def test_a_command_that_is_not_there_says_so(tmp_path: Path) -> None:
 
 def test_a_server_that_will_not_end_goes_with_its_session(setup: Setup) -> None:
     setup.serve(stubborn=True)
+    session = opened(setup)
+    session.hears(2)
+
+    session.process.send_signal(signal.SIGTERM)
+
+    session.process.wait(timeout=5)
+    assert not running(*setup.starts)
+
+
+def test_a_session_ends_when_told_even_as_its_wait_begins(setup: Setup) -> None:
+    setup.standing_in = (sys.executable, "-I", "-S", "-c", UNINTERRUPTED)
     session = opened(setup)
     session.hears(2)
 
