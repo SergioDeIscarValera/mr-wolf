@@ -369,6 +369,8 @@ class Options(Message):
     voice: bool = False
     # Whether this machine says aloud what the agent writes.
     speech: bool = False
+    # Whether a project, or Mr. Wolf himself, can be called.
+    calls: bool = False
 
 
 class Rewound(Message):
@@ -486,6 +488,10 @@ class SettingsChange(Message):
     effort: Effort | None = None
     # What stands behind the name of each. One left out goes back to what it started with.
     levels: list[Level] | None = None
+    # Whether the calls are wanted, where it both hears and speaks, and who answers them.
+    calls: bool | None = None
+    call_model: Annotated[str, Field(min_length=1)] | None = None
+    call_effort: Effort | None = None
     permissions: Permissions | None = None
     coauthor: bool | None = None
     terminal: bool | None = None
@@ -513,6 +519,9 @@ class DeploymentSettings(Message):
     model: str
     effort: Effort
     levels: list[Level]
+    calls: bool
+    call_model: str
+    call_effort: Effort
     permissions: Permissions
     coauthor: bool
     terminal: bool

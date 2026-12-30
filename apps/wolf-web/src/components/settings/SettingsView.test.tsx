@@ -16,6 +16,9 @@ const SETTINGS: DeploymentSettings = {
     { name: 'Low', model: 'haiku', effort: 'medium' },
     { name: 'High', model: 'opus', effort: 'high' },
   ],
+  calls: true,
+  call_model: 'haiku',
+  call_effort: 'low',
   permissions: 'auto',
   coauthor: true,
   terminal: true,
@@ -173,6 +176,28 @@ test('new sessions follow the level they start on when what stands behind it cha
   expect(sent).toHaveBeenLastCalledWith({ levels: [SETTINGS.levels[0], { name: 'High', ...high }], ...high })
   await user.click(screen.getByRole('radio', { name: 'Low' }))
   expect(sent).toHaveBeenLastCalledWith({ model: 'haiku', effort: 'medium' })
+})
+
+test('the calls are turned off with a switch, and who answers them goes with it', async () => {
+  held = { ...SETTINGS, hears: { ...SETTINGS.hears, on: true } }
+  const user = userEvent.setup()
+  render(<SettingsView options={OPTIONS} usage={USAGE} />)
+  await picking(user, 'Calls', 'Model', 'Opus 5.5')
+  expect(sent).toHaveBeenLastCalledWith({ call_model: 'opus', call_effort: 'medium' })
+  held = { ...held, calls: false }
+  await user.click(screen.getByRole('switch', { name: 'Calls' }))
+  expect(sent).toHaveBeenLastCalledWith({ calls: false })
+  await waitFor(() => expect(screen.queryByRole('group', { name: 'Calls' })).toBeNull())
+  expect(screen.getByRole('switch', { name: 'Calls' })).toHaveProperty('disabled', false)
+})
+
+test('no call can be wanted where it does not both hear and speak', async () => {
+  render(<SettingsView options={OPTIONS} usage={USAGE} />)
+  const calls = await screen.findByRole('switch', { name: 'Calls' })
+  expect(calls).toHaveProperty('disabled', true)
+  expect(calls.getAttribute('aria-checked')).toBe('false')
+  expect(screen.getByText('They need dictation and reading aloud.')).toBeTruthy()
+  expect(screen.queryByRole('group', { name: 'Calls' })).toBeNull()
 })
 
 test('a start that is none of the levels is said', async () => {

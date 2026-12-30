@@ -349,6 +349,7 @@ async def options(wolf: Wolf) -> Options:
         terminal=wolf.terminals is not None,
         voice=wolf.voice is not None,
         speech=wolf.speaker is not None,
+        calls=wolf.exchange is not None,
     )
 
 

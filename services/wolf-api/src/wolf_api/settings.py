@@ -37,6 +37,10 @@ class Settings:
     model: str | None = None
     effort: Effort = "medium"
     levels: tuple[Level, ...] = LEVELS
+    calls: bool = True
+    # Whoever answers a call must be quick: what takes thought is done by the sessions he starts.
+    call_model: str = "haiku"
+    call_effort: Effort = "low"
     permissions: Permissions = "auto"
     web_dist: Path | None = None
     data_dir: Path | None = None
@@ -76,6 +80,10 @@ class Settings:
     @property
     def cookie(self) -> str:
         return cookie_of(self.name)
+
+    @property
+    def takes_calls(self) -> bool:
+        return self.calls and self.hears and self.speaks
 
     @property
     def login(self) -> bool:

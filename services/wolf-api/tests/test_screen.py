@@ -2933,3 +2933,43 @@ async def test_screen_a_person_connects_their_github_with_a_finger(
         await screen.tap("by('main button', 'Disconnect')")
         await screen.tap("by('[role=alertdialog] button', 'Disconnect')")
         await screen.until("!!by('main button', 'Connect')")
+
+
+async def test_screen_the_calls_and_who_answers_them_are_set_with_a_finger(tmp_path: Path) -> None:
+    async with staged(
+        tmp_path, data=tmp_path / "data", voice=Transcriber(HEARS), speaker=Speaker(SPEAKS)
+    ) as stage:
+        screen = stage.screen
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.tap("by('header button', 'Projects and sessions')")
+        await screen.until("document.querySelector('nav').getBoundingClientRect().left === 0")
+        await screen.tap("by('nav button', 'Settings')")
+        effort = (
+            "by('main [role=group]', 'Calls')?.querySelector('[role=combobox][aria-label=Effort]')"
+        )
+        await screen.until(f"!!{effort}")
+        await screen.until("document.querySelector('nav')?.getBoundingClientRect().left !== 0")
+        await screen.js(f"{effort}.scrollIntoView({{block: 'center'}})")
+        await screen.tap(effort)
+        await screen.tap("by('[role=option]', 'medium effort')")
+        await screen.until(f"{effort}.textContent === 'medium effort'")
+        kept = (await stage.http.get("/api/settings")).json()
+        assert (kept["call_model"], kept["call_effort"]) == ("haiku", "medium")
+        outside = """[...document.querySelectorAll('main *')]
+          .filter((one) => one.getBoundingClientRect().right > innerWidth).length"""
+        assert await screen.js(outside) == 0
+
+        # What it brings and takes away above it does not move the switch from under the finger.
+        switch, telephone = "by('[role=switch]', 'Calls')", "by('header button', 'Call')"
+        await screen.js("by('main [role=group]', 'High').scrollIntoView({block: 'start'})")
+        # The list that closes takes every touch until it is gone.
+        gone = "!document.querySelector('[role=listbox]') && !document.body.style.pointerEvents"
+        await screen.until(f"!!{telephone} && {gone}")
+        before = await screen.js(f"middle({switch})")
+        await screen.tap(switch)
+        await screen.until(f"!{telephone} && !{effort}")
+        assert await screen.js(f"middle({switch})") == pytest.approx(before, abs=1)
+        await screen.tap(switch)
+        await screen.until(f"!!{telephone} && !!{effort}")
+        assert await screen.js(f"middle({switch})") == pytest.approx(before, abs=1)

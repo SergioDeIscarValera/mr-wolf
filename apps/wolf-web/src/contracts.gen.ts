@@ -451,6 +451,9 @@ export interface DeploymentSettings {
   model: string;
   effort: Effort;
   levels: Level[];
+  calls: boolean;
+  call_model: string;
+  call_effort: Effort;
   permissions: Permissions;
   coauthor: boolean;
   terminal: boolean;
@@ -1072,6 +1075,7 @@ export interface Options {
   terminal?: boolean;
   voice?: boolean;
   speech?: boolean;
+  calls?: boolean;
 }
 /**
  * What a person says of themselves. A new password asks for the one they have. A field
@@ -1207,6 +1211,9 @@ export interface SettingsChange {
   model?: string | null;
   effort?: Effort | null;
   levels?: Level[] | null;
+  calls?: boolean | null;
+  call_model?: string | null;
+  call_effort?: Effort | null;
   permissions?: Permissions | null;
   coauthor?: boolean | null;
   terminal?: boolean | null;

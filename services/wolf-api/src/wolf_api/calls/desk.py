@@ -254,7 +254,7 @@ class SessionsDesk:
     async def _confirm(self, _: Mapping[str, Any]) -> str:
         proposal = self._proposal
         if proposal is None:
-            raise ToolError("Nothing is proposed.")
+            raise ToolError("Nothing is proposed. Propose it now, and ask them once more.")
         if not proposal.answered:
             raise ToolError("The caller has not answered yet. Ask them, and wait for their yes.")
         self._proposal = None

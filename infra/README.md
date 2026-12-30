@@ -209,8 +209,9 @@ Under the last message of the agent a button says it aloud, code aside, with a v
 made on the machine too. It works over plain HTTP as well.
 
 The same switch brings the calls: a telephone beside each project, and one at the top
-for no project in particular. The sound stays on the machine; the words go to Claude,
-as any message does, and count against the same limits.
+for no project in particular. **Settings** turns them off and leaves the voice. The
+sound stays on the machine; the words go to Claude, as any message does, and count
+against the same limits.
 
 While a model is on its way, or when the machine could not reach it, the rest works
 as always and **Settings** says so.

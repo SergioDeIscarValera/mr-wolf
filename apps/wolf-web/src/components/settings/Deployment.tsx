@@ -41,6 +41,7 @@ export function Deployment({ options, usage }: Props) {
           action: t('settings.terminal.off'),
           onConfirm: () => void change({ terminal }),
         })
+  const voiced = Boolean(settings?.hears.on && settings.speaks.on)
   return (
     <>
       {error && (
@@ -60,57 +61,65 @@ export function Deployment({ options, usage }: Props) {
             </div>
           </Section>
           <div className="grid items-start gap-4 lg:grid-cols-2">
+            {/* No anchor of the scroll: the row of the calls comes and goes above the switch that brings it. */}
+            <Section title={t('settings.levels')} className="[overflow-anchor:none]">
+              <Levels settings={settings} options={options} onChange={(next) => void change(next)} />
+            </Section>
             <div className="space-y-4">
-              <Section title={t('settings.levels')}>
-                <Levels settings={settings} options={options} onChange={(next) => void change(next)} />
-              </Section>
               <Section title={t('settings.voice')}>
                 <Voice title={t('settings.hears')} ability={settings.hears} onChange={(hears) => void change({ hears })} />
                 <Voice title={t('settings.speaks')} ability={settings.speaks} onChange={(speaks) => void change({ speaks })} />
+                <Toggle
+                  title={t('settings.calls')}
+                  hint={!voiced && t('settings.calls.needs')}
+                  on={settings.calls && voiced}
+                  disabled={!voiced}
+                  onChange={(calls) => void change({ calls })}
+                />
               </Section>
-            </div>
-            <Section title={t('settings.sessions')}>
-              {options?.browsers && options.browsers.length > 1 && (
+              <Section title={t('settings.sessions')}>
+                {options?.browsers && options.browsers.length > 1 && (
+                  <Setting
+                    title={t('settings.browser')}
+                    control={
+                      <Pick
+                        label={t('settings.browser')}
+                        options={options.browsers}
+                        chosen={settings.browser}
+                        says={(name) => name}
+                        onChoose={(browser) => void change({ browser })}
+                      />
+                    }
+                  />
+                )}
                 <Setting
-                  title={t('settings.browser')}
+                  title={t('settings.permissions')}
                   control={
-                    <Pick
-                      label={t('settings.browser')}
-                      options={options.browsers}
-                      chosen={settings.browser}
-                      says={(name) => name}
-                      onChoose={(browser) => void change({ browser })}
+                    <Choices
+                      label={t('settings.permissions')}
+                      options={PERMISSIONS}
+                      chosen={settings.permissions}
+                      says={(one) => t(`settings.permissions.${one}`)}
+                      onChoose={(permissions) => void change({ permissions })}
                     />
                   }
                 />
-              )}
-              <Setting
-                title={t('settings.permissions')}
-                control={
-                  <Choices
-                    label={t('settings.permissions')}
-                    options={PERMISSIONS}
-                    chosen={settings.permissions}
-                    says={(one) => t(`settings.permissions.${one}`)}
-                    onChoose={(permissions) => void change({ permissions })}
-                  />
-                }
-              />
-              <Toggle title={t('settings.terminal')} on={settings.terminal} onChange={setTerminal} />
-              <Toggle title={t('settings.coauthor')} on={settings.coauthor} onChange={(coauthor) => void change({ coauthor })} />
-              <Setting
-                title={t('settings.idle')}
-                control={
-                  <Pick
-                    label={t('settings.idle')}
-                    options={KEPT}
-                    chosen={settings.idle_seconds}
-                    says={minutes}
-                    onChoose={(idle_seconds) => void change({ idle_seconds })}
-                  />
-                }
-              />
-            </Section>
+                <Toggle title={t('settings.terminal')} on={settings.terminal} onChange={setTerminal} />
+                <Toggle title={t('settings.coauthor')} on={settings.coauthor} onChange={(coauthor) => void change({ coauthor })} />
+                <Setting
+                  title={t('settings.idle')}
+                  control={
+                    <Pick
+                      label={t('settings.idle')}
+                      options={KEPT}
+                      chosen={settings.idle_seconds}
+                      says={minutes}
+                      onChoose={(idle_seconds) => void change({ idle_seconds })}
+                    />
+                  }
+                />
+              </Section>
+            </div>
           </div>
           {/* Last, so that nothing moves under the finger when the first change brings it. */}
           {settings.changed && (
