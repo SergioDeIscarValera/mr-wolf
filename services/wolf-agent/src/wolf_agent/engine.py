@@ -1,9 +1,9 @@
 """What every agent engine offers, whatever runs underneath."""
 
-from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from wolf_contracts.engine import (
     Command,
@@ -66,6 +66,36 @@ class SessionSpec:
     rewind: Rewind | None = None
 
 
+class ToolError(Exception):
+    """A tool could not do what it was asked. The message is for the agent."""
+
+
+@dataclass(frozen=True)
+class Tool:
+    """Something the agent of a call can do: it answers in words, or raises `ToolError`."""
+
+    name: str
+    description: str
+    run: Callable[[Mapping[str, Any]], Awaitable[str]]
+    # What it takes, each by its name with what it is: all text.
+    takes: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CallSpec:
+    """An agent somebody talks to aloud: it answers at once, reads and never writes, and does no
+    more than its `tools` let it."""
+
+    cwd: Path
+    instructions: str
+    tools: tuple[Tool, ...] = ()
+    # The directories whose files it may read, besides `cwd`.
+    reads: tuple[Path, ...] = ()
+    model: str | None = None
+    effort: Effort | None = None
+    mark: str = ""
+
+
 class EngineError(Exception):
     """The engine could not do what it was asked. The message is for whoever asked."""
 
@@ -91,6 +121,10 @@ class Engine(Protocol):
     """Each call raises `EngineError` when the engine itself fails."""
 
     async def open(self, spec: SessionSpec) -> Session: ...
+
+    async def call(self, spec: CallSpec) -> Session:
+        """A session that says what it writes as it writes it, in `words`, and asks nothing."""
+        ...
 
     async def usage(self) -> UsageReported | None: ...
 

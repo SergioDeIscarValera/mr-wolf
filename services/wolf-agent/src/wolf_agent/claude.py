@@ -15,6 +15,7 @@ from claude_agent_sdk._internal.sessions import _resolve_session_file_path
 from claude_agent_sdk.types import McpStdioServerConfig
 
 from wolf_agent.claude_browser import pinned
+from wolf_agent.claude_call import ClaudeCall
 from wolf_agent.claude_context import Limits, filled
 from wolf_agent.claude_events import QUESTION, models, translate, usage
 from wolf_agent.claude_files import LIMIT, Inbox, message, sender
@@ -29,6 +30,7 @@ from wolf_agent.coauthor import git_env
 from wolf_agent.engine import (
     MARK,
     AskedBy,
+    CallSpec,
     Engine,
     EngineError,
     Rewind,
@@ -434,6 +436,11 @@ class ClaudeEngine(Engine):
         session = ClaudeSession(spec, limits=self._limits, servers=servers)
         await session.connect()
         return session
+
+    async def call(self, spec: CallSpec) -> ClaudeCall:
+        call = ClaudeCall(spec)
+        await call.connect()
+        return call
 
     async def usage(self) -> wire.UsageReported | None:
         # The SDK has no public call for this request of the CLI. It spends nothing.

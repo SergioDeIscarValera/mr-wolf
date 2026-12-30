@@ -48,6 +48,16 @@ Each prompt goes to the CLI with a `uuid`, and its turn ends with the result
 that names it. A turn the CLI begins alone, to read the report of a sub-agent
 or the end of a task, ends with its own result; an empty one ends nothing.
 
+## Calls
+
+`Engine.call(CallSpec)` opens somebody to talk to aloud: it says what it writes
+as `words`, a few letters at a time, and a `cancel` stops it at once. It loads
+no setting of the machine, reads only the files of its directory and of those in
+`reads`, none that holds secrets by its name, and does no more than the `Tool`s it is handed. A
+tool is a name, what it takes and a function that answers in words, so what a
+call can do grows where the call is made, not here. `persona.CALLER` is who
+answers.
+
 ## Sub-agents and context
 
 A sub-agent and a command the turn leaves running come out as `task.started`,

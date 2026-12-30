@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from wolf_agent.engine import Session, SessionSpec
+from wolf_agent.engine import CallSpec, Session, SessionSpec
 from wolf_agent.fake import FakeEngine, Reading
 from wolf_agent.guarded import GuardedEngine, GuardedSession
 from wolf_agent.usage import UsageGuard
@@ -44,6 +44,16 @@ async def test_a_prompt_is_refused_when_the_usage_cannot_be_measured() -> None:
     assert await anext(session.events()) == wire.TurnFinished(
         outcome="refused", detail="The usage of the account is unknown."
     )
+
+
+async def test_a_call_knows_the_usage_before_anything_is_said_in_it() -> None:
+    inner = FakeEngine(usage(0.9))
+    engine = GuardedEngine(inner, UsageGuard(limits={"five_hour": 0.8}))
+    call = await engine.call(CallSpec(cwd=Path("/srv/project"), instructions=""))
+    await asyncio.sleep(0.01)
+    assert engine.guard.last == usage(0.9)
+    await call.send(PROMPT)
+    assert await anext(call.events()) == wire.TurnFinished(outcome="refused", detail=OVER)
 
 
 async def test_a_running_turn_is_stopped_when_its_own_usage_goes_over() -> None:
