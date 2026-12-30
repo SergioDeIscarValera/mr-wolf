@@ -13,6 +13,8 @@ from wolf_api import auth
 from wolf_api.analytics.analyst import Analyst
 from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
+from wolf_api.calls.exchange import Exchange
+from wolf_api.calls.recordings import Recordings
 from wolf_api.changes import Changes
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
@@ -50,12 +52,15 @@ class Context:
     sharing: Sharing
     hearing: Ability[Transcriber]
     speaking: Ability[Speaker]
+    # The calls people have with it, while it both hears and speaks.
+    calling: Ability[Exchange]
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, where the machine can have them.
     shells: Terminals | None = None
     # The accounts of GitHub of the people, when there is a directory to keep them in.
     github: GitHub | None = None
+    recordings: Recordings = field(default_factory=Recordings)
     archive: Archive = field(default_factory=Archive)
     door: auth.Door = field(default_factory=auth.Door)
 
@@ -75,6 +80,10 @@ class Context:
     @property
     def speaker(self) -> Speaker | None:
         return self.speaking.tool
+
+    @property
+    def exchange(self) -> Exchange | None:
+        return self.calling.tool
 
 
 def _context(connection: HTTPConnection) -> Context:

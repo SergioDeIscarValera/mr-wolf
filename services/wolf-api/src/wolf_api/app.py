@@ -28,6 +28,9 @@ from wolf_api import (
 from wolf_api.analytics.analyst import Analyst
 from wolf_api.archive import Archive
 from wolf_api.browser import ManagedBrowser
+from wolf_api.calls import routes as calls
+from wolf_api.calls.exchange import Exchange
+from wolf_api.calls.recordings import Recordings
 from wolf_api.changes import Changes
 from wolf_api.context import Context
 from wolf_api.errors import ApiError
@@ -47,13 +50,13 @@ from wolf_api.push import routes as push
 from wolf_api.push.devices import Devices
 from wolf_api.push.herald import Herald
 from wolf_api.registry import DiskRegistry, MemoryRegistry, SessionRegistry
-from wolf_api.sessions import LiveSession
+from wolf_api.sessions import Entry, LiveSession
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
 from wolf_contracts.api import DiskRole
 from wolf_voice.ability import Ability
-from wolf_voice.model import HEARING, SPEAKING, Model
+from wolf_voice.model import HEARING, NOTICING, SPEAKING, Model
 from wolf_voice.speaker import Speaker
 from wolf_voice.transcriber import Transcriber
 
@@ -114,6 +117,7 @@ def create_app(
     voice: Transcriber | None = None,
     speaker: Speaker | None = None,
     herald: Herald | None = None,
+    exchange: Exchange | None = None,
 ) -> FastAPI:
     data = settings.data_dir
     preferences = Preferences(settings, data / "settings.json" if data else None)
@@ -147,7 +151,16 @@ def create_app(
     hearing.changed = speaking.changed = lambda: changes.tell("settings")
     herald = herald or Herald(Devices(data / "devices.json" if data else None))
     herald.sharing = sharing
-    registry.hearing = herald.hear
+    listener = NO_MODEL if exchange else NOTICING
+    exchange = exchange or Exchange()
+    calling = Ability(exchange, listener, settings.hears and settings.speaks)
+    listening = (herald.hear, exchange.hear)
+
+    def hear(session: LiveSession, entry: Entry) -> None:
+        for one in listening:
+            one(session, entry)
+
+    registry.hearing = hear
     archive = Archive(data / "archive.json" if data else None)
     analyst = Analyst(engine, settings, sharing.owner)
     machine = Watch(lambda: _machine(settings), terminals.shells if terminals else dict)
@@ -167,9 +180,11 @@ def create_app(
         sharing,
         hearing,
         speaking,
+        calling,
         browser,
         terminals,
         github,
+        Recordings(data / "recordings" if data else None),
         archive,
     )
     sessions = registry
@@ -199,6 +214,7 @@ def create_app(
             control.hold(engine, preferences.current)
         await hearing.turn(hearing.on)
         await speaking.turn(speaking.on)
+        await calling.turn(calling.on)
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
         resting = asyncio.create_task(_rest(context))
         tasks = [watch, resting, asyncio.create_task(runs.watch(context))]
@@ -211,6 +227,7 @@ def create_app(
         yield
         for task in tasks:
             task.cancel()
+        await calling.close()
         for session in context.registry.all():
             await session.close()
         if browser is not None:
@@ -235,6 +252,7 @@ def create_app(
     app.include_router(console.router)
     app.include_router(dictation.router)
     app.include_router(speech.router)
+    app.include_router(calls.router)
     app.include_router(machine_stream.router)
     app.include_router(push.router)
     app.include_router(people_routes.door)

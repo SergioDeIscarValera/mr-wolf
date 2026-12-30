@@ -35,6 +35,8 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `DELETE /jobs/{id}` | Deletes a job. The sessions it opened stay |
 | `WS /sessions/{id}/terminal` | The terminal of a session: what its shell says as bytes, and back what is typed as bytes, its size and a command to leave at its prompt as text |
 | `POST /speech` | Says a piece of a message aloud, as a WAV file: see [Voice](#voice) |
+| `WS /call` | A conversation aloud with a project, or with Mr. Wolf: see [Calls](#calls) |
+| `GET /call/greetings`, `GET /call/greetings/{id}` | What a call is picked up with, recorded. See [Calls](#calls) |
 | `WS /dictation` | Turns what a person says into text while they say it: see [Voice](#voice) |
 | `GET /push/key` | The key a browser signs up for [notices](#notices) with |
 | `PUT /push/devices/{name}`, `DELETE /push/devices/{name}` | Sets where a device is reached and what it is told, or forgets it. The name is the device's own |
@@ -182,6 +184,7 @@ starting again, and what opens it to others.
 | `console` | The terminal in a chat: what its shell says going out, what is typed coming in |
 | `dictation` | What a person says to the page: their voice coming in, its text going out |
 | `speech` | What the agent writes, said aloud |
+| `calls` | The calls: `call` holds the conversation, `desk` what its agent can do, `state` what it is told of the machine, `line` the browser at the other end, `exchange` the calls under way |
 | `push/` | The [notices](#notices): what is worth telling and when (`herald`), whom (`devices`), sealed for each (`seal`) and handed to its push service (`post`) |
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
@@ -381,6 +384,52 @@ It closes with 4404 where nothing hears, and with 4500 when what does fails.
 and its language, and answers with its sound as a WAV file, or with 204 when
 there is nothing in it to say. The page asks for the next piece as it plays the
 one before, so what nobody stays to hear costs nothing.
+
+## Calls
+
+`WS /call?project=<name>&language=<en|es>` calls a project, or Mr. Wolf himself with
+no `project`. The voice of the person goes up as bytes, as in a dictation, silence
+included; what comes down is `CallOutput`: what was heard, what is said, and the
+sound of each piece as its number in four bytes and a WAV file. The page answers
+`played` for each piece it has let be heard, for the API to know who is speaking.
+
+He picks up at once, with a line recorded beforehand. `GET /call/greetings?language=`
+lists them and `GET /call/greetings/{id}` is the sound of one, which the page has
+before anybody calls; `greeting=<id>` tells the API which one it plays. What hears,
+what speaks and who answers come up meanwhile, and the page sends no sound until it
+is over. They are recorded the first time one is asked for, and kept in the data
+directory: a line changed, or another voice, is another recording. So is any piece
+of a word or two he says in a call, such as “One moment,”: the voice takes most of a
+second for each, and it is what somebody waits for.
+
+Whoever answers is a small, quick model, `haiku` at `low`, that reads and never
+writes. It opens any file of the projects of the caller, pictures too, but those that
+hold secrets by their name. The rest it can do is in `calls/desk.py`: look at the
+sessions, the projects and what changed in them, the services and what they wrote, and
+have a session work. That last takes two steps, and the second is
+refused until the person has spoken after the first. Give a call another ability by
+adding a `Tool` there. It is told how the server and the sessions are at each turn,
+so most questions need no tool, and when a session of the project ends or waits, it
+says so.
+
+The agent is asked at the first silence, before it is sure that the person is done.
+Until it is, nothing of the answer is told and no tool runs; when the person goes on,
+it is taken back and asked anew with all they said. Its first turn, twice as slow as
+the others, is spent while the greeting plays.
+
+While he speaks, a voice makes his go low. `wolf_voice.turns` tells from the words
+whether it is a remark, and his voice comes back, or somebody breaking in, and he
+stops. What he had left to say is forgotten, and he is told where he was cut off.
+
+Nobody hears a tool at work, so he says something before he uses one. When the model
+does not, `Call` does it for him.
+
+A person is in one call at a time: calling from elsewhere ends the first. One whose
+link drops goes on for a minute, and `held=<id>` takes it up again. It ends when they
+say goodbye. After half a minute of silence he asks whether they are there, up to three
+times, and then hangs up: a call holds an engine and the models of the voice. Nothing of it is kept but the
+sessions it started. It closes with 4404 where nothing hears or speaks, 4405 where
+the project is not theirs, 4410 when the call held is over, and 4500 when it fails.
 
 ## Notices
 
