@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import get_args
 
 from wolf_agent.engine import Permissions
-from wolf_agent.usage import LIMITS, PACED
+from wolf_agent.usage import HEAD_STARTS, LIMITS
 from wolf_contracts.engine import Effort
 
 # What lets anybody in: the API keeps them, and no process it starts inherits them.
@@ -22,8 +22,8 @@ class Settings:
     projects_root: Path
     limits: Mapping[str, float] = field(default_factory=lambda: LIMITS)
     usage_check_seconds: float = 300
-    # The windows whose limit is earned as they go by.
-    paced: frozenset[str] = PACED
+    # The windows whose limit is earned as they go by, and the part there is from the start.
+    head_starts: Mapping[str, float] = field(default_factory=lambda: HEAD_STARTS)
     model: str | None = None
     effort: Effort = "medium"
     permissions: Permissions = "auto"
@@ -70,7 +70,7 @@ class Settings:
         return cls(
             projects_root=Path(env["WOLF_PROJECTS_ROOT"]).expanduser().resolve(),
             limits=_shares(limits) if limits else LIMITS,
-            paced=_names(env["WOLF_PACED"]) if "WOLF_PACED" in env else PACED,
+            head_starts=_head_starts(env["WOLF_PACED"]) if "WOLF_PACED" in env else HEAD_STARTS,
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
             model=env.get("WOLF_MODEL") or None,
             effort=_effort(env.get("WOLF_EFFORT", "medium")),
@@ -103,6 +103,11 @@ class Settings:
 def _names(text: str) -> frozenset[str]:
     """`seven_day,five_hour`, or nothing for none."""
     return frozenset(name.strip() for name in text.split(",") if name.strip())
+
+
+def _head_starts(text: str) -> dict[str, float]:
+    """`seven_day,five_hour`, each with the head start a week has unless told otherwise."""
+    return dict.fromkeys(_names(text), HEAD_STARTS["seven_day"])
 
 
 def _shares(text: str) -> dict[str, float]:
