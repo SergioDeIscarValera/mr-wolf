@@ -15,7 +15,8 @@ await Speaker().say("Pasan los 297 tests.", "es")  # a WAV file
 
 | Module | Holds |
 | --- | --- |
-| `model` | The files of each model, pinned by their SHA-256. `python -m wolf_voice.model` fetches them, once |
+| `model` | The files of each model, pinned by their SHA-256. `python -m wolf_voice.model <name>` fetches one, once |
+| `ability` | `Ability`: a `Transcriber` or a `Speaker` that is turned on and off as the deployment runs, and whose model is fetched when it is not on this machine |
 | `worker` | The process that hears. It alone loads the model |
 | `helper` | `Helper`: starts a process for the first thing asked of it and ends it a while after the last, so at rest it holds no memory |
 | `transcriber` | `Transcriber`: asks that process for the text of a sound |
