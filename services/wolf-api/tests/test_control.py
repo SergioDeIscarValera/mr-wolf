@@ -6,15 +6,18 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
 from wolf_api.auth import hash_password
-from wolf_api.settings import Settings
+from wolf_api.console import ENDED
+from wolf_api.settings import COAUTHOR, Settings
 from wolf_api.terminal import Terminals
 from wolf_contracts.engine import UsageReported, Window
+from wolf_voice.model import HEARING
 
 LIMITS = {"five_hour": 0.8, "seven_day": 0.5}
 USAGE = UsageReported(windows={"five_hour": Window(used=0.3), "seven_day": Window(used=0.2)})
@@ -174,3 +177,51 @@ def test_what_stands_behind_a_level_is_set_and_the_others_stay(deploy: Deploy) -
     # The engine offers no other model: a level that names one is not there to be picked.
     assert [one["name"] for one in client.get("/options").json()["levels"]] == ["Low", "High"]
     assert deploy().get("/settings").json()["levels"] == levels
+
+
+def test_what_every_session_has_alike_reaches_those_already_open(
+    deploy: Deploy, engine: FakeEngine
+) -> None:
+    client = deploy()
+    session = opened(client)
+    first = engine.opened[-1][0]
+    assert (first.permissions, first.coauthor, first.terminal) == ("auto", COAUTHOR, True)
+    told(client, permissions="ask", coauthor=False, terminal=False)
+    client.post(f"/sessions/{session}/wake")
+    then = engine.opened[-1][0]
+    assert (then.permissions, then.coauthor, then.terminal) == ("ask", None, False)
+    assert (then.model, then.browser) == (first.model, first.browser)
+
+
+def test_with_the_terminals_turned_off_the_open_ones_end(deploy: Deploy) -> None:
+    client = deploy()
+    session = opened(client)
+    with client.websocket_connect(f"/sessions/{session}/terminal") as shell:
+        shell.receive_bytes()
+        told(client, terminal=False)
+        with pytest.raises(WebSocketDisconnect) as ended:
+            while True:
+                shell.receive_bytes()
+    assert ended.value.code == ENDED
+    assert client.get("/options").json()["terminal"] is False
+    told(client, terminal=True)
+    assert client.get("/options").json()["terminal"] is True
+
+
+def test_it_hears_as_soon_as_it_is_told_to_and_the_model_is_there(deploy: Deploy) -> None:
+    client = deploy()
+    assert client.get("/settings").json()["hears"]["state"] == "absent"
+    with client.websocket_connect("/changes") as changes:
+        assert told(client, hears=True)["hears"]["state"] == "fetching"
+        # That it was set, and that the fetch, which has nowhere to go here, ended.
+        assert [changes.receive_json()["changed"] for _ in range(2)] == ["settings"] * 2
+    assert client.get("/settings").json()["hears"]["state"] == "failed"
+    assert client.get("/options").json()["voice"] is False
+    HEARING.folder().mkdir(parents=True)
+    for name in HEARING.files:
+        (HEARING.folder() / name).touch()
+    assert told(client, hears=True)["hears"]["state"] == "ready"
+    options = client.get("/options").json()
+    assert (options["voice"], options["speech"]) == (True, False)
+    told(client, hears=False)
+    assert client.get("/options").json()["voice"] is False

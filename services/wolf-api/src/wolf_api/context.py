@@ -51,8 +51,8 @@ class Context:
     speaking: Ability[Speaker]
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
-    # The terminals of the sessions, when the deployment gives them one.
-    terminals: Terminals | None = None
+    # The terminals of the sessions, where the machine can have them.
+    shells: Terminals | None = None
     archive: Archive = field(default_factory=Archive)
     door: auth.Door = field(default_factory=auth.Door)
 
@@ -60,6 +60,10 @@ class Context:
     def settings(self) -> Settings:
         """As they stand now: whoever holds them for later holds those of before."""
         return self.preferences.current
+
+    @property
+    def terminals(self) -> Terminals | None:
+        return self.shells if self.settings.terminal else None
 
     @property
     def voice(self) -> Transcriber | None:

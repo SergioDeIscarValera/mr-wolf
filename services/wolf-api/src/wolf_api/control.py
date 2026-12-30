@@ -48,8 +48,21 @@ def hold(engine: GuardedEngine, settings: Settings) -> None:
     engine.guard.head_starts = settings.head_starts
 
 
-async def _apply(wolf: Context) -> DeploymentSettings:
-    hold(wolf.engine, wolf.settings)
+def _of_sessions(settings: Settings) -> tuple[object, ...]:
+    """What every session has alike, whatever was chosen for it."""
+    return settings.permissions, settings.terminal, settings.coauthor
+
+
+async def _apply(wolf: Context, before: Settings) -> DeploymentSettings:
+    now = wolf.settings
+    hold(wolf.engine, now)
+    await wolf.hearing.turn(now.hears)
+    await wolf.speaking.turn(now.speaks)
+    if wolf.shells is not None and not now.terminal:
+        await wolf.shells.close_all()
+    if _of_sessions(now) != _of_sessions(before):
+        for session in wolf.registry.all():
+            await session.follow(now)
     wolf.changes.tell("settings")
     return _standing(wolf)
 
@@ -61,14 +74,16 @@ async def settings(wolf: Wolf) -> DeploymentSettings:
 
 @router.patch("")
 async def change(change: SettingsChange, wolf: Wolf) -> DeploymentSettings:
+    before = wolf.settings
     wolf.preferences.change(change)
     log.info("settings changed: %s", change.model_dump_json(exclude_none=True))
-    return await _apply(wolf)
+    return await _apply(wolf, before)
 
 
 @router.delete("")
 async def reset(wolf: Wolf) -> DeploymentSettings:
     """Back to what the environment sets."""
+    before = wolf.settings
     wolf.preferences.reset()
     log.info("settings are again those of the environment")
-    return await _apply(wolf)
+    return await _apply(wolf, before)
