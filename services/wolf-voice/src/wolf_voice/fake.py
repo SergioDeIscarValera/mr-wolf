@@ -1,5 +1,6 @@
-"""Processes that hear and speak without a model, for the tests of whatever holds a `Transcriber`
-or a `Speaker`: a word of `LINE` for each half second of sound, and a beep for each word."""
+"""Processes that hear, speak and notice without a model, for the tests of whatever holds a
+`Transcriber`, a `Speaker` or a `Listener`: a word of `LINE` for each half second of sound, a beep
+for each word, and a voice in whatever is not silence."""
 
 import io
 import sys
@@ -9,7 +10,7 @@ from wolf_voice.frames import BYTES_A_SECOND, RATE, SAMPLE, serve
 
 LINE = "Clean the car, line the back seat with blankets and be out of here before nine."
 COMMAND = (sys.executable, "-m", "wolf_voice.fake")
-SPEAKS = (*COMMAND, "speak")
+SPEAKS, NOTICES = (*COMMAND, "speak"), (*COMMAND, "notice")
 BEEP = b"\x00\x10" * 20 + b"\x00\xf0" * 20
 BEEPS_A_WORD = 40
 
@@ -28,5 +29,10 @@ def beeps(_language: bytes, text: bytes) -> bytes:
     return file.getvalue()
 
 
+def notices(_: bytes, sound: bytes) -> bytes:
+    return b"\1" if any(sound) else b""
+
+
 if __name__ == "__main__":
-    serve(beeps if "speak" in sys.argv else said, sys.stdin.buffer, sys.stdout.buffer)
+    does = {"speak": beeps, "notice": notices}.get(sys.argv[-1], said)
+    serve(does, sys.stdin.buffer, sys.stdout.buffer)

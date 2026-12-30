@@ -81,6 +81,13 @@ SPEAKING = Model(
     },
     megabytes=140,
 )
+# Tells a voice from any other sound: Silero VAD, under the MIT licence.
+NOTICING = Model(
+    "silero-vad-5",
+    "https://huggingface.co/csukuangfj/vad/resolve/fba88cd2e921609e7675c3aaf51e0b9b295da4bc",
+    {"silero_vad_v5.onnx": "6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396"},
+    megabytes=2,
+)
 
 
 def _fetch(url: str, to: Path, digest: str, before: int, told: Callable[[int], None]) -> None:
@@ -105,7 +112,7 @@ def main() -> None:
     """Fetches the model named, and prints how many bytes of it are here as they come."""
     # Ended halfway, it takes along the file it was writing.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-    [model] = [one for one in (HEARING, SPEAKING) if one.name == sys.argv[1]]
+    [model] = [one for one in (HEARING, SPEAKING, NOTICING) if one.name == sys.argv[1]]
     try:
         model.fetch(lambda here: print(here, flush=True))
     except (ModelError, OSError) as error:
