@@ -83,7 +83,8 @@ class Context:
 
     @property
     def exchange(self) -> Exchange | None:
-        return self.calling.tool
+        """The calls, while there is all that one takes."""
+        return self.calling.tool if self.voice and self.speaker else None
 
 
 def _context(connection: HTTPConnection) -> Context:

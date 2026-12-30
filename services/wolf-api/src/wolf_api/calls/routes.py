@@ -17,14 +17,10 @@ from wolf_api.dictation import NO_VOICE, VOICE_FAILED, expected
 from wolf_api.errors import ApiError
 from wolf_api.sessions import projects
 from wolf_contracts.api import Greeting, Language
-from wolf_contracts.engine import Effort
 from wolf_voice.helper import VoiceError
 
 router = APIRouter(dependencies=[Depends(require_login)])
 NO_PROJECT, OVER = 4405, 4410
-# Whoever answers a call must be quick: what takes thought is done by the sessions he starts.
-MODEL = "haiku"
-EFFORT: Effort = "low"
 TONGUES: dict[Language, str] = {
     "en": "English",
     "es": "Spanish of Spain, with usted and no “señor”, where your name is el señor Lobo",
@@ -78,8 +74,8 @@ async def _place(
                 instructions=_instructions(project, language, greeting, who),
                 tools=desk.tools(),
                 reads=tuple(desk.reached().values()),
-                model=MODEL,
-                effort=EFFORT,
+                model=wolf.settings.call_model,
+                effort=wolf.settings.call_effort,
             )
         )
     except EngineError:
@@ -135,7 +131,7 @@ async def call(
 ) -> None:
     await socket.accept()
     exchange = wolf.exchange
-    if wolf.voice is None or wolf.speaker is None or exchange is None:
+    if exchange is None:
         await socket.close(NO_VOICE, "no_voice")
         return
     try:

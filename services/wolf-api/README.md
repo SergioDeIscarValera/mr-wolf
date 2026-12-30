@@ -118,8 +118,8 @@ take it skips the ones it missed.
 ## Settings
 
 The administrator sets from the web, with the service running, the limits and how
-each is earned, the model and the effort behind each level, those and the browser
-a session gets unasked, the permissions, the co-author, the terminals, the voice
+each is earned, the model and the effort behind each level and in the calls, those
+and the browser a session gets unasked, the permissions, the co-author, the terminals, the voice, the calls
 and how long an engine is kept. It is kept in `settings.json`, under
 `WOLF_DATA_DIR`, and stands over the variable of the same thing until it is
 undone.
@@ -127,7 +127,8 @@ undone.
 - A limit holds from the next prompt, and for the turns running from the next
   measurement: a slip of the hand can be undone before it ends them.
 - The permissions, the co-author and the terminals reach the sessions already
-  open, once their engine rests. The model and the effort of an open session stay.
+  open, once their engine rests. The model and the effort of an open session stay, and
+  those of a call under way.
 - A speech model that is missing is fetched by a process apart, now or whenever
   the service starts without it.
 - A `settings.json` that cannot be read is left out, and the log says so.
@@ -402,8 +403,8 @@ directory: a line changed, or another voice, is another recording. So is any pie
 of a word or two he says in a call, such as “One moment,”: the voice takes most of a
 second for each, and it is what somebody waits for.
 
-Whoever answers is a small, quick model, `haiku` at `low`, that reads and never
-writes. It opens any file of the projects of the caller, pictures too, but those that
+Whoever answers is a small, quick model, `haiku` at `low` unless the administrator
+sets another, that reads and never writes. It opens any file of the projects of the caller, pictures too, but those that
 hold secrets by their name. The rest it can do is in `calls/desk.py`: look at the
 sessions, the projects and what changed in them, the services and what they wrote, and
 have a session work. That last takes two steps, and the second is

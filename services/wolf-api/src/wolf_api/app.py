@@ -148,12 +148,12 @@ def create_app(
         log.warning("no terminal for the sessions: this machine has no setsid")
     hearing = Ability(voice or Transcriber(), NO_MODEL if voice else HEARING, settings.hears)
     speaking = Ability(speaker or Speaker(), NO_MODEL if speaker else SPEAKING, settings.speaks)
-    hearing.changed = speaking.changed = lambda: changes.tell("settings")
     herald = herald or Herald(Devices(data / "devices.json" if data else None))
     herald.sharing = sharing
     listener = NO_MODEL if exchange else NOTICING
     exchange = exchange or Exchange()
-    calling = Ability(exchange, listener, settings.hears and settings.speaks)
+    calling = Ability(exchange, listener, settings.takes_calls)
+    hearing.changed = speaking.changed = calling.changed = lambda: changes.tell("settings")
     listening = (herald.hear, exchange.hear)
 
     def hear(session: LiveSession, entry: Entry) -> None:

@@ -33,6 +33,9 @@ def _standing(wolf: Context) -> DeploymentSettings:
         model=settings.model or "",
         effort=settings.effort,
         levels=list(settings.levels),
+        calls=settings.calls,
+        call_model=settings.call_model,
+        call_effort=settings.call_effort,
         permissions=settings.permissions,
         coauthor=settings.coauthor is not None,
         terminal=settings.terminal,
@@ -56,7 +59,7 @@ def _of_sessions(settings: Settings) -> tuple[object, ...]:
 async def _apply(wolf: Context, before: Settings) -> DeploymentSettings:
     now = wolf.settings
     hold(wolf.engine, now)
-    await wolf.calling.turn(now.hears and now.speaks)
+    await wolf.calling.turn(now.takes_calls)
     await wolf.hearing.turn(now.hears)
     await wolf.speaking.turn(now.speaks)
     if wolf.shells is not None and not now.terminal:

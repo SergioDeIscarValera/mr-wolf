@@ -15,6 +15,7 @@ from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
 from wolf_api.calls.exchange import Exchange
 from wolf_api.calls.routes import NO_PROJECT, OVER
+from wolf_api.dictation import NO_VOICE
 from wolf_api.settings import Settings
 from wolf_contracts.engine import UsageReported, Window
 from wolf_voice.fake import COMMAND, NOTICES, SPEAKS
@@ -78,6 +79,39 @@ def closed(client: TestClient, path: str) -> int:
     with client.websocket_connect(path) as socket, pytest.raises(WebSocketDisconnect) as gone:
         socket.receive_json()
     return gone.value.code
+
+
+def test_the_next_call_is_answered_by_whom_the_administrator_set(
+    client: TestClient, engine: FakeEngine
+) -> None:
+    told = client.patch("/settings", json={"call_model": "sonnet", "call_effort": "medium"}).json()
+    assert (told["call_model"], told["call_effort"]) == ("sonnet", "medium")
+    with client.websocket_connect("/call") as socket:
+        socket.receive_json()
+    ((spec, _),) = engine.calls
+    assert (spec.model, spec.effort) == ("sonnet", "medium")
+    assert client.delete("/settings").json()["call_model"] == "haiku"
+
+
+def test_calls_end_with_what_hears_them(client: TestClient) -> None:
+    with client.websocket_connect("/call") as socket:
+        socket.receive_json()
+        client.patch("/settings", json={"hears": False})
+        assert client.get("/working").json() is False
+    assert closed(client, "/call") == NO_VOICE
+
+
+def test_calls_nobody_wants_are_not_offered_and_the_voice_stays(client: TestClient) -> None:
+    assert client.get("/options").json()["calls"] is True
+    with client.websocket_connect("/call") as socket:
+        socket.receive_json()
+        assert client.patch("/settings", json={"calls": False}).json()["calls"] is False
+        assert client.get("/working").json() is False
+    offered = client.get("/options").json()
+    assert (offered["calls"], offered["voice"], offered["speech"]) == (False, True, True)
+    assert closed(client, "/call") == NO_VOICE
+    client.patch("/settings", json={"calls": True})
+    assert client.get("/options").json()["calls"] is True
 
 
 def test_a_general_call_reads_every_project_and_leaves_no_directory(

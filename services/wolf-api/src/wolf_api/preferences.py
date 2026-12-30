@@ -14,7 +14,17 @@ from wolf_contracts.api import SettingsChange, WindowLimit
 
 log = logging.getLogger(__name__)
 # Those that mean the same in both, whatever they hold.
-ALIKE = ("hears", "speaks", "effort", "permissions", "terminal", "idle_seconds")
+ALIKE = (
+    "hears",
+    "speaks",
+    "effort",
+    "calls",
+    "call_model",
+    "call_effort",
+    "permissions",
+    "terminal",
+    "idle_seconds",
+)
 
 
 def _over(base: Settings, held: SettingsChange) -> Settings:

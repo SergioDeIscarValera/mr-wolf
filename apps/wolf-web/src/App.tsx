@@ -109,7 +109,7 @@ export default function App({ onLogout, person }: Props) {
     setCallFolded(false)
     setMenu(false)
   }
-  const callable = Boolean(options?.voice && options.speech) && hasMicrophone()
+  const callable = Boolean(options?.calls) && hasMicrophone()
   useEffect(() => {
     if (callable && !call) prepareGreeting()
   }, [callable, call])

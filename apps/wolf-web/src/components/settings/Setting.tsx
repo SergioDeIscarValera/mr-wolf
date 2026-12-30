@@ -29,13 +29,14 @@ interface ToggleProps {
   title: string
   hint?: ReactNode
   on: boolean
+  disabled?: boolean
   onChange: (on: boolean) => void
   children?: ReactNode
 }
 
-export function Toggle({ title, hint, on, onChange, children }: ToggleProps) {
+export function Toggle({ title, hint, on, disabled, onChange, children }: ToggleProps) {
   return (
-    <Setting title={title} hint={hint} control={<Switch aria-label={title} checked={on} onCheckedChange={onChange} />}>
+    <Setting title={title} hint={hint} control={<Switch aria-label={title} checked={on} disabled={disabled} onCheckedChange={onChange} />}>
       {children}
     </Setting>
   )
