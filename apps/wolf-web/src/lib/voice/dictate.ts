@@ -1,6 +1,6 @@
 import type { Transcript } from '@/contracts.gen'
 import { api } from '@/lib/api'
-import { openMicrophone } from './microphone'
+import { type Microphone, openMicrophone } from './microphone'
 import { RATE } from './resample'
 
 export type Failure = 'denied' | 'missing' | 'lost' | 'nothing'
@@ -31,8 +31,9 @@ const FULL_SCALE = 0x8000
 const QUIETEST = -50
 
 /** Loudness as an ear tells it: 0 for an empty room, 1 for a shout into the microphone. */
-export function loudness(sound: Int16Array): number {
-  const power = sound.reduce((sum, sample) => sum + (sample / FULL_SCALE) ** 2, 0) / sound.length
+export function loudness(sound: Int16Array | Float32Array, full = FULL_SCALE): number {
+  let power = 0
+  for (const sample of sound) power += (sample / full) ** 2 / sound.length
   return Math.max(0, 1 - (10 * Math.log10(power)) / QUIETEST)
 }
 
@@ -44,14 +45,14 @@ export function dictate(on: Listener): Dictation {
   const said: Int16Array<ArrayBuffer>[] = []
   let length = 0
   let socket: WebSocket | undefined
-  let closeMicrophone: (() => void) | undefined
+  let microphone: Microphone | undefined
   let tries = 0
   let finished = false
   let ended = false
 
   const hang = () => {
     ended = true
-    closeMicrophone?.()
+    microphone?.close()
     socket?.close()
   }
   const fail = (why: Failure) => {
@@ -65,7 +66,7 @@ export function dictate(on: Listener): Dictation {
   const finish = () => {
     if (finished) return
     finished = true
-    closeMicrophone?.()
+    microphone?.close()
     send('')
   }
 
@@ -99,9 +100,9 @@ export function dictate(on: Listener): Dictation {
     on.onLevel(loudness(sound))
     if (length >= LONGEST) finish()
   }, finish).then(
-    (close) => {
-      closeMicrophone = close
-      if (ended || finished) close()
+    (opened) => {
+      microphone = opened
+      if (ended || finished) opened.close()
       else on.onOpen()
     },
     (error: Error) => fail(error.name === 'NotAllowedError' ? 'denied' : 'missing'),

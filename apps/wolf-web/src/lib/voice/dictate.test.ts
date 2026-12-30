@@ -44,7 +44,7 @@ beforeEach(() => {
   closeMicrophone.mockClear()
   vi.mocked(openMicrophone).mockImplementation(async (onSound, onLost) => {
     ;[hear, loseMicrophone] = [onSound, onLost]
-    return closeMicrophone
+    return { mute: vi.fn(), close: closeMicrophone }
   })
 })
 afterEach(() => vi.useRealTimers())
