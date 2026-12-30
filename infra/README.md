@@ -140,7 +140,8 @@ released, unread: leave it empty on a machine where that is not acceptable.
 
 A second checkout runs beside the first when its `infra/.env` gives it a
 `WOLF_NAME` and ports of its own: its units are `<name>-api.service` and
-`<name>-update`, and its sessions are kept in its own `data/`. `./wolf up`
+`<name>-update`, its sessions are kept in its own `data/`, and a browser stays
+logged in to both. `./wolf up`
 refuses to start a checkout under the name another one already runs.
 
 That is how a change is tried before it is released: the branch runs under

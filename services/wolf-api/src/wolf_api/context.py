@@ -65,7 +65,7 @@ Wolf = Annotated[Context, Depends(_context)]
 
 
 def token_of(connection: HTTPConnection) -> str:
-    return connection.cookies.get(auth.COOKIE, "")
+    return connection.cookies.get(_context(connection).settings.cookie, "")
 
 
 def caller(connection: HTTPConnection, wolf: Wolf) -> str | None:

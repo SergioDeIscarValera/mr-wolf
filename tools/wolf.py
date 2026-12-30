@@ -332,10 +332,13 @@ def ask(env: dict[str, str], path: str) -> Any:
     headers = {}
     if secret := env.get("WOLF_SECRET"):
         # The API signs its own way in: the same code that checks the cookie writes this one.
-        script = "import sys; from wolf_api.auth import COOKIE, issue; "
-        script += "print(f'{COOKIE}={issue(sys.stdin.read())}')"
+        script = "import sys; from wolf_api.auth import cookie_of, issue; "
+        script += "print(f'{cookie_of(sys.argv[1])}={issue(sys.stdin.read())}')"
         signed = subprocess.run(
-            (python(), "-c", script), input=secret, capture_output=True, text=True
+            (python(), "-c", script, env.get("WOLF_NAME") or NAME),
+            input=secret,
+            capture_output=True,
+            text=True,
         )
         headers["Cookie"] = signed.stdout.strip()
     try:

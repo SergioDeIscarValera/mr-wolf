@@ -9,6 +9,7 @@ from typing import get_args
 
 from wolf_agent.engine import Permissions
 from wolf_agent.usage import LIMITS, PACED
+from wolf_api.auth import cookie_of
 from wolf_contracts.engine import Effort
 
 # What lets anybody in: the API keeps them, and no process it starts inherits them.
@@ -20,6 +21,8 @@ COAUTHOR = "Mr. Wolf <365276186+mr-wolf-agent[bot]@users.noreply.github.com>"
 @dataclass(frozen=True)
 class Settings:
     projects_root: Path
+    # What `./wolf` calls the deployment, for a machine that runs more than one.
+    name: str = "wolf"
     limits: Mapping[str, float] = field(default_factory=lambda: LIMITS)
     usage_check_seconds: float = 300
     # The windows whose limit is earned as they go by.
@@ -61,6 +64,10 @@ class Settings:
         return self.browser or next(iter(self.browsers or {}), "")
 
     @property
+    def cookie(self) -> str:
+        return cookie_of(self.name)
+
+    @property
     def login(self) -> bool:
         return bool(self.password_hash)
 
@@ -69,6 +76,7 @@ class Settings:
         limits = env.get("WOLF_LIMITS")
         return cls(
             projects_root=Path(env["WOLF_PROJECTS_ROOT"]).expanduser().resolve(),
+            name=env.get("WOLF_NAME") or "wolf",
             limits=_shares(limits) if limits else LIMITS,
             paced=_names(env["WOLF_PACED"]) if "WOLF_PACED" in env else PACED,
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),
