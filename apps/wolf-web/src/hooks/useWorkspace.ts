@@ -38,6 +38,10 @@ export function useWorkspace() {
     if (what === 'sessions') setSessions(unchanged(await api.sessions()))
     if (what === 'jobs') setJobs(unchanged(await api.jobs()))
     if (what === 'people') setPeople(unchanged(await api.people()))
+    if (what === 'settings') {
+      setOptions(unchanged<Options | undefined>(await api.options()))
+      setUsage(unchanged<UsageStatus | undefined>(await api.usage()))
+    }
     if (what === 'browser') {
       const read = ++asked.current
       const status = await api.browserStatus()
@@ -50,7 +54,7 @@ export function useWorkspace() {
       await Promise.all([read('projects'), read('sessions'), read('jobs')])
       setLoaded(true)
       setUsage(unchanged<UsageStatus | undefined>(await api.usage()))
-      // The models of a login do not change while the page is open.
+      // They change only when the administrator says so, and then it is told.
       if (!optioned.current) {
         setOptions(await api.options())
         optioned.current = true

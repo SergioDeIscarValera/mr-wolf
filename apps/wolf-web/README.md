@@ -52,6 +52,8 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/components/` | The screen: `Gate` (whether to ask for a login), `Login`, `Join` (an invitation), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Listen`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
 | `src/lib/analytics/` | The tables of the analytics into what is drawn: cut to a range (`slice`), added up (`totals`), raised as a city (`city`, `iso`), and as a picture to share (`poster` says what is in it, `paint` draws it) |
 | `src/components/people/` | The people of the deployment: `Team`, sharing a project (`Share`) and oneself (`You`), with the browsers logged in on |
+| `src/components/settings/` | What the administrator sets of the deployment: a page (`SettingsView`), the part of it that is of the deployment (`Deployment`) and each limit with its pace drawn (`Limit`, `Pace`) |
+| `src/hooks/useSettings.ts`, `src/lib/settings/` | Those settings, changed one at a time, and how much of a window is allowed by now |
 | `src/components/ui/` | [shadcn/ui](https://ui.shadcn.com) components, owned here: `pnpm dlx shadcn add <name>` |
 
 ## Look
@@ -123,6 +125,15 @@ sound of the first sentence alone, to be heard soon, and for each piece that
 follows while the one before plays, so what nobody stays to hear is never made.
 Code is not read, and a message is read in the language it is written in,
 English or Spanish. Leaving the chat, or starting to dictate, stops it.
+
+## Settings
+
+Only the administrator has them, at the foot of the sidebar. Each thing is sent
+as it is set and applies at once; there is nothing to save. A slider sends once
+it is let go. Until then the drawing beside it shows what the limit would be,
+with a bar for what is spent, so a limit that would stop the sessions is seen
+before it does. What it sets and what stays in the file of the deployment is in
+[`infra/`](../../infra/README.md).
 
 ## A picture to share
 
@@ -203,8 +214,9 @@ visit loads is the chat and the list of sessions.
   changes from its next turn: never under a running one. The last setting made
   is kept in this browser (`localStorage`, `wolf.choice`) and is what the next
   session opens on.
-- The models are read until they arrive, then never again. A login that gains
-  a model needs a reload to show it.
+- The models are read until they arrive, and again when the administrator changes
+  a setting. The server asks the login for them once an hour, so a model it gains
+  shows with a reload after that.
 - A permission answered in one tab still shows its buttons in another until
   the turn ends: the stream carries no event for the answer.
 - A long transcript is drawn from its end, 150 items at a time; the rest waits
