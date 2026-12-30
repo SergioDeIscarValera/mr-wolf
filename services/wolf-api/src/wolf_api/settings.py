@@ -7,14 +7,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import get_args
 
-from wolf_agent.engine import Permissions
 from wolf_agent.usage import HEAD_STARTS, LIMITS
-from wolf_contracts.engine import Effort
+from wolf_contracts.api import Level
+from wolf_contracts.engine import Effort, Permissions
 
 # What lets anybody in: the API keeps them, and no process it starts inherits them.
 SECRETS = ("WOLF_PASSWORD_HASH", "WOLF_SECRET")
 # The bot of the Mr. Wolf GitHub App: GitHub shows its logo beside the person on a commit.
 COAUTHOR = "Mr. Wolf <365276186+mr-wolf-agent[bot]@users.noreply.github.com>"
+
+# How much thinking a session gets, for whoever would rather not pick a model and an effort.
+LEVELS = (
+    Level(name="Low", model="haiku", effort="medium"),
+    Level(name="Medium", model="sonnet", effort="high"),
+    Level(name="High", model="opus", effort="high"),
+)
 
 
 @dataclass(frozen=True)
@@ -26,6 +33,7 @@ class Settings:
     head_starts: Mapping[str, float] = field(default_factory=lambda: HEAD_STARTS)
     model: str | None = None
     effort: Effort = "medium"
+    levels: tuple[Level, ...] = LEVELS
     permissions: Permissions = "auto"
     web_dist: Path | None = None
     data_dir: Path | None = None

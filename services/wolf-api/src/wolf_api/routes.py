@@ -29,7 +29,6 @@ from wolf_contracts.api import (
     Analytics,
     Frame,
     JobChange,
-    Level,
     Login,
     Options,
     Project,
@@ -51,12 +50,6 @@ log = logging.getLogger(__name__)
 # Which of the devices that take notices is asking, by the name it gave itself.
 type From = Annotated[str, Header(alias="x-wolf-device")]
 USAGE_FRESH_WORKING, USAGE_FRESH_IDLE = 60, 300
-# How much thinking a job gets, for whoever would rather not pick a model and an effort.
-LEVELS = (
-    Level(name="Low", model="haiku", effort="medium"),
-    Level(name="Medium", model="sonnet", effort="high"),
-    Level(name="High", model="opus", effort="high"),
-)
 
 
 @door.get("/health")
@@ -343,7 +336,9 @@ async def options(wolf: Wolf) -> Options:
         model=wolf.settings.model,
         effort=wolf.settings.effort,
         # A level only stands where the login has its model and that model takes its effort.
-        levels=[level for level in LEVELS if level.effort in offered.get(level.model, [])],
+        levels=[
+            level for level in wolf.settings.levels if level.effort in offered.get(level.model, [])
+        ],
         browsers=list(wolf.settings.browsers or {}),
         browser=wolf.settings.default_browser,
         watchable=wolf.browser is not None,
