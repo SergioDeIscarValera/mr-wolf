@@ -1,3 +1,4 @@
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -10,9 +11,15 @@ from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
 from wolf_api.settings import Settings
 from wolf_contracts.engine import UsageReported, Window
+from wolf_voice import ability
 
 LIMITS = {"five_hour": 0.8}
 USAGE = UsageReported(windows={"five_hour": Window(used=0.3)})
+
+
+@pytest.fixture(autouse=True)
+def nothing_is_downloaded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ability, "FETCH", (sys.executable, "-c", "raise SystemExit(1)"))
 
 
 @pytest.fixture

@@ -338,6 +338,8 @@ async def staged(
         data_dir=data,
         password_hash=hash_password(password) if password else None,
         secret="pretty please" if password else None,
+        hears=voice is not None,
+        speaks=speaker is not None,
     )
     guarded = GuardedEngine(engine, UsageGuard(limits=LIMITS))
     # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,

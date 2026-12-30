@@ -267,12 +267,6 @@ def lingers() -> bool:
     return asked.stdout.strip() == "yes"
 
 
-def fetch_voice() -> None:
-    """A machine out of reach of the models starts all the same, and the chat lacks what they do."""
-    if subprocess.run((python(), "-m", "wolf_voice.model"), cwd=REPO).returncode:
-        print("The chat may not hear or speak until `./wolf up` gets the speech models.")
-
-
 def up() -> None:
     env = settings()
     service, update = names(env)
@@ -287,8 +281,6 @@ def up() -> None:
     if built(env):
         run("pnpm", "install", "--frozen-lockfile", cwd=WEB)
         run("pnpm", "build", cwd=WEB)
-    if env.get("WOLF_VOICE") == "on":
-        fetch_voice()
     units.mkdir(parents=True, exist_ok=True)
     host = env.get("WOLF_WEB_HOST") or LOCAL
     path = os.environ["PATH"]

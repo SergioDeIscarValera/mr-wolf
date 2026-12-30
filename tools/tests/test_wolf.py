@@ -60,13 +60,6 @@ class WolfTest(unittest.TestCase):
             self.assertEqual(wolf.public(env), "https://wolf.example.org:8080")
             self.assertEqual(wolf.address(env), "https://127.0.0.1:8080")
 
-    def test_a_deployment_starts_without_the_speech_model_it_could_not_fetch(self) -> None:
-        said = StringIO()
-        failed = subprocess.CompletedProcess((), 1)
-        with mock.patch.object(subprocess, "run", return_value=failed), redirect_stdout(said):
-            wolf.fetch_voice()
-        self.assertIn("may not hear or speak", said.getvalue())
-
     def test_only_what_serves_the_web_gets_the_certificate(self) -> None:
         tls = (Path("/srv/100%/cert.pem"), Path("/srv/key.pem"))
         given = '--cert "/srv/100%%/cert.pem" --key "/srv/key.pem"\n'

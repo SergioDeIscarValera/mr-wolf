@@ -32,7 +32,8 @@ def serve(tmp_path: Path) -> Iterator[Serve]:
 
     def start(voice: Transcriber | None = None, **settings: object) -> TestClient:
         engine = GuardedEngine(FakeEngine(None), UsageGuard(limits={}))
-        chosen = Settings(projects_root=tmp_path, limits={}, **settings)  # type: ignore[arg-type]
+        on = voice is not None
+        chosen = Settings(projects_root=tmp_path, limits={}, hears=on, **settings)  # type: ignore[arg-type]
         client = TestClient(create_app(engine, chosen, voice=voice))
         running.append(client.__enter__())
         return client

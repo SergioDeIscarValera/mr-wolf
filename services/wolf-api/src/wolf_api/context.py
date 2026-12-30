@@ -27,6 +27,7 @@ from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
 from wolf_contracts.engine import ADMIN
+from wolf_voice.ability import Ability
 from wolf_voice.speaker import Speaker
 from wolf_voice.transcriber import Transcriber
 
@@ -45,16 +46,22 @@ class Context:
     people: People
     logins: Logins
     sharing: Sharing
+    hearing: Ability[Transcriber]
+    speaking: Ability[Speaker]
     # The browser of this machine, when the deployment says how to start one.
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, when the deployment gives them one.
     terminals: Terminals | None = None
-    # What hears the person, when the deployment has a model for it.
-    voice: Transcriber | None = None
-    # What speaks to them, likewise.
-    speaker: Speaker | None = None
     archive: Archive = field(default_factory=Archive)
     door: auth.Door = field(default_factory=auth.Door)
+
+    @property
+    def voice(self) -> Transcriber | None:
+        return self.hearing.tool
+
+    @property
+    def speaker(self) -> Speaker | None:
+        return self.speaking.tool
 
 
 def _context(connection: HTTPConnection) -> Context:
