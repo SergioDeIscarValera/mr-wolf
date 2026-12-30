@@ -1,0 +1,114 @@
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { SettingsView } from '@/components/settings/SettingsView'
+import type { DeploymentSettings, SettingsChange, UsageStatus } from '@/contracts.gen'
+import { Crew } from '@/hooks/usePeople'
+import { api } from '@/lib/api'
+
+const SETTINGS: DeploymentSettings = {
+  limits: { five_hour: { limit: 0.8 }, seven_day: { limit: 0.7, head_start: 0.2 } },
+  hears: { on: false, state: 'absent', megabytes: 640, fetched: 0 },
+  speaks: { on: true, state: 'ready', megabytes: 140, fetched: 0 },
+  model: 'opus',
+  effort: 'high',
+  levels: [
+    { name: 'Low', model: 'haiku', effort: 'medium' },
+    { name: 'High', model: 'opus', effort: 'high' },
+  ],
+  permissions: 'auto',
+  coauthor: true,
+  terminal: true,
+  browser: '',
+  idle_seconds: 90,
+  changed: false,
+}
+const USAGE: UsageStatus = {
+  usage: { windows: { five_hour: { used: 0.3 }, seven_day: { used: 0.46, resets_at: Date.now() / 1000 + 6 * 86_400 } } },
+  limits: {},
+  ceilings: {},
+}
+
+let held: DeploymentSettings
+const sent = vi.fn()
+
+beforeEach(() => {
+  Element.prototype.hasPointerCapture ??= () => false
+  Element.prototype.scrollIntoView ??= () => {}
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  held = SETTINGS
+  sent.mockClear()
+  vi.spyOn(api, 'settings').mockImplementation(async () => held)
+  vi.spyOn(api, 'changeSettings').mockImplementation(async (change: SettingsChange) => {
+    sent(change)
+    return held
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+test('a limit is sent once its slider is let go, with the pace the window had', async () => {
+  const user = userEvent.setup()
+  render(<SettingsView usage={USAGE} />)
+  const week = within(await screen.findByRole('group', { name: 'Every week' }))
+  act(() => week.getByRole('slider', { name: 'Limit' }).focus())
+  await user.keyboard('{ArrowRight}')
+  expect(sent).toHaveBeenLastCalledWith({ limits: { seven_day: { limit: 0.71, head_start: 0.2 } } })
+})
+
+test('a window is given little by little from an hour or a day on, or all at once', async () => {
+  const user = userEvent.setup()
+  render(<SettingsView usage={USAGE} />)
+  const hours = within(await screen.findByRole('group', { name: 'Every 5 hours' }))
+  expect(hours.queryByRole('slider', { name: 'At the start' })).toBeNull()
+  await user.click(hours.getByRole('radio', { name: 'Little by little' }))
+  expect(sent).toHaveBeenLastCalledWith({ limits: { five_hour: { limit: 0.8, head_start: 0.2 } } })
+  await user.click(within(screen.getByRole('group', { name: 'Every week' })).getByRole('radio', { name: 'All at once' }))
+  expect(sent).toHaveBeenLastCalledWith({ limits: { seven_day: { limit: 0.7, head_start: null } } })
+})
+
+test('what is free at the start is set as a share of the account, up to the limit', async () => {
+  const user = userEvent.setup()
+  render(<SettingsView usage={USAGE} />)
+  const week = within(await screen.findByRole('group', { name: 'Every week' }))
+  const head = week.getByRole('slider', { name: 'At the start' })
+  expect([head.ariaValueNow, head.ariaValueMax]).toEqual(['14', '70'])
+  act(() => head.focus())
+  await user.keyboard('{End}')
+  expect(sent).toHaveBeenLastCalledWith({ limits: { seven_day: { limit: 0.7, head_start: 1 } } })
+})
+
+test('a window spent past what is allowed says when the sessions may go on', async () => {
+  render(<SettingsView usage={USAGE} />)
+  const week = within(await screen.findByRole('group', { name: 'Every week' }))
+  expect(week.getByText(/^Sessions stopped until \w+/)).toBeTruthy()
+  expect(week.getByText('Allowed').parentElement?.textContent).toContain('24%')
+  const hours = within(screen.getByRole('group', { name: 'Every 5 hours' }))
+  expect(hours.getByText('For you').parentElement?.textContent).toContain('20%')
+  expect(hours.queryByText(/stopped/)).toBeNull()
+})
+
+test('what was set is undone whole, and only where something was', async () => {
+  const user = userEvent.setup()
+  const reset = vi.spyOn(api, 'resetSettings').mockResolvedValue(SETTINGS)
+  held = { ...SETTINGS, changed: true }
+  render(<SettingsView usage={USAGE} />)
+  await user.click(await screen.findByRole('button', { name: 'Undo all changes' }))
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo all changes' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo all changes' })).toBeNull())
+  expect(reset).toHaveBeenCalledOnce()
+})
+
+test('what is of the deployment is neither shown nor asked for to whoever does not run it', async () => {
+  const mia = { id: 'mia', name: 'Mia' }
+  render(
+    <Crew value={{ me: mia, people: [mia] }}>
+      <SettingsView usage={USAGE} />
+    </Crew>,
+  )
+  expect(screen.queryByRole('region')).toBeNull()
+  expect(api.settings).not.toHaveBeenCalled()
+})

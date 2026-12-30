@@ -17,8 +17,8 @@ import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { placeOf } from '@/lib/place'
 
-/** What takes the place of a chat: the scheduled jobs, what the agents did, or the machine now. */
-export type Board = 'jobs' | 'analytics' | 'health'
+/** What takes the place of a chat: the scheduled jobs, what the agents did, the machine now, or how it is set. */
+export type Board = 'jobs' | 'analytics' | 'health' | 'settings'
 
 interface Props {
   /** On a narrow screen it is a drawer: whether it is out. A wide one always shows it. */
@@ -60,7 +60,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   // A project shows its sessions unless it was folded, and hides an empty list unless unfolded.
   const [toggled, setToggled] = useStored<Record<string, boolean>>('wolf.sidebar.projects', {})
   const [asking, setAsking] = useState<Asking>()
-  const { me } = usePeople()
+  const { me, admin } = usePeople()
   const [account, setAccount] = useState(false)
   const [sharing, setSharing] = useState<string>()
   const shared = projects.find(({ name }) => name === sharing)
@@ -258,6 +258,15 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
       </ul>
       <div className="border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <FootRow icon={on.noticed ? 'notifications' : 'notifications_off'} label={t('notices.title')} onClick={on.onNotices} />
+        {admin && (
+          <FootRow
+            icon="settings"
+            label={t('settings.title')}
+            current={board === 'settings'}
+            onReach={() => onReach('settings')}
+            onClick={() => onBoard('settings')}
+          />
+        )}
         {me && <FootRow icon="account_circle" label={nameOf(me)} hint={t('people.account')} onClick={() => setAccount(true)} />}
         {on.onLogout && <FootRow icon="logout" label={t('app.logout')} onClick={on.onLogout} />}
       </div>
@@ -268,12 +277,27 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   )
 }
 
-function FootRow({ icon, label, hint, onClick }: { icon: SymbolName; label: string; hint?: string; onClick: () => void }) {
+interface FootRowProps {
+  icon: SymbolName
+  label: string
+  hint?: string
+  current?: boolean
+  onReach?: () => void
+  onClick: () => void
+}
+
+function FootRow({ icon, label, hint, current, onReach, onClick }: FootRowProps) {
   return (
     <button
       title={hint}
       aria-label={hint && `${hint}: ${label}`}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2.5"
+      aria-current={current}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2.5',
+        current && 'bg-accent text-foreground',
+      )}
+      onPointerEnter={onReach}
+      onFocus={onReach}
       onClick={onClick}
     >
       <Icon name={icon} className="text-[1.125rem]!" />
