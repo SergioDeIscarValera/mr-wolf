@@ -346,7 +346,7 @@ export default function App({ onLogout, person }: Props) {
         ) : board === 'analytics' ? (
           <AnalyticsView />
         ) : board === 'settings' ? (
-          <SettingsView usage={usage} />
+          <SettingsView options={options} usage={usage} />
         ) : board === 'jobs' ? (
           <Jobs
             jobs={jobs}
