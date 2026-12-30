@@ -2602,3 +2602,29 @@ async def test_screen_a_project_shared_by_e_mail_is_there_for_whoever_takes_the_
         await screen.until("!document.querySelector('[role=alertdialog]')")
         await screen.press("by('button', 'Leave the project')")
         await screen.until("!by('nav button', 'car') && !!by('nav button', 'house')")
+
+
+async def test_screen_the_menu_opened_on_a_phone_while_the_page_loads_stays_open(
+    tmp_path: Path,
+) -> None:
+    late = """
+    const ask = window.fetch;
+    window.fetch = async (...given) => {
+      if (String(given[0]).includes('/sessions')) await new Promise((go) => setTimeout(go, 700));
+      return ask(...given);
+    };
+    """
+    async with staged(tmp_path) as stage:
+        session = await stage.session(wire.Text(text="The car is clean."))
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        await screen.page.call("Page.addScriptToEvaluateOnNewDocument", source=late)
+        await screen.phone()
+        await screen.page.call(
+            "Page.navigate", url=str(stage.http.base_url.join(f"/car/{session}"))
+        )
+        await screen.tap("by('header button', 'Projects and sessions')")
+        assert not await screen.js("!!by('p', 'The car is clean.')")
+        await screen.until("!!by('p', 'The car is clean.')")
+        await screen.until("document.querySelector('nav').getAnimations().length === 0")
+        assert await screen.js("document.querySelector('nav').getBoundingClientRect().left") == 0
