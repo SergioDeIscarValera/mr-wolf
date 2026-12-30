@@ -44,12 +44,14 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/voice/` | The microphone (`microphone`), its sound at the rate the server hears (`resample`, in the thread of `tap.worklet`) and what is said with it (`dictate`) |
 | `src/hooks/useDictation.ts` | What the person says, as text while they say it |
 | `src/lib/speech/` | A message in the pieces it is said in, without its code (`pieces`), and what plays them one after another (`speak`) |
+| `src/lib/awake.ts` | The screen kept on, asked for again when the person comes back |
+| `src/lib/call/` | A call: its link and its microphone (`dial`), what it is picked up with, had beforehand (`greeting`), the voice at the other end (`voice`), where a phone sounds (`route`) and what is being said, pure (`talk`) |
 | `src/lib/notices/` | What runs with no page open (`sw`), a notice as the device shows it (`shown`) and signing up for them (`push`) |
 | `src/lib/look.ts` | Whether somebody is there to see the page |
 | `src/hooks/useNotices.ts` | The notices of this device: whether it gets them, of what, and what keeps it from them |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
 | `src/hooks/useWhole.ts` | A tool call and its result with all they said, read when one is opened |
-| `src/components/` | The screen: `Gate` (whether to ask for a login), `Login`, `Join` (an invitation), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Listen`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
+| `src/components/` | The screen: `Gate` (whether to ask for a login), `Login`, `Join` (an invitation), `Sidebar`, `ProjectGroup`, `Notices`, `Confirm`, `QuestionCard`, `Thinking`, `MediaList`, `Chat`, `Composer`, `VoiceBar`, `Listen`, `CallView`, `CallLock`, `Mascot`, `Wave`, `TranscriptItem`, `UsageBar`, `SessionPanel` and `Tasks` (what a session has beside its chat, with its sub-agents and tasks), `ContextLeft`, `Elapsed` |
 | `src/lib/analytics/` | The tables of the analytics into what is drawn: cut to a range (`slice`), added up (`totals`), raised as a city (`city`, `iso`), and as a picture to share (`poster` says what is in it, `paint` draws it) |
 | `src/components/people/` | The people of the deployment: `Team`, sharing a project (`Share`) and oneself (`You`), with the browsers logged in on |
 | `src/components/settings/` | What the administrator sets of the deployment: a page (`SettingsView`), the part of it that is of the deployment (`Deployment`), each limit with its pace drawn (`Limit`, `Pace`), the model behind each level of a chat (`Levels`) and the speech models as they arrive (`Voice`) |
@@ -125,6 +127,30 @@ sound of the first sentence alone, to be heard soon, and for each piece that
 follows while the one before plays, so what nobody stays to hear is never made.
 Code is not read, and a message is read in the language it is written in,
 English or Spanish. Leaving the chat, or starting to dictate, stops it.
+
+Where it does both, each project has a telephone, and so has the head of the page
+for Mr. Wolf himself. A call belongs to the page and not to a chat: it is put away
+in a strip and goes on while the person looks at anything else.
+For that `dial` waits for no clock: the sound that comes and goes is what moves it,
+and a page that takes a microphone is not put to sleep on Android. When the
+link drops, the same call is taken up again within a minute. Each piece is told to
+the server once it was heard whole, and one sent twice is not heard again.
+
+On an Android phone with Chromium the call has a loudspeaker button, and what it was
+left at is remembered. Such a phone sounds where its microphone is, so `route` picks a
+microphone, `dial` opens it before it closes the other, and `voice` goes on from the
+same word. With the button off it sounds by the ear, or in the headset somebody wears.
+No other browser lets a page choose, and there the button is not shown.
+
+`Mascot` is Mr. Wolf himself, and tells the call at a glance: he lifts his ears to
+whoever speaks, drinks his coffee while he thinks, reads while a tool runs, and moves
+his mouth with his own voice. What goes on as long as a mood does moves in steps, and
+how loud it is changes him only by tenths, so a silent call draws next to nothing.
+
+A phone that is locked gives a page's microphone silence, on Android a few seconds
+later, and no page can change that. So `awake` keeps the screen on, and a touch screen
+has a padlock for the phone at the ear: `CallLock` covers the whole screen in black,
+stops drawing the call, and opens only with a slide from end to end.
 
 ## Settings
 
