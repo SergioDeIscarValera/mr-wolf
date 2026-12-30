@@ -38,6 +38,7 @@ from wolf_api.machine.watch import Watch
 from wolf_api.people import routes as people_routes
 from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
+from wolf_api.people.github import GitHub
 from wolf_api.people.introductions import Introductions
 from wolf_api.people.logins import Logins
 from wolf_api.people.sharing import Sharing
@@ -129,6 +130,8 @@ def create_app(
     registry.jobs = jobs or Jobs(data / "jobs.json" if data else None)
     registry.changes = changes = Changes()
     registry.jobs.changed = lambda: changes.tell("jobs")
+    github = GitHub(data / "github", people, lambda: changes.tell("people")) if data else None
+    registry.github = github
     if browser is None and settings.browser_command:
         own = (data or Path(tempfile.gettempdir()) / "mr-wolf") / "browser"
         profile = settings.browser_profile or own
@@ -166,6 +169,7 @@ def create_app(
         speaking,
         browser,
         terminals,
+        github,
         archive,
     )
     sessions = registry
@@ -213,6 +217,8 @@ def create_app(
             await browser.close()
         if terminals is not None:
             await terminals.close_all()
+        if github is not None:
+            await github.close()
         await hearing.close()
         await speaking.close()
         await workspaces.clear()

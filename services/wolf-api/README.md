@@ -56,6 +56,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `DELETE /people/{id}`, `POST /people/{id}/invitation` | Takes somebody out; makes them a new invitation, for a forgotten password. The administrator's alone |
 | `PATCH /me` | Changes the name, the address or the password of the caller |
 | `GET /me/logins`, `DELETE /me/logins/{id}` | Lists the browsers the caller is logged in on; closes one, with its streams and its notices |
+| `GET`, `POST`, `DELETE /me/github` | How the GitHub account of the caller stands; starts connecting one, with the code to type on GitHub; disconnects it, or gives up on one under way |
 | `PUT /projects/{name}/owner/{id}` | Makes a member the owner, of the sessions and jobs its last one had in it too. That one stays as a member |
 | `POST /projects/{name}/members`, `DELETE /projects/{name}/members/{id}` | Shares a project by address; takes somebody out of it, or oneself |
 
@@ -184,7 +185,7 @@ starting again, and what opens it to others.
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
 | `auth` | The password hash, the cookie and the limit on wrong attempts |
-| `people/` | The [people](#people): the `database`, who they are (`accounts`), where they are logged in (`logins`), whose each project is (`sharing`) and what an agent is told of them (`introductions`) |
+| `people/` | The [people](#people): the `database`, who they are (`accounts`), where they are logged in (`logins`), whose each project is (`sharing`), what an agent is told of them (`introductions`) and the account of GitHub each one connects (`github`) |
 | `preferences` | `Preferences`: what the administrator set while it ran, over the environment, in one file |
 | `control` | The [settings](#settings) the administrator reads and changes, and what each change moves |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
@@ -454,6 +455,31 @@ It is kept in `people.db`, a SQLite database in the data directory that only its
 owner can read. Who shares what is also held in memory, so no request waits for
 the disk to know it. `MIGRATIONS` only ever grows: each entry runs once.
 
+## GitHub
+
+What a turn commits, pushes or opens on GitHub is by whoever wrote its prompt,
+in a shared project too: the owner of a job for its runs, whoever a message of
+another session works for, and in the terminal of a session, whoever opened it
+last. A prompt that waits behind the work counts once the agent takes it in.
+
+- **Connecting.** `POST /me/github` has the GitHub CLI, `gh`, ask GitHub for a
+  code. The person types it on github.com from any device, and `people` is told
+  as changed when the login ends, well or not. A code lasts 15 minutes. The login
+  asks for the scopes `gh` asks for, and `workflow`.
+- **Connected.** Commits carry the name of their profile and the private address
+  GitHub gives every account. Pushes and `gh` use their login. `git@github.com:`
+  is reached over HTTPS with it: the SSH key of the server is somebody else's.
+- **Not connected.** Commits carry their name here and an address that leads
+  nowhere, never the one they come in with. What needs GitHub is refused, saying
+  where to connect it, and does not fall back on the login of the server.
+- **The administrator** is the machine until they connect an account: its git
+  configuration and its `gh` login, as with nobody else there.
+
+Each person has a directory under `github/` in the data directory, only for its
+owner, where `gh` keeps the token as text. Each session is given a link to the
+one of whoever it works for, which `wolf_agent` hands to git and `gh`: moving the
+link needs no new engine. Without a data directory there is none of this.
+
 ## TLS
 
 `wolf-api --cert <file> --key <file>` serves HTTPS and WSS, and the cookie is
@@ -468,6 +494,12 @@ to do 1. A browser says no goodbye on an idle one, and TLS would wait 30 for it.
 
 - People are kept apart by the API, not by the machine: every agent and every
   terminal runs as the same user, and can read what belongs to anybody.
+- A `GH_TOKEN` or `GITHUB_TOKEN` in the environment of the service wins over
+  every login of `gh`, whoever asked: log the server in with `gh auth login`.
+  A `GIT_AUTHOR_NAME` there likewise names the author of every commit.
+- Only github.com is told apart by person. Another host, a commit signed by a hook
+  of the repository or an SSH alias of the server's own goes out as the machine's.
+- What the agent left running keeps going for whoever the session works for now.
 - A notice of a shared session is held back while anybody is looking at it, the
   person it was for or another.
 - The limit on wrong passwords counts for each person whoever tries, so somebody

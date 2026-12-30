@@ -13,12 +13,14 @@ from wolf_api.context import (
     token_of,
 )
 from wolf_api.errors import ApiError
+from wolf_api.people.github import GitHub
 from wolf_api.people.logins import entry_of
 from wolf_api.routes import let_in, project_of
 from wolf_contracts.api import (
     Access,
     Address,
     Entry,
+    GitHubAccount,
     Invitation,
     Joining,
     Person,
@@ -88,6 +90,8 @@ async def remove(person: str, wolf: Wolf) -> None:
     wolf.people.remove(person)
     await wolf.logins.close_all(person)
     wolf.herald.devices.drop_all(person)
+    if wolf.github is not None:
+        await wolf.github.forget(person)
     wolf.sharing.left(person)
     for session in wolf.registry.all():
         if session.owner == person and session.project is None:
@@ -117,6 +121,30 @@ async def logins(me: Me, request: Request, wolf: Wolf) -> list[Entry]:
 async def close(entry: str, me: Me, wolf: Wolf) -> None:
     await wolf.logins.close(me, entry)
     wolf.herald.devices.drop_from(entry)
+
+
+def _github(wolf: Context) -> GitHub:
+    if wolf.github is None:
+        raise ApiError(409, "no_data_dir", "Set WOLF_DATA_DIR: there is nowhere to keep a login.")
+    return wolf.github
+
+
+@router.get("/me/github")
+async def github(me: Me, wolf: Wolf) -> GitHubAccount:
+    return _github(wolf).account(me)
+
+
+@router.post("/me/github", status_code=201)
+async def connect_github(me: Me, wolf: Wolf) -> GitHubAccount:
+    """Starts it: the code is typed on GitHub, and `people` is told as changed once it ends."""
+    return await _github(wolf).connect(me)
+
+
+@router.delete("/me/github", status_code=204)
+async def disconnect_github(me: Me, wolf: Wolf) -> None:
+    """Takes the login out of here, or gives up one under way. GitHub lists it until the person
+    takes it out there too."""
+    await _github(wolf).disconnect(me)
 
 
 @router.post("/projects/{name}/members", status_code=201)
