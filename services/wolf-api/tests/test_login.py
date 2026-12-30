@@ -9,7 +9,7 @@ from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
-from wolf_api.auth import COOKIE, hash_password
+from wolf_api.auth import cookie_of, hash_password
 from wolf_api.settings import Settings
 
 # Lines from the film, not secrets.
@@ -59,7 +59,7 @@ def test_nothing_but_the_door_answers_before_the_login(locked: TestClient) -> No
 def test_the_password_opens_it_with_a_cookie_scripts_cannot_read(locked: TestClient) -> None:
     wrong = locked.post("/login", json={"password": "please"})
     assert (wrong.status_code, wrong.json()["code"]) == (401, "wrong_password")
-    assert COOKIE not in locked.cookies
+    assert not locked.cookies
 
     opened = locked.post("/login", json={"password": PASSWORD})
     access = opened.json()
@@ -76,8 +76,24 @@ def test_the_password_opens_it_with_a_cookie_scripts_cannot_read(locked: TestCli
     assert locked.get("/projects").status_code == 401
 
 
+def test_a_login_to_the_deployment_beside_it_closes_none(
+    locked: TestClient, engine: FakeEngine, tmp_path: Path
+) -> None:
+    env = {"WOLF_PROJECTS_ROOT": str(tmp_path), "WOLF_NAME": "trial"}
+    env |= {"WOLF_PASSWORD_HASH": hash_password(PASSWORD), "WOLF_SECRET": "another"}
+    guarded = GuardedEngine(engine, UsageGuard(limits={"five_hour": 0.8}))
+    with TestClient(create_app(guarded, Settings.from_env(env))) as trial:
+        # One browser for both, on one machine: it tells their cookies apart by name alone.
+        for opened in (locked, trial, locked):
+            opened.cookies.update(locked.cookies)
+            assert opened.post("/login", json={"password": PASSWORD}).status_code == 200
+            locked.cookies.update(opened.cookies)
+        trial.cookies.update(locked.cookies)
+        assert locked.get("/projects").status_code == trial.get("/projects").status_code == 200
+
+
 def test_a_forged_cookie_opens_nothing(locked: TestClient) -> None:
-    locked.cookies.set(COOKIE, "99999999999.deadbeef")
+    locked.cookies.set(cookie_of("wolf"), "99999999999.deadbeef")
     assert locked.get("/projects").status_code == 401
 
 

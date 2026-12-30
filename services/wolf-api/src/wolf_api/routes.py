@@ -71,7 +71,7 @@ def access_of(wolf: Context, person: str | None) -> Access:
 def let_in(wolf: Context, person: str, request: Request, response: Response) -> Access:
     """Logs the browser that asks in as that person."""
     response.set_cookie(
-        auth.COOKIE,
+        wolf.settings.cookie,
         wolf.logins.open(person, request.headers.get("user-agent", "")),
         max_age=auth.LIFETIME,
         httponly=True,
@@ -106,7 +106,7 @@ async def login(attempt: Login, request: Request, response: Response, wolf: Wolf
 @door.post("/logout", status_code=204)
 async def logout(request: Request, response: Response, wolf: Wolf) -> None:
     await wolf.logins.leave(token_of(request))
-    response.delete_cookie(auth.COOKIE, httponly=True, samesite="strict")
+    response.delete_cookie(wolf.settings.cookie, httponly=True, samesite="strict")
 
 
 def project_of(wolf: Context, name: str) -> Project:
