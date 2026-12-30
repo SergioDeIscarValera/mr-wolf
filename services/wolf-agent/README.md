@@ -24,7 +24,7 @@ hard it thinks, from `low` to `max`. Left unset, each keeps the default of the
 login.
 
 `Engine.models()` lists the models the login offers, each with the efforts it
-accepts. It spends nothing.
+accepts. It spends nothing, but starts a CLI, so what it says holds for an hour.
 
 `Engine.spending(under)` says what the sessions of the SDK spent inside a
 directory, from the transcripts of the CLI: each is read once, and then only
