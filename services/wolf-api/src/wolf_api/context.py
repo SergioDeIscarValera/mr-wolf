@@ -20,6 +20,7 @@ from wolf_api.machine.watch import Watch
 from wolf_api.people.accounts import People
 from wolf_api.people.logins import UNAUTHENTICATED, Logins
 from wolf_api.people.sharing import Sharing
+from wolf_api.preferences import Preferences
 from wolf_api.push.herald import Herald
 from wolf_api.registry import SessionRegistry
 from wolf_api.sessions import LiveSession
@@ -35,7 +36,7 @@ from wolf_voice.transcriber import Transcriber
 @dataclass(frozen=True)
 class Context:
     engine: GuardedEngine
-    settings: Settings
+    preferences: Preferences
     registry: SessionRegistry
     jobs: Jobs
     changes: Changes
@@ -54,6 +55,11 @@ class Context:
     terminals: Terminals | None = None
     archive: Archive = field(default_factory=Archive)
     door: auth.Door = field(default_factory=auth.Door)
+
+    @property
+    def settings(self) -> Settings:
+        """As they stand now: whoever holds them for later holds those of before."""
+        return self.preferences.current
 
     @property
     def voice(self) -> Transcriber | None:
@@ -126,3 +132,11 @@ def require_owner(wolf: Context, person: str, project: str) -> None:
     require_project(wolf, person, project)
     if wolf.sharing.owner(project) != person:
         raise ApiError(403, "not_the_owner", "Only whoever owns the project can do that.")
+
+
+async def require_admin(me: Me) -> None:
+    if me != ADMIN:
+        raise ApiError(403, "not_the_admin", "Only the administrator can do that.")
+
+
+ADMIN_ONLY = [Depends(require_admin)]

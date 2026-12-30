@@ -15,6 +15,7 @@ from wolf_api import (
     aftermath,
     closing,
     console,
+    control,
     dictation,
     errors,
     memory,
@@ -40,6 +41,7 @@ from wolf_api.people.database import connect
 from wolf_api.people.introductions import Introductions
 from wolf_api.people.logins import Logins
 from wolf_api.people.sharing import Sharing
+from wolf_api.preferences import Preferences
 from wolf_api.push import routes as push
 from wolf_api.push.devices import Devices
 from wolf_api.push.herald import Herald
@@ -78,10 +80,10 @@ async def let_go(registry: SessionRegistry, after: float, taken: float) -> None:
             )
 
 
-async def _rest(wolf: Context, after: float) -> None:
+async def _rest(wolf: Context) -> None:
     while True:
         await asyncio.sleep(TICK)
-        await let_go(wolf.registry, after, memory.taken())
+        await let_go(wolf.registry, wolf.settings.idle_seconds, memory.taken())
         await closing.close_abandoned(wolf)
         memory.give_back()
 
@@ -113,6 +115,8 @@ def create_app(
     herald: Herald | None = None,
 ) -> FastAPI:
     data = settings.data_dir
+    preferences = Preferences(settings, data / "settings.json" if data else None)
+    settings = preferences.current
     if registry is None and data is not None:
         registry = DiskRegistry(data / "sessions", settings, engine.open)
     registry = registry or MemoryRegistry()
@@ -149,7 +153,7 @@ def create_app(
     workspaces = Workspaces(engine, data / "temporary.json" if data else None)
     context = Context(
         engine,
-        settings,
+        preferences,
         registry,
         registry.jobs,
         changes,
@@ -170,7 +174,9 @@ def create_app(
 
     def mine(session: LiveSession) -> bool:
         """Whether a session drives the browser this machine opens."""
-        return bool(session.info.browser) and session.info.browser == settings.default_browser
+        return (
+            bool(session.info.browser) and session.info.browser == context.settings.default_browser
+        )
 
     async def wake(session: LiveSession) -> None:
         if browser is not None and mine(session):
@@ -187,10 +193,12 @@ def create_app(
         await workspaces.clear()
         await context.registry.restore()
         memory.settle()
+        if preferences.changed:
+            control.hold(engine, preferences.current)
         await hearing.turn(hearing.on)
         await speaking.turn(speaking.on)
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
-        resting = asyncio.create_task(_rest(context, settings.idle_seconds))
+        resting = asyncio.create_task(_rest(context))
         tasks = [watch, resting, asyncio.create_task(runs.watch(context))]
         tasks.append(asyncio.create_task(aftermath.tell(context)))
         kept_on = [settings.projects_root, *([settings.data_dir] if settings.data_dir else [])]
@@ -217,6 +225,7 @@ def create_app(
     errors.install(app)
     app.include_router(routes.door)
     app.include_router(routes.router)
+    app.include_router(control.router)
     app.include_router(stream.router)
     app.include_router(view.router)
     app.include_router(console.router)
