@@ -786,6 +786,17 @@ class PersonChange(Message):
     current: str = ""
 
 
+class GitHubAccount(Message):
+    """The account of GitHub what a person has an agent do goes out under."""
+
+    # `unavailable`: the server has no GitHub CLI, which is what connects one.
+    state: Literal["unavailable", "disconnected", "connecting", "connected"]
+    login: str = ""
+    # While it connects: what to type, and the page of GitHub to type it in.
+    code: str = ""
+    address: str = ""
+
+
 class Address(Message):
     """The person meant, by their e-mail address."""
 
@@ -940,6 +951,7 @@ def schema() -> dict[str, Any]:
         Login,
         Person,
         PersonChange,
+        GitHubAccount,
         Address,
         Invitation,
         Ticket,
