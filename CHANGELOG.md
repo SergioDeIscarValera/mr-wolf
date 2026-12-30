@@ -4,6 +4,34 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.29.0 (2026-12-30)
+
+Call a project and talk to it, set the server from the web, and let each person work with
+their own GitHub.
+
+- **Calls.** Press the telephone beside a project, or the one at the top for Mr. Wolf in
+  general, and talk. He looks at the projects, the sessions, the services and their logs
+  while you speak, and sets a session to work once you say yes. You can cut him off, and a
+  "vale" does not. The call goes on while you do something else, and through a link that drops.
+- **Made for a phone.** It has a loudspeaker, and a padlock that turns the screen black for
+  the ear and opens with a slide. Lock it with that and not with the button of the phone:
+  Android silences the microphone of a web page once the phone itself is locked.
+- **What a call needs.** Dictation and reading aloud turned on, and HTTPS. The voice is
+  heard and made on your machine, which downloads one model more, of 2 MB. The words go to
+  Claude and count against your limits.
+- **A page of settings.** The administrator sets the usage limits and how they are earned,
+  the models behind Low, Medium and High and behind the calls, the voice, the calls, the
+  permissions, the terminal and the co-author, with no restart. It stands over the
+  variables of `infra/.env` until it is undone there.
+- **Your own GitHub.** Each person connects theirs in the settings with a code. What a
+  session commits, pushes or opens is then by whoever asked for it, in a shared project
+  too. Until they connect, the administrator goes on with the login of the machine, and
+  anybody else is told to connect before a push. Every agent of the machine can read these
+  logins: invite only people you trust.
+- **Dictation takes half the processor.** Its last words come about 0.2 seconds later.
+- **Two deployments on one machine keep a login each.** Logging in to one closed the other.
+- **A tool server ends with its session**, however the session is told to end.
+
 ## v0.28.0 (2026-12-28)
 
 The picture of the analytics stands upright for a phone, and the health page holds still.
