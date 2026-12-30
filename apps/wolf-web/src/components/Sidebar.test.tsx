@@ -397,7 +397,7 @@ test('with no login there is nobody to share with, and no account', () => {
   expect(screen.getByRole('button', { name: 'Rename car' })).toBeTruthy()
 })
 
-test('the settings are there for the administrator, or for anybody where there is no login', async () => {
+test('the settings are there for everybody, with a login or without', async () => {
   const user = userEvent.setup()
   const on = sidebar()
   await user.click(screen.getByRole('button', { name: 'Settings' }))
@@ -413,5 +413,5 @@ test('the settings are there for the administrator, or for anybody where there i
     cleanup()
     return found
   }
-  expect([shown('admin'), shown('m1')]).toEqual([true, false])
+  expect([shown('admin'), shown('m1')]).toEqual([true, true])
 })

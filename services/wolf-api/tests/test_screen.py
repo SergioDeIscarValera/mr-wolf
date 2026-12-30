@@ -2660,6 +2660,8 @@ async def test_screen_the_administrator_sets_the_deployment_with_a_finger_and_it
         await go("Settings")
         hours = "by('[role=group]', 'Every 5 hours')"
         top = f"{hours}?.querySelector('[role=slider][aria-label=Limit]')"
+        await screen.until(f"!!{top}")
+        await screen.js(f"{top}.scrollIntoView({{block: 'center'}})")
         await screen.slide(top, across=-80)
         await screen.until(f"Number({top}.getAttribute('aria-valuenow')) < 65")
         # Dragged faster than any hand does, the browser drops a tap that comes right after.
@@ -2689,3 +2691,30 @@ async def test_screen_the_administrator_sets_the_deployment_with_a_finger_and_it
         await screen.until(f"!!{top}")
         shown = await screen.js(f"Number({top}.getAttribute('aria-valuenow'))")
         assert shown == round(kept["limit"] * 100)
+
+
+async def test_screen_a_person_connects_their_github_with_a_finger(
+    tmp_path: Path, desk: Path
+) -> None:
+    async with staged(tmp_path, data=tmp_path / "data") as stage:
+        screen = stage.screen
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        nav = "document.querySelector('nav').getBoundingClientRect()"
+        await screen.tap("by('header button', 'Projects and sessions')")
+        await screen.until(f"{nav}.left === 0")
+        await screen.tap("by('nav button', 'Settings')")
+        await screen.until(f"!document.querySelector('nav') || {nav}.right <= 0")
+        await screen.tap("by('main button', 'Connect')")
+        await screen.until("!!by('main output', 'ABCD-1234')")
+        away = "by('main a', 'Open GitHub')"
+        assert await screen.js(f"{away}.href") == "https://github.com/login/device"
+        outside = """[...document.querySelectorAll('main *')]
+          .filter((one) => one.getBoundingClientRect().right > innerWidth).length"""
+        assert await screen.js(outside) == 0
+        # Typed on another device: the page is not touched.
+        (desk / "typed").write_text("yes")
+        await screen.until("!!by('main h4', '@mia-w')")
+        await screen.tap("by('main button', 'Disconnect')")
+        await screen.tap("by('[role=alertdialog] button', 'Disconnect')")
+        await screen.until("!!by('main button', 'Connect')")
