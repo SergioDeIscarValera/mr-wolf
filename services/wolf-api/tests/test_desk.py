@@ -1,6 +1,8 @@
 """What the agent of a call can do."""
 
 import asyncio
+import os
+import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,7 @@ from wolf_agent.fake import FakeEngine
 from wolf_agent.guarded import GuardedEngine
 from wolf_agent.usage import UsageGuard
 from wolf_api.app import create_app
+from wolf_api.calls import state
 from wolf_api.calls.desk import SessionsDesk
 from wolf_api.calls.line import Line
 from wolf_api.settings import Settings
@@ -123,6 +126,55 @@ def test_what_a_session_said_is_told_from_its_end(client: TestClient, engine: Fa
     assert "“Clean it.” in car is at work" in told
     assert "It works with the model that is the default at medium effort." in told
     assert "It last said: The seats are done." in told
+
+
+def git(directory: Path, *asked: str) -> None:
+    who = ("-c", "user.name=Jules", "-c", "user.email=jules@example.com")
+    subprocess.run(  # noqa: S603
+        ("/usr/bin/env", "git", "-C", directory, *who, *asked), check=True, capture_output=True
+    )
+
+
+def test_a_project_says_what_it_is_and_what_changed_in_it(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A commit runs these tests with its own repository named there.
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    use, car = using(client, desk_of(client)), tmp_path / "car"
+    (car / "README.md").write_text("A Chevy Nova.")
+    told = use("look_at_project", project="car")
+    assert f"Its files are in {car}: README.md." in told and "A Chevy Nova." in told
+    assert "no commit" in told
+
+    git(car, "init", "-b", "develop")
+    for seats, message in (("bloody", "Drive it"), ("clean", "Clean the seats")):
+        (car / "seats").write_text(f"{seats}\n")
+        (car / ".env").write_text(f"KEY={seats}\n")
+        git(car, "add", "--all")
+        git(car, "commit", "-m", message)
+    last = use("look_at_changes", project="car", commit="last")
+    assert last == use("look_at_changes", project="car", commit="clean the")
+    assert "-bloody\n+clean" in last and "KEY" not in last
+    assert "+bloody" in use("look_at_changes", project="car", commit="drive")
+    assert use("look_at_changes", project="car", commit="Sell") == "No commit says Sell."
+    assert use("look_at_changes", project="car", commit="") == "Everything is committed."
+    (car / "seats").write_text("covered\n")
+    assert "-clean\n+covered" in use("look_at_changes", project="car", commit="")
+
+
+def test_a_log_is_read_from_its_end(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[tuple[str, ...]] = []
+
+    async def printed(*command: str, **_: int) -> str:
+        asked.append(command)
+        return "sensor: refused" if command[0] == "docker" else ""
+
+    monkeypatch.setattr(state, "_printed", printed)
+    assert using(client, desk_of(client))("look_at_log", service="car") == "sensor: refused"
+    # Whatever it is called, it is a name and never an option.
+    assert {command[-1] for command in asked} == {"--user-unit=car", "--unit=car", "car"}
+    assert asked[-1][-2] == "--"
 
 
 def test_nothing_of_the_projects_of_others_is_reached(client: TestClient) -> None:
