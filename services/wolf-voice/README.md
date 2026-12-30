@@ -56,16 +56,18 @@ one in twenty.
 
 ## What it takes
 
-On a Ryzen of eight cores with no graphics card. To hear, with four threads:
+On a Ryzen of eight cores with no graphics card. To hear, with two threads:
 
 | | |
 | --- | --- |
 | Disk | 640 MB, in `~/.cache/mr-wolf/voice` |
 | Memory | 0.9 GB while somebody speaks, none a minute after |
 | To load | 2 s, while the person starts to speak |
-| To hear 5 s | 0.3 s |
+| To hear 5 s | 0.5 s |
 | Words wrong, Spanish read aloud | 1.4 % |
 | Words wrong, the same in a noisy room | 2 % |
+
+Four threads hear in half the time and take twice the processor.
 
 Of what else was measured there: Parakeet Redux had seven times the errors at
 the same size, the 100 MB FastConformer ten times, and Whisper large-v3-turbo
@@ -76,7 +78,7 @@ To speak, with two threads:
 | | |
 | --- | --- |
 | Disk | 140 MB, in the same place |
-| Memory | 0.3 GB while it is heard, 0.4 GB at most, none 15 s after |
+| Memory | 0.3 GB while it is heard, 0.5 GB at most, none a minute after |
 | To load | 0.6 s |
 | To say a sentence of 5 s | 1 s in Spanish |
 | Processor | 0.5 s for each second heard |
