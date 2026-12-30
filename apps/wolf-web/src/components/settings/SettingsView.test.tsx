@@ -57,6 +57,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -101,6 +102,36 @@ test('a window spent past what is allowed says when the sessions may go on', asy
   expect(hours.queryByText(/stopped/)).toBeNull()
 })
 
+test('a speech model is followed as it arrives, and tried again when it does not', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  render(<SettingsView usage={USAGE} />)
+  const hears = await screen.findByRole('switch', { name: 'Dictation' })
+  held = { ...SETTINGS, hears: { on: true, state: 'fetching', megabytes: 640, fetched: 0.25 } }
+  await user.click(hears)
+  expect(sent).toHaveBeenLastCalledWith({ hears: true })
+  expect(await screen.findByText(/160 of 640 MB/)).toBeTruthy()
+
+  held = { ...SETTINGS, hears: { on: true, state: 'failed', megabytes: 640, fetched: 0.25 } }
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+  await user.click(await screen.findByRole('button', { name: 'Try again' }))
+  expect(sent).toHaveBeenCalledTimes(2)
+
+  // With nothing on its way, nothing more is asked for.
+  const asked = vi.mocked(api.settings).mock.calls.length
+  await act(() => vi.advanceTimersByTimeAsync(5000))
+  expect(api.settings).toHaveBeenCalledTimes(asked)
+})
+
+test('the terminals are turned off only once the person says so again', async () => {
+  const user = userEvent.setup()
+  render(<SettingsView usage={USAGE} />)
+  await user.click(await screen.findByRole('switch', { name: 'Terminal' }))
+  expect(sent).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Turn off' }))
+  expect(sent).toHaveBeenLastCalledWith({ terminal: false })
+})
+
 test('what was set is undone whole, and only where something was', async () => {
   const user = userEvent.setup()
   const reset = vi.spyOn(api, 'resetSettings').mockResolvedValue(SETTINGS)
@@ -110,6 +141,11 @@ test('what was set is undone whole, and only where something was', async () => {
   await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo all changes' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo all changes' })).toBeNull())
   expect(reset).toHaveBeenCalledOnce()
+})
+
+test('a time set in the environment, and none of the offered, is still the one shown', async () => {
+  render(<SettingsView usage={USAGE} />)
+  expect((await screen.findByRole('combobox', { name: 'Let an idle session go after' })).textContent).toContain('1.5 minutes')
 })
 
 const picking = async (user: ReturnType<typeof userEvent.setup>, level: string, of: string, option: string) => {

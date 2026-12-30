@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Switch } from '@/components/ui/switch'
 
 interface Props {
   title: string
@@ -21,5 +22,21 @@ export function Setting({ title, hint, control, children }: Props) {
       </div>
       {children}
     </div>
+  )
+}
+
+interface ToggleProps {
+  title: string
+  hint?: ReactNode
+  on: boolean
+  onChange: (on: boolean) => void
+  children?: ReactNode
+}
+
+export function Toggle({ title, hint, on, onChange, children }: ToggleProps) {
+  return (
+    <Setting title={title} hint={hint} control={<Switch aria-label={title} checked={on} onCheckedChange={onChange} />}>
+      {children}
+    </Setting>
   )
 }
