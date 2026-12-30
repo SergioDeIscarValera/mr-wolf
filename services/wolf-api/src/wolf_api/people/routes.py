@@ -3,7 +3,15 @@
 from fastapi import APIRouter, Depends, Request, Response
 
 from wolf_api import closing
-from wolf_api.context import Context, Me, Wolf, require_login, require_owner, token_of
+from wolf_api.context import (
+    ADMIN_ONLY,
+    Context,
+    Me,
+    Wolf,
+    require_login,
+    require_owner,
+    token_of,
+)
 from wolf_api.errors import ApiError
 from wolf_api.people.logins import entry_of
 from wolf_api.routes import let_in, project_of
@@ -23,14 +31,6 @@ from wolf_contracts.engine import ADMIN
 
 door = APIRouter()
 router = APIRouter(dependencies=[Depends(require_login)])
-
-
-async def require_admin(me: Me) -> None:
-    if me != ADMIN:
-        raise ApiError(403, "not_the_admin", "Only the administrator can do that.")
-
-
-ADMIN_ONLY = [Depends(require_admin)]
 
 
 def _with_login(wolf: Context) -> None:
