@@ -208,10 +208,10 @@ and the sound is not kept. A browser gives its microphone only to a page over
 Under the last message of the agent a button says it aloud, code aside, with a voice
 made on the machine too. It works over plain HTTP as well.
 
-The same switch brings the calls: a telephone beside each project, and one at the top
-for no project in particular. **Settings** turns them off and leaves the voice. The
-sound stays on the machine; the words go to Claude, as any message does, and count
-against the same limits.
+With both on, and over HTTPS too, there are calls: a telephone beside each project, and
+one at the top for no project in particular. **Settings** turns them off and leaves the
+voice. The sound stays on the machine; the words go to Claude, as any message does, and
+count against the same limits.
 
 While a model is on its way, or when the machine could not reach it, the rest works
 as always and **Settings** says so.
@@ -227,8 +227,8 @@ Apple or Microsoft. They are free, ask for no account and cannot read a notice.
 What can change while it runs is in the web, under **Settings**, for the administrator
 alone: how much of the usage the sessions may spend and how it is earned, which model
 stands behind Low, Medium and High and which of them they start on, what they may do
-without asking, the voice, and how long an idle one keeps its memory. It applies at once,
-with no restart, and stands over the file below until it is undone there.
+without asking, the voice, the calls, and how long an idle one keeps its memory. It
+applies at once, with no restart, and stands over the file below until it is undone there.
 
 The rest is in `infra/.env`, copied from [`.env.example`](.env.example) and never committed.
 The ports and the settings of the API are described there and in the
