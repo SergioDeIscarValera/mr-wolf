@@ -230,11 +230,15 @@ class StandIn:
         self._awaited: object = None
         # What marks a notification as one the client subscribed to.
         self._mark: Message = {}
+        # A signal that comes as the wait begins does not end it: what it writes here does.
+        self._woken, self._waker = os.pipe()
+        os.set_blocking(self._waker, False)
 
     def run(self) -> int:
         for number in (signal.SIGINT, signal.SIGTERM):
             signal.signal(number, self._end)
         signal.signal(signal.SIGALRM, self._kill)
+        signal.set_wakeup_fd(self._waker)
         from_client = Lines()
         listening = True
         while True:
@@ -247,6 +251,8 @@ class StandIn:
                     self._server.flush()
                     continue
                 piece = os.read(descriptor, CHUNK)
+                if descriptor == self._woken:
+                    continue
                 if descriptor == CLIENT_IN:
                     listening = bool(piece)
                     for line in from_client.feed(piece):
@@ -265,6 +271,7 @@ class StandIn:
 
     def _ready(self, listening: bool, patience: float | None) -> list[int]:
         poll = select.poll()
+        poll.register(self._woken, select.POLLIN)
         if listening:
             poll.register(CLIENT_IN, select.POLLIN)
         if self._server is not None:
