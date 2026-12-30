@@ -7,12 +7,14 @@ import type {
   Invitation,
   Job,
   JobChange,
+  Language,
   Joining,
   Media,
   Command,
   DeploymentSettings,
   Frame,
   GitHubAccount,
+  Greeting,
   Options,
   Person,
   PersonChange,
@@ -152,6 +154,16 @@ export const api = {
   },
   /** The voice of the person as bytes, and its text as it is heard. */
   dictation: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/dictation`),
+  /** What he may pick up a call with, and the recording of one, which the browser keeps. */
+  greetings: (language: Language) => call<Greeting[]>('GET', `/call/greetings?language=${language}`),
+  greeting: async (id: string) => (await ask('GET', `/call/greetings/${id}`)).arrayBuffer(),
+  /** A call to a project, or to Mr. Wolf himself: both voices, and what is made of them. */
+  call: (project: string | null, language: Language, about: { greeting: string } | { held: string }) => {
+    const asked = new URLSearchParams({ language, ...(project !== null && { project }), ...about })
+    const socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/call?${asked}`)
+    socket.binaryType = 'arraybuffer'
+    return socket
+  },
   /** The sound of a piece of a message; none when there is nothing in it to say. */
   say: async (speech: Speech, signal?: AbortSignal) => {
     const response = await ask('POST', '/speech', speech, signal)
