@@ -37,6 +37,8 @@ interface Props {
   onReach: (board: Exclude<Board, 'jobs'>) => void
   onSelect: (id: string) => void
   onOpen: (project: string) => void
+  /** Left out where a call cannot be held. */
+  onCall?: (project: string) => void
   onClose: (id: string) => void
   onCreate: (name: string) => void
   /** Says whether the project took the name. */
@@ -232,6 +234,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
               setToggled((held) => ({ ...held, [name]: true }))
               onOpen(name)
             }}
+            onCall={on.onCall && (() => on.onCall?.(name))}
             onClose={askClose}
             onRename={(next) => void rename(name, next)}
             onArchive={() => on.onArchive(name, true)}
