@@ -28,6 +28,13 @@ class Text(Message):
     parent: str | None = None
 
 
+class Words(Message):
+    """What the agent says in a call, a few letters at a time, as it writes it."""
+
+    type: Literal["words"] = "words"
+    text: str
+
+
 class ToolCall(Message):
     type: Literal["tool.call"] = "tool.call"
     call_id: str
@@ -359,6 +366,7 @@ class Cancel(Message):
 type Event = Annotated[
     SessionStarted
     | Text
+    | Words
     | ToolCall
     | ToolResult
     | PermissionRequest
