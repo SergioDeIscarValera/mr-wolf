@@ -21,7 +21,8 @@ import pytest_asyncio
 
 from wolf_voice.dictation import Dictation
 from wolf_voice.frames import BYTES_A_SECOND, RATE
-from wolf_voice.model import HEARING, SPEAKING, Model
+from wolf_voice.listener import Listener
+from wolf_voice.model import HEARING, NOTICING, SPEAKING, Model
 from wolf_voice.speaker import Speaker
 from wolf_voice.spoken import spoken
 from wolf_voice.transcriber import Transcriber
@@ -30,7 +31,8 @@ pytestmark = [
     pytest.mark.voice,
     pytest.mark.asyncio(loop_scope="module"),
     pytest.mark.skipif(
-        not (HEARING.installed() and SPEAKING.installed()), reason="the models are not here"
+        not all(model.installed() for model in (HEARING, SPEAKING, NOTICING)),
+        reason="the models are not here",
     ),
 ]
 RECORDINGS = Model(
@@ -174,3 +176,21 @@ async def test_voice_it_speaks_well_before_the_listener_catches_up(speaker: Spea
 
 async def test_voice_nothing_is_said_where_there_are_no_words(speaker: Speaker) -> None:
     assert await speaker.say("🚀", "es") == b""
+
+
+async def test_voice_somebody_who_speaks_is_noticed_and_a_noisy_room_is_not(
+    recordings: dict[str, bytes],
+) -> None:
+    speech, hiss = array("h", recordings["es.wav"]), random.Random(1)  # noqa: S311
+    room = array("h", [int(hiss.gauss(0, 600)) for _ in range(2 * RATE)])
+    track = (room + speech + room).tobytes()
+    moment = BYTES_A_SECOND // 20
+    listener = Listener()
+    noticed = [
+        await listener.notices(track[at : at + moment]) for at in range(0, len(track), moment)
+    ]
+    await listener.close()
+    spoken_from, spoken_to = 40, 40 + len(speech) * 2 // moment
+    assert not any(noticed[:spoken_from])
+    assert noticed.index(True) - spoken_from <= 10
+    assert not any(noticed[spoken_to + 10 :])

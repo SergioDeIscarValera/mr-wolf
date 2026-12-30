@@ -22,6 +22,10 @@ await Speaker().say("Pasan los 297 tests.", "es")  # a WAV file
 | `transcriber` | `Transcriber`: asks that process for the text of a sound |
 | `reader` | The process that speaks. It alone loads the model, and blends the voice |
 | `speaker` | `Speaker`: asks that process for the sound of a text |
+| `noticer` | The process that notices a voice, one for each conversation |
+| `listener` | `Listener`: asks that process whether somebody speaks now |
+| `turns` | Whose turn it is in a conversation, by the words: `breaks_in` tells "espera" from "vale", `patience` how long a silence lasts before it is the end |
+| `phrases` | `Phrases`: what is still being written, in the pieces it can be said in |
 | `dictation` | `Dictation`: the text of somebody who is still speaking. What was said is settled at each silence, or at the quietest moment before ten seconds, and not heard again |
 | `spoken` | What is written as somebody would say it, in Spanish or English: figures, units, paths, initials |
 | `numbers` | A number in words, agreeing with what it counts |
@@ -35,6 +39,12 @@ It runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), whose wheel
 brings all it needs. It tells by itself which of 25 European languages it
 hears and writes the capitals and the marks. The words given to `hear` are
 spelled as given when they are heard: names of projects, terms of the trade.
+
+The model that notices is [Silero VAD](https://github.com/snakers4/silero-vad),
+under the MIT licence: 2 MB on disk, 60 MB of memory for as long as a
+conversation lasts, and less than a hundredth of a core. The rules of `turns`
+are words and silences, not a model: no small one that runs here tells a remark
+from an interruption in Spanish.
 
 The model that speaks is [Supertonic 3](https://huggingface.co/Supertone/supertonic-3),
 of Supertone, under [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE),
@@ -83,6 +93,8 @@ an s again. The weights unpacked save a twentieth and take 140 MB more.
 - A word with a letter the model does not know, such as `C++`, is left out of
   the ones it expects.
 - One dictation is heard at a time: two people at once wait for each other.
+- A remark `turns` does not list, longer than two words, stops whoever speaks.
+- Somebody who thinks for longer than `patience` allows is taken as done.
 
 ## Tests
 
