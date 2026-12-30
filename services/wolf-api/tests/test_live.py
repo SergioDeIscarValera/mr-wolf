@@ -107,7 +107,7 @@ async def running(root: Path, browser: bool = False) -> AsyncIterator[Wolf]:
     if not browser:
         env["WOLF_BROWSERS"] = env["WOLF_BROWSER"] = env["WOLF_BROWSER_COMMAND"] = ""
     settings = Settings.from_env(env)
-    guard = UsageGuard(limits=settings.limits, paced=settings.paced)
+    guard = UsageGuard(limits=settings.limits, head_starts=settings.head_starts)
     app = create_app(GuardedEngine(ClaudeEngine(), guard), settings)
     with socket.socket() as listening:
         listening.bind(("127.0.0.1", 0))

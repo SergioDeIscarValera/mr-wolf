@@ -16,7 +16,8 @@ export function usePeople() {
   return {
     me,
     people,
-    admin: me?.id === ADMIN,
+    /** Where there is no login, whoever is there is the administrator. */
+    admin: !me || me.id === ADMIN,
     /** Whether whose a thing is has to be said at all. */
     several: Boolean(me) && people.length > 1,
     person: (id: string): Person => known.get(id) ?? { id },

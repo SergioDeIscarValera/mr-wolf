@@ -15,6 +15,7 @@ from wolf_api import (
     aftermath,
     closing,
     console,
+    control,
     dictation,
     errors,
     memory,
@@ -37,9 +38,11 @@ from wolf_api.machine.watch import Watch
 from wolf_api.people import routes as people_routes
 from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
+from wolf_api.people.github import GitHub
 from wolf_api.people.introductions import Introductions
 from wolf_api.people.logins import Logins
 from wolf_api.people.sharing import Sharing
+from wolf_api.preferences import Preferences
 from wolf_api.push import routes as push
 from wolf_api.push.devices import Devices
 from wolf_api.push.herald import Herald
@@ -49,6 +52,7 @@ from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
 from wolf_contracts.api import DiskRole
+from wolf_voice.ability import Ability
 from wolf_voice.model import HEARING, SPEAKING, Model
 from wolf_voice.speaker import Speaker
 from wolf_voice.transcriber import Transcriber
@@ -56,6 +60,8 @@ from wolf_voice.transcriber import Transcriber
 log = logging.getLogger(__name__)
 
 
+# What comes with a tool that needs no model fetched for it.
+NO_MODEL = Model("none", "", {})
 # How often, in seconds, the sessions are looked over for an engine to let go, and the memory
 # the API freed is given back.
 TICK = 10
@@ -75,10 +81,10 @@ async def let_go(registry: SessionRegistry, after: float, taken: float) -> None:
             )
 
 
-async def _rest(wolf: Context, after: float) -> None:
+async def _rest(wolf: Context) -> None:
     while True:
         await asyncio.sleep(TICK)
-        await let_go(wolf.registry, after, memory.taken())
+        await let_go(wolf.registry, wolf.settings.idle_seconds, memory.taken())
         await closing.close_abandoned(wolf)
         memory.give_back()
 
@@ -98,13 +104,6 @@ def _machine(settings: Settings) -> Machine:
     return Machine(places, group, data=os.environ.get("WOLF_DATA_DIR"))
 
 
-def _installed(model: Model) -> bool:
-    if there := model.installed():
-        return there
-    log.warning("no %s on this machine: run `./wolf up`", model.name)
-    return False
-
-
 def create_app(
     engine: GuardedEngine,
     settings: Settings,
@@ -117,6 +116,8 @@ def create_app(
     herald: Herald | None = None,
 ) -> FastAPI:
     data = settings.data_dir
+    preferences = Preferences(settings, data / "settings.json" if data else None)
+    settings = preferences.current
     if registry is None and data is not None:
         registry = DiskRegistry(data / "sessions", settings, engine.open)
     registry = registry or MemoryRegistry()
@@ -129,21 +130,21 @@ def create_app(
     registry.jobs = jobs or Jobs(data / "jobs.json" if data else None)
     registry.changes = changes = Changes()
     registry.jobs.changed = lambda: changes.tell("jobs")
+    github = GitHub(data / "github", people, lambda: changes.tell("people")) if data else None
+    registry.github = github
     if browser is None and settings.browser_command:
         own = (data or Path(tempfile.gettempdir()) / "mr-wolf") / "browser"
         profile = settings.browser_profile or own
         browser = ManagedBrowser(settings.browser_command, profile)
     if browser is not None:
         browser.changed = lambda: changes.tell("browser")
-    if not settings.terminal:
-        terminals = None
-    elif terminals is None and Terminals.available():
+    if terminals is None and Terminals.available():
         terminals = Terminals()
     elif terminals is None:
         log.warning("no terminal for the sessions: this machine has no setsid")
-    if settings.voice:
-        voice = voice or (Transcriber() if _installed(HEARING) else None)
-        speaker = speaker or (Speaker() if _installed(SPEAKING) else None)
+    hearing = Ability(voice or Transcriber(), NO_MODEL if voice else HEARING, settings.hears)
+    speaking = Ability(speaker or Speaker(), NO_MODEL if speaker else SPEAKING, settings.speaks)
+    hearing.changed = speaking.changed = lambda: changes.tell("settings")
     herald = herald or Herald(Devices(data / "devices.json" if data else None))
     herald.sharing = sharing
     registry.hearing = herald.hear
@@ -153,7 +154,7 @@ def create_app(
     workspaces = Workspaces(engine, data / "temporary.json" if data else None)
     context = Context(
         engine,
-        settings,
+        preferences,
         registry,
         registry.jobs,
         changes,
@@ -164,17 +165,20 @@ def create_app(
         people,
         Logins(database),
         sharing,
+        hearing,
+        speaking,
         browser,
         terminals,
-        voice,
-        speaker,
+        github,
         archive,
     )
     sessions = registry
 
     def mine(session: LiveSession) -> bool:
         """Whether a session drives the browser this machine opens."""
-        return bool(session.info.browser) and session.info.browser == settings.default_browser
+        return (
+            bool(session.info.browser) and session.info.browser == context.settings.default_browser
+        )
 
     async def wake(session: LiveSession) -> None:
         if browser is not None and mine(session):
@@ -191,8 +195,12 @@ def create_app(
         await workspaces.clear()
         await context.registry.restore()
         memory.settle()
+        if preferences.changed:
+            control.hold(engine, preferences.current)
+        await hearing.turn(hearing.on)
+        await speaking.turn(speaking.on)
         watch = asyncio.create_task(engine.watch(settings.usage_check_seconds))
-        resting = asyncio.create_task(_rest(context, settings.idle_seconds))
+        resting = asyncio.create_task(_rest(context))
         tasks = [watch, resting, asyncio.create_task(runs.watch(context))]
         tasks.append(asyncio.create_task(aftermath.tell(context)))
         kept_on = [settings.projects_root, *([settings.data_dir] if settings.data_dir else [])]
@@ -209,10 +217,10 @@ def create_app(
             await browser.close()
         if terminals is not None:
             await terminals.close_all()
-        if voice is not None:
-            await voice.close()
-        if speaker is not None:
-            await speaker.close()
+        if github is not None:
+            await github.close()
+        await hearing.close()
+        await speaking.close()
         await workspaces.clear()
         database.close()
 
@@ -221,6 +229,7 @@ def create_app(
     errors.install(app)
     app.include_router(routes.door)
     app.include_router(routes.router)
+    app.include_router(control.router)
     app.include_router(stream.router)
     app.include_router(view.router)
     app.include_router(console.router)

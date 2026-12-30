@@ -47,3 +47,15 @@ test('the browser picked last is the one the next session opens with, while it i
   const without = { ...OPTIONS, browsers: ['server'], browser: 'server' }
   expect(renderHook(() => useChoice(without)).result.current.browser).toBeUndefined()
 })
+
+test('whoever picked a level stays on it when what stands behind it changes', () => {
+  const on = (model: string): Options => ({ ...OPTIONS, levels: [{ name: 'High', model, effort: 'medium' }] })
+  const { result, rerender } = renderHook((options) => useChoice(options), { initialProps: on('opus') })
+  act(() => result.current.choose({ model: 'opus', effort: 'medium' }))
+  rerender(on('haiku'))
+  expect(result.current.model?.id).toBe('haiku')
+  // Chosen on its own, a model is that model.
+  act(() => result.current.choose({ model: 'opus', effort: 'high' }))
+  rerender(on('haiku'))
+  expect([result.current.model?.id, result.current.effort]).toEqual(['opus', 'high'])
+})

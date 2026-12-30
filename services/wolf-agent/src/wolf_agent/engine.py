@@ -3,13 +3,18 @@
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Protocol
 
-from wolf_contracts.engine import Command, Effort, Event, ModelOption, Spend, UsageReported
+from wolf_contracts.engine import (
+    Command,
+    Effort,
+    Event,
+    ModelOption,
+    Permissions,
+    Spend,
+    UsageReported,
+)
 
-# `ask`: every tool the settings do not allow waits for the person. `auto`: the engine
-# judges each one itself, runs what it finds safe and asks about the rest.
-type Permissions = Literal["ask", "auto"]
 # The variable every process an engine starts for a session carries, set to the session's mark:
 # what it leaves running can be found when the session goes.
 MARK = "WOLF_SESSION"
@@ -52,6 +57,9 @@ class SessionSpec:
     terminal: bool = False
     # Who signs every commit of the session beside the person, as `Name <email>`. None: nobody.
     coauthor: str | None = None
+    # The directory that says who git and the GitHub CLI act for, as `wolf_agent.coauthor` lays it
+    # out. What it holds may change while the session is open. None: whoever the machine does.
+    acting: Path | None = None
     # What its processes carry in `MARK`. Empty: they carry nothing.
     mark: str = ""
     # Where in `resume` it is taken up, on a branch of its own. None: at its end.

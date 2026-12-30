@@ -36,6 +36,12 @@ test('a list is read again the moment the API says it changed, and only that lis
   expect(api.projects).toHaveBeenCalledTimes(1)
   expect(api.usage).toHaveBeenCalledTimes(1)
 
+  // The administrator turned the voice on: what a session can do is read again, and the limits.
+  vi.mocked(api.options).mockResolvedValue({ models: [], model: null, effort: 'medium', levels: [], voice: true })
+  act(() => sockets[0].onmessage?.({ data: JSON.stringify({ changed: 'settings' }) }))
+  await waitFor(() => expect(result.current.options?.voice).toBe(true))
+  await waitFor(() => expect(api.usage).toHaveBeenCalledTimes(2))
+
   // The browser of the server signed out of Claude.
   vi.mocked(api.browserStatus).mockResolvedValue({ signed_in: false })
   act(() => sockets[0].onmessage?.({ data: JSON.stringify({ changed: 'browser' }) }))

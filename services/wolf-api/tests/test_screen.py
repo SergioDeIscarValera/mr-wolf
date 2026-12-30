@@ -338,6 +338,8 @@ async def staged(
         data_dir=data,
         password_hash=hash_password(password) if password else None,
         secret="pretty please" if password else None,
+        hears=voice is not None,
+        speaks=speaker is not None,
     )
     guarded = GuardedEngine(engine, UsageGuard(limits=LIMITS))
     # Not under /tmp: a browser of a snap has a /tmp of its own, which nothing here can empty,
@@ -2600,3 +2602,119 @@ async def test_screen_a_project_shared_by_e_mail_is_there_for_whoever_takes_the_
         await screen.until("!document.querySelector('[role=alertdialog]')")
         await screen.press("by('button', 'Leave the project')")
         await screen.until("!by('nav button', 'car') && !!by('nav button', 'house')")
+
+
+async def test_screen_the_menu_opened_on_a_phone_while_the_page_loads_stays_open(
+    tmp_path: Path,
+) -> None:
+    late = """
+    const ask = window.fetch;
+    window.fetch = async (...given) => {
+      if (String(given[0]).includes('/sessions')) await new Promise((go) => setTimeout(go, 700));
+      return ask(...given);
+    };
+    """
+    async with staged(tmp_path) as stage:
+        session = await stage.session(wire.Text(text="The car is clean."))
+        screen = stage.screen
+        await screen.page.call("Page.enable")
+        await screen.page.call("Page.addScriptToEvaluateOnNewDocument", source=late)
+        await screen.phone()
+        await screen.page.call(
+            "Page.navigate", url=str(stage.http.base_url.join(f"/car/{session}"))
+        )
+        await screen.tap("by('header button', 'Projects and sessions')")
+        assert not await screen.js("!!by('p', 'The car is clean.')")
+        await screen.until("!!by('p', 'The car is clean.')")
+        await screen.until("document.querySelector('nav').getAnimations().length === 0")
+        assert await screen.js("document.querySelector('nav').getBoundingClientRect().left") == 0
+
+
+async def test_screen_the_administrator_sets_the_deployment_with_a_finger_and_it_stays_set(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path, data=tmp_path / "data", speaker=Speaker(SPEAKS)) as stage:
+        await stage.session(wire.Text(text="The car is clean."))
+        screen = stage.screen
+        nav = "document.querySelector('nav').getBoundingClientRect()"
+
+        async def go(row: str) -> None:
+            await screen.tap("by('header button', 'Projects and sessions')")
+            await screen.until(f"{nav}.left === 0")
+            await screen.tap(f"by('nav button', '{row}')")
+            await screen.until(f"!document.querySelector('nav') || {nav}.right <= 0")
+
+        async def flip(switch: str) -> None:
+            await screen.js(f"{switch}.scrollIntoView({{block: 'center'}})")
+            await screen.tap(switch)
+
+        async def limit() -> dict[str, float]:
+            settings = (await stage.http.get("/api/settings")).json()
+            return dict(settings["limits"]["five_hour"])
+
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await go("Fill the basket.")
+        await screen.until("!!by('button', 'Listen')")
+
+        await go("Settings")
+        hours = "by('[role=group]', 'Every 5 hours')"
+        top = f"{hours}?.querySelector('[role=slider][aria-label=Limit]')"
+        await screen.until(f"!!{top}")
+        await screen.js(f"{top}.scrollIntoView({{block: 'center'}})")
+        await screen.slide(top, across=-80)
+        await screen.until(f"Number({top}.getAttribute('aria-valuenow')) < 65")
+        # Dragged faster than any hand does, the browser drops a tap that comes right after.
+        await asyncio.sleep(0.5)
+        await flip(f"[...{hours}.querySelectorAll('[role=radio]')].at(-1)")
+        await screen.until(f"!!{hours}.querySelector('[aria-label=\"At the start\"]')")
+        for _ in range(100):
+            if (await limit()).get("head_start"):
+                break
+            await asyncio.sleep(0.05)
+        kept = await limit()
+        assert 0.4 < kept["limit"] < 0.65 and kept["head_start"] == 0.2
+        outside = """[...document.querySelectorAll('main *')]
+          .filter((one) => one.getBoundingClientRect().right > innerWidth).length"""
+        assert await screen.js(outside) == 0
+
+        # The voice goes from the chats that are there, with nothing opened again.
+        await flip("by('[role=switch]', 'Read aloud')")
+        await screen.until("by('[role=switch]', 'Read aloud').ariaChecked === 'false'")
+        await go("Fill the basket.")
+        await screen.until("!!by('p', 'The car is clean.') && !by('button', 'Listen')")
+
+        await screen.js("(window.before = true)")
+        await screen.page.call("Page.reload")
+        await screen.until("!window.before && !!by('header button', 'Projects and sessions')")
+        await go("Settings")
+        await screen.until(f"!!{top}")
+        shown = await screen.js(f"Number({top}.getAttribute('aria-valuenow'))")
+        assert shown == round(kept["limit"] * 100)
+
+
+async def test_screen_a_person_connects_their_github_with_a_finger(
+    tmp_path: Path, desk: Path
+) -> None:
+    async with staged(tmp_path, data=tmp_path / "data") as stage:
+        screen = stage.screen
+        await screen.phone(width=320)
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        nav = "document.querySelector('nav').getBoundingClientRect()"
+        await screen.tap("by('header button', 'Projects and sessions')")
+        await screen.until(f"{nav}.left === 0")
+        await screen.tap("by('nav button', 'Settings')")
+        await screen.until(f"!document.querySelector('nav') || {nav}.right <= 0")
+        await screen.tap("by('main button', 'Connect')")
+        await screen.until("!!by('main output', 'ABCD-1234')")
+        away = "by('main a', 'Open GitHub')"
+        assert await screen.js(f"{away}.href") == "https://github.com/login/device"
+        outside = """[...document.querySelectorAll('main *')]
+          .filter((one) => one.getBoundingClientRect().right > innerWidth).length"""
+        assert await screen.js(outside) == 0
+        # Typed on another device: the page is not touched.
+        (desk / "typed").write_text("yes")
+        await screen.until("!!by('main h4', '@mia-w')")
+        await screen.tap("by('main button', 'Disconnect')")
+        await screen.tap("by('[role=alertdialog] button', 'Disconnect')")
+        await screen.until("!!by('main button', 'Connect')")

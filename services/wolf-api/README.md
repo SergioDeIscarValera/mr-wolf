@@ -41,6 +41,9 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /browser/status` | Whether the Claude extension of the browser of this machine is signed in, as last seen, and whether the browser is open for a person to sign in |
 | `WS /browser` | Shows the browser of this machine to a viewer and takes what they do on it: the tabs and who may drive it as text, the picture as bytes, and back the pointer, the wheel, keys, where to go, and the answer to a dialog or a list |
 | `WS /changes` | Says which list changed, `projects`, `sessions`, `jobs` or `people`, each time one does, and `browser` when the browser of this machine signs in or out or opens for a person to sign in |
+| `GET /settings` | What the administrator can set while it runs, as it stands. For them alone, like the next two |
+| `PATCH /settings` | Sets some of it, at once and for good: see [Settings](#settings) |
+| `DELETE /settings` | Undoes all that was set, back to the environment |
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /analytics` | What the agents of this deployment did and spent, as tables by hour: see [Analytics](#analytics) |
 | `DELETE /machine/sessions/{id}/processes` | Ends what a session runs while it is not working: its engine, which starts again at its next prompt, and whatever it left running. Of a closed session, what it left behind. `409 session_busy` during a turn |
@@ -53,6 +56,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `DELETE /people/{id}`, `POST /people/{id}/invitation` | Takes somebody out; makes them a new invitation, for a forgotten password. The administrator's alone |
 | `PATCH /me` | Changes the name, the address or the password of the caller |
 | `GET /me/logins`, `DELETE /me/logins/{id}` | Lists the browsers the caller is logged in on; closes one, with its streams and its notices |
+| `GET`, `POST`, `DELETE /me/github` | How the GitHub account of the caller stands; starts connecting one, with the code to type on GitHub; disconnects it, or gives up on one under way |
 | `PUT /projects/{name}/owner/{id}` | Makes a member the owner, of the sessions and jobs its last one had in it too. That one stays as a member |
 | `POST /projects/{name}/members`, `DELETE /projects/{name}/members/{id}` | Shares a project by address; takes somebody out of it, or oneself |
 
@@ -111,11 +115,29 @@ take it skips the ones it missed.
 
 ## Settings
 
+The administrator sets from the web, with the service running, the limits and how
+each is earned, the model and the effort behind each level, those and the browser
+a session gets unasked, the permissions, the co-author, the terminals, the voice
+and how long an engine is kept. It is kept in `settings.json`, under
+`WOLF_DATA_DIR`, and stands over the variable of the same thing until it is
+undone.
+
+- A limit holds from the next prompt, and for the turns running from the next
+  measurement: a slip of the hand can be undone before it ends them.
+- The permissions, the co-author and the terminals reach the sessions already
+  open, once their engine rests. The model and the effort of an open session stay.
+- A speech model that is missing is fetched by a process apart, now or whenever
+  the service starts without it.
+- A `settings.json` that cannot be read is left out, and the log says so.
+
+The rest is only in the environment: what the service cannot change without
+starting again, and what opens it to others.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `WOLF_PROJECTS_ROOT` | required | The directory whose children are the projects; `~` is the home |
 | `WOLF_LIMITS` | `five_hour=0.8,seven_day=0.5` | The share of each usage window sessions may spend |
-| `WOLF_PACED` | `seven_day` | The windows whose limit is earned as they go by: a day's worth from the reset, the whole limit only at the end. Empty paces none |
+| `WOLF_PACED` | `seven_day` | The windows whose limit is earned as they go by: a seventh from the reset, a day of a week, and the rest evenly. Empty paces none |
 | `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
 | `WOLF_MODEL` | the login's default | The model every session runs on |
 | `WOLF_PASSWORD_HASH`, `WOLF_SECRET` | unset | The hash of the administrator's password, and the key `./wolf` signs a pass of one minute with, to ask the API whether a session works. Set both and every route asks for the cookie, except `/health`, `/access`, `/login`, `/logout`, `/invitation` and `/join`. `./wolf password` writes them. Read once at start and taken out of the environment of the API: no session, terminal or browser it starts inherits them |
@@ -126,7 +148,7 @@ take it skips the ones it missed.
 | `WOLF_BROWSER_PROFILE` | one of its own | The directory of the profile that browser runs on. Set to the profile the browser already uses, it comes with its extension and its logins, and nothing else may have that profile open |
 | `WOLF_COAUTHOR` | `on` | Git signs every commit a session makes with `Co-Authored-By: Mr. Wolf`, the bot of the Mr. Wolf GitHub App, whose logo GitHub shows beside the person. A clone with `git config wolf.coauthor false` is left alone. `off`, nobody |
 | `WOLF_TERMINAL` | `on` | Gives each session a terminal of this machine for the person to type in. `off`, none |
-| `WOLF_VOICE` | `off` | `on` turns what the person says into text, and says aloud what the agent writes, with the models of [wolf-voice](../wolf-voice/README.md) once `./wolf up` has fetched them |
+| `WOLF_VOICE` | `off` | `on` turns what the person says into text, and says aloud what the agent writes, with the models of [wolf-voice](../wolf-voice/README.md) which the service fetches by itself |
 | `WOLF_IDLE_SECONDS` | `60` | How long a session sits untouched before its engine process is let go: only the sessions at work hold one. Its next prompt starts another, which resumes it in under a second. An engine with tasks running is kept until they end. With four fifths of `WOLF_MEMORY` taken, every idle one is let go at once |
 | `WOLF_EAGER_SERVERS` | unset | The [tool servers of the user](../wolf-agent/README.md#tool-servers) that start with every session, by name and separated by commas, instead of when a session first calls them. `*`, all of them |
 | `WOLF_DATA_DIR` | unset | Where sessions are kept. Set, they survive a restart; unset, they live in memory |
@@ -163,7 +185,9 @@ take it skips the ones it missed.
 | `fake` | `FakeBrowser`: a scripted debugging endpoint, for the tests |
 | `changes` | `Changes`: whoever listens is told which list changed, so nobody has to ask on a timer |
 | `auth` | The password hash, the cookie and the limit on wrong attempts |
-| `people/` | The [people](#people): the `database`, who they are (`accounts`), where they are logged in (`logins`), whose each project is (`sharing`) and what an agent is told of them (`introductions`) |
+| `people/` | The [people](#people): the `database`, who they are (`accounts`), where they are logged in (`logins`), whose each project is (`sharing`), what an agent is told of them (`introductions`) and the account of GitHub each one connects (`github`) |
+| `preferences` | `Preferences`: what the administrator set while it ran, over the environment, in one file |
+| `control` | The [settings](#settings) the administrator reads and changes, and what each change moves |
 | `errors` | `ApiError` and the handlers that turn every error into a `Problem` |
 | `site` | `Site`: the built web and the API on one port |
 | `settings`, `main` | The environment, and the service assembled on the Claude engine |
@@ -339,7 +363,7 @@ into a program open in it, and it clears what was half typed first.
 
 ## Voice
 
-With `WOLF_VOICE` on, `WS /dictation` takes the voice of the person as bytes,
+Told to hear, `WS /dictation` takes the voice of the person as bytes,
 16-bit samples of one channel at 16 kHz, and sends a `Transcript` each time the
 text of all they said changes. A text frame, whatever it holds, says they are
 done: the last `Transcript` says `done`, and the socket closes. The sound is
@@ -431,6 +455,31 @@ It is kept in `people.db`, a SQLite database in the data directory that only its
 owner can read. Who shares what is also held in memory, so no request waits for
 the disk to know it. `MIGRATIONS` only ever grows: each entry runs once.
 
+## GitHub
+
+What a turn commits, pushes or opens on GitHub is by whoever wrote its prompt,
+in a shared project too: the owner of a job for its runs, whoever a message of
+another session works for, and in the terminal of a session, whoever opened it
+last. A prompt that waits behind the work counts once the agent takes it in.
+
+- **Connecting.** `POST /me/github` has the GitHub CLI, `gh`, ask GitHub for a
+  code. The person types it on github.com from any device, and `people` is told
+  as changed when the login ends, well or not. A code lasts 15 minutes. The login
+  asks for the scopes `gh` asks for, and `workflow`.
+- **Connected.** Commits carry the name of their profile and the private address
+  GitHub gives every account. Pushes and `gh` use their login. `git@github.com:`
+  is reached over HTTPS with it: the SSH key of the server is somebody else's.
+- **Not connected.** Commits carry their name here and an address that leads
+  nowhere, never the one they come in with. What needs GitHub is refused, saying
+  where to connect it, and does not fall back on the login of the server.
+- **The administrator** is the machine until they connect an account: its git
+  configuration and its `gh` login, as with nobody else there.
+
+Each person has a directory under `github/` in the data directory, only for its
+owner, where `gh` keeps the token as text. Each session is given a link to the
+one of whoever it works for, which `wolf_agent` hands to git and `gh`: moving the
+link needs no new engine. Without a data directory there is none of this.
+
 ## TLS
 
 `wolf-api --cert <file> --key <file>` serves HTTPS and WSS, and the cookie is
@@ -445,6 +494,12 @@ to do 1. A browser says no goodbye on an idle one, and TLS would wait 30 for it.
 
 - People are kept apart by the API, not by the machine: every agent and every
   terminal runs as the same user, and can read what belongs to anybody.
+- A `GH_TOKEN` or `GITHUB_TOKEN` in the environment of the service wins over
+  every login of `gh`, whoever asked: log the server in with `gh auth login`.
+  A `GIT_AUTHOR_NAME` there likewise names the author of every commit.
+- Only github.com is told apart by person. Another host, a commit signed by a hook
+  of the repository or an SSH alias of the server's own goes out as the machine's.
+- What the agent left running keeps going for whoever the session works for now.
 - A notice of a shared session is held back while anybody is looking at it, the
   person it was for or another.
 - The limit on wrong passwords counts for each person whoever tries, so somebody

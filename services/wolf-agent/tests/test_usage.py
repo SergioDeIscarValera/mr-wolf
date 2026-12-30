@@ -85,10 +85,20 @@ def test_a_week_spent_ahead_of_its_days_waits_and_says_until_when() -> None:
 
 
 def test_only_the_windows_named_are_paced() -> None:
-    plain = UsageGuard(limits={"seven_day": 0.8}, paced=frozenset(), clock=lambda: 0.0)
+    plain = UsageGuard(limits={"seven_day": 0.8}, head_starts={}, clock=lambda: 0.0)
     plain.record(UsageReported(windows={"seven_day": Window(used=0.7, resets_at=WEEK)}))
     assert (plain.allowed("seven_day"), plain.refusal()) == (0.8, None)
     # A window that does not say when it resets cannot be paced: its whole limit stands.
     unknown = UsageGuard(limits={"seven_day": 0.8}, clock=lambda: 0.0)
     unknown.record(UsageReported(windows={"seven_day": Window(used=0.7)}))
     assert unknown.refusal() is None
+
+
+def test_each_window_is_earned_from_a_head_start_of_its_own() -> None:
+    halfway = {"five_hour": Window(used=0, resets_at=2.5 * 3600)}
+    guard = UsageGuard(limits={"five_hour": 0.8}, head_starts={"five_hour": 0.2}, clock=lambda: 0.0)
+    guard.record(UsageReported(windows=halfway))
+    assert abs(guard.allowed("five_hour") - 0.8 * 0.7) < 1e-9
+    # Set while the service runs, it holds from the next question.
+    guard.head_starts = {"five_hour": 0.4}
+    assert abs(guard.allowed("five_hour") - 0.8 * 0.9) < 1e-9

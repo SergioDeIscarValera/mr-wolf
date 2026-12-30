@@ -17,6 +17,7 @@ from wolf_contracts.engine import (
     Media,
     Message,
     ModelOption,
+    Permissions,
     Prompt,
     QuestionAnswer,
     Tokens,
@@ -118,7 +119,7 @@ class JobChange(Message):
 
 
 # What a listener is told has changed. It then reads that list again.
-type Changed = Literal["projects", "sessions", "jobs", "browser", "people"]
+type Changed = Literal["projects", "sessions", "jobs", "browser", "people", "settings"]
 
 
 class Change(Message):
@@ -345,8 +346,8 @@ type BrowserInput = Annotated[
 class Level(Message):
     """A model and an effort under one plain name, for whoever does not want to pick both."""
 
-    name: str
-    model: str
+    name: Literal["Low", "Medium", "High"]
+    model: Annotated[str, Field(min_length=1)]
     effort: Effort
 
 
@@ -460,6 +461,65 @@ class UsageStatus(Message):
     usage: UsageReported | None
     limits: dict[str, float]
     ceilings: dict[str, float]
+
+
+type Allowance = Annotated[float, Field(gt=0, le=1)]
+
+
+class WindowLimit(Message):
+    """The share of a usage window sessions may spend. With a head start it is earned evenly as
+    the window goes by, that part of it being there from its first moment."""
+
+    limit: Allowance
+    head_start: Allowance | None = None
+
+
+class SettingsChange(Message):
+    """What the administrator sets of the deployment while it runs. A field left out, or a window,
+    stays as it is."""
+
+    limits: dict[str, WindowLimit] | None = None
+    hears: bool | None = None
+    speaks: bool | None = None
+    # Empty: the one of the login.
+    model: str | None = None
+    effort: Effort | None = None
+    # What stands behind the name of each. One left out goes back to what it started with.
+    levels: list[Level] | None = None
+    permissions: Permissions | None = None
+    coauthor: bool | None = None
+    terminal: bool | None = None
+    browser: str | None = None
+    # How long, in seconds, a session sits untouched before its engine is let go.
+    idle_seconds: Annotated[float, Field(ge=10, le=86400)] | None = None
+
+
+class SpeechAbility(Message):
+    """Hearing or speaking: whether it is wanted, and how its model on this machine is."""
+
+    on: bool
+    state: Literal["absent", "fetching", "ready", "failed"]
+    megabytes: int
+    # From 0 to 1, while it is fetched.
+    fetched: float
+
+
+class DeploymentSettings(Message):
+    """What a `SettingsChange` changes, as it stands."""
+
+    limits: dict[str, WindowLimit]
+    hears: SpeechAbility
+    speaks: SpeechAbility
+    model: str
+    effort: Effort
+    levels: list[Level]
+    permissions: Permissions
+    coauthor: bool
+    terminal: bool
+    browser: str
+    idle_seconds: float
+    # Whether any of it was set here, over what the deployment starts with.
+    changed: bool
 
 
 class TokenSpend(Message):
@@ -726,6 +786,17 @@ class PersonChange(Message):
     current: str = ""
 
 
+class GitHubAccount(Message):
+    """The account of GitHub what a person has an agent do goes out under."""
+
+    # `unavailable`: the server has no GitHub CLI, which is what connects one.
+    state: Literal["unavailable", "disconnected", "connecting", "connected"]
+    login: str = ""
+    # While it connects: what to type, and the page of GitHub to type it in.
+    code: str = ""
+    address: str = ""
+
+
 class Address(Message):
     """The person meant, by their e-mail address."""
 
@@ -872,12 +943,15 @@ def schema() -> dict[str, Any]:
         VersionRequest,
         Frame,
         UsageStatus,
+        SettingsChange,
+        DeploymentSettings,
         Analytics,
         MachineReading,
         Access,
         Login,
         Person,
         PersonChange,
+        GitHubAccount,
         Address,
         Invitation,
         Ticket,

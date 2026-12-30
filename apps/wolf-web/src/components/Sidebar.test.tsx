@@ -396,3 +396,22 @@ test('with no login there is nobody to share with, and no account', () => {
   expect(screen.queryByRole('button', { name: /^Account/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Rename car' })).toBeTruthy()
 })
+
+test('the settings are there for everybody, with a login or without', async () => {
+  const user = userEvent.setup()
+  const on = sidebar()
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  expect(on.onBoard).toHaveBeenCalledWith('settings')
+  cleanup()
+  const shown = (id: string) => {
+    render(
+      <Crew value={{ me: { id, name: 'Mia' }, people: [] }}>
+        <Sidebar open projects={PROJECTS} sessions={SESSIONS} jobs={0} {...handlers()} />
+      </Crew>,
+    )
+    const found = screen.queryByRole('button', { name: 'Settings' }) !== null
+    cleanup()
+    return found
+  }
+  expect([shown('admin'), shown('m1')]).toEqual([true, true])
+})

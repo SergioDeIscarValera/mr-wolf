@@ -24,7 +24,7 @@ hard it thinks, from `low` to `max`. Left unset, each keeps the default of the
 login.
 
 `Engine.models()` lists the models the login offers, each with the efforts it
-accepts. It spends nothing.
+accepts. It spends nothing, but starts a CLI, so what it says holds for an hour.
 
 `Engine.spending(under)` says what the sessions of the SDK spent inside a
 directory, from the transcripts of the CLI: each is read once, and then only
@@ -88,6 +88,14 @@ the variables, so pre-commit, husky and the rest behave as before; then
 Whatever runs git in the session is covered: the agent, a script, a merge.
 The CLI's own attribution is turned off, so it is the only co-author. A clone
 with `git config wolf.coauthor false` is left alone.
+
+## Who it acts for
+
+`SessionSpec.acting` is a directory that says who git and the GitHub CLI act for:
+`gitconfig`, included over the configuration of the repository, and `gh`, given
+to the CLI as its `GH_CONFIG_DIR`. Both are read each time git or `gh` runs, so
+pointing the directory at somebody else changes who the next commit is by with
+the engine still up. Without it, both act for whoever the machine does.
 
 ## Files
 
@@ -171,7 +179,8 @@ watch = asyncio.create_task(engine.watch(every=300))
 - The week is paced: its limit is earned as the days go by. One day's worth is
   there from the reset and the rest arrives evenly, so the whole limit stands
   only as the week ends. A week spent ahead of its days is refused with the
-  time it opens again. `UsageGuard(paced=frozenset())` turns that off.
+  time it opens again. `UsageGuard(head_starts=...)` says which windows are earned
+  that way and how much of each is there from the reset: `{}`, none of them.
 - Unknown counts as spent. With no reading newer than `max_age`, or a limited
   window missing from the reading, prompts are refused and running turns stop.
   A window missing because it has just reset is empty, for as long as `max_age`.

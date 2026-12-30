@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapp
 from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
 from pathlib import Path
+from time import monotonic
 from typing import Any, cast
 from uuid import uuid4
 
@@ -41,6 +42,10 @@ from wolf_contracts import engine as wire
 MESSAGE_BYTES = LIMIT * 2
 # How long, in seconds, a CLI has to answer that it stopped before it is closed all the same.
 STOPPING = 2.0
+
+
+# How long, in seconds, the models of the login are taken for known: listing them starts a CLI.
+MODELS_FRESH = 3600
 
 
 class _Stderr(deque[str]):
@@ -167,8 +172,7 @@ class ClaudeSession(Session):
             max_buffer_size=MESSAGE_BYTES,
             # Git signs the commits, so the CLI's own line, written by the model, would be a
             # second co-author.
-            env=(git_env(spec.coauthor) if spec.coauthor else {})
-            | ({MARK: spec.mark} if spec.mark else {}),
+            env=git_env(spec.coauthor, spec.acting) | ({MARK: spec.mark} if spec.mark else {}),
             settings=json.dumps({"attribution": {"commit": ""}}) if spec.coauthor else None,
             # A copy of each file before the agent changes it: what a rewind puts back.
             enable_file_checkpointing=True,
@@ -434,6 +438,9 @@ class ClaudeEngine(Engine):
         self._limits = Limits(
             lambda model: _ask_cli(lambda client: client.get_context_usage(), model)
         )
+        self._models: list[wire.ModelOption] = []
+        self._listed_at = 0.0
+        self._listing = asyncio.Lock()
 
     async def open(self, spec: SessionSpec) -> ClaudeSession:
         servers = (
@@ -454,7 +461,11 @@ class ClaudeEngine(Engine):
         )
 
     async def models(self) -> list[wire.ModelOption]:
-        return models(await _ask_cli(lambda client: client.get_server_info()))
+        async with self._listing:
+            if not self._models or monotonic() - self._listed_at > MODELS_FRESH:
+                self._models = models(await _ask_cli(lambda client: client.get_server_info()))
+                self._listed_at = monotonic()
+            return self._models
 
     async def spending(self, under: Path, asked_by: AskedBy = unnoted) -> list[wire.Spend]:
         return await asyncio.to_thread(self._transcripts.spending, under, asked_by)

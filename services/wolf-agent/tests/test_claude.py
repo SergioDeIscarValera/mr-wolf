@@ -689,6 +689,31 @@ async def test_a_session_cannot_go_back_before_a_prompt_it_never_had(
     assert [client.rewound for client in opened] == [[]]
 
 
+async def test_the_models_are_asked_for_once_an_hour_however_many_want_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = 0
+
+    async def ask(request: object) -> dict[str, Any]:
+        nonlocal asked
+        asked += 1
+        await asyncio.sleep(0)
+        # The first time the login offers none yet.
+        return {"models": [{"value": "opus"}] if asked > 1 else []}
+
+    now = 5000.0
+    monkeypatch.setattr(claude, "_ask_cli", ask)
+    monkeypatch.setattr(claude, "monotonic", lambda: now)
+    engine = ClaudeEngine()
+    assert await engine.models() == []
+    listed = await asyncio.gather(*(engine.models() for _ in range(5)))
+    assert [[model.id for model in one] for one in listed] == [["opus"]] * 5
+    assert asked == 2
+    now += claude.MODELS_FRESH + 1
+    await engine.models()
+    assert asked == 3
+
+
 @pytest.mark.live
 async def test_live_turn_on_the_local_login(tmp_path: Path) -> None:
     engine: Engine = ClaudeEngine()

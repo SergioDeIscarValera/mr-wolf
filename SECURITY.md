@@ -17,7 +17,7 @@ Several people can have a login of their own, and the web and the API keep the
 projects, chats and jobs of one from another. **That separates them, it does not
 shield them.** Every agent and every terminal runs as the same user of the
 machine, so whoever has a login can read every file that user can, those of the
-others included. They also share the Claude login, its limits and the browser of
+others included, and the GitHub login each one connects. They also share the Claude login, its limits and the browser of
 the server. Invite only people you would give a shell to.
 
 These are worth a report:

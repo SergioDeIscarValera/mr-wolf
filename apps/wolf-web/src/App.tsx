@@ -35,11 +35,13 @@ const AnalyticsView = late(() => {
   return import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView)
 })
 const HealthView = late(() => import('@/components/health/HealthView').then((module) => module.HealthView))
+const SettingsView = late(() => import('@/components/settings/SettingsView').then((module) => module.SettingsView))
 const BrowserView = late(() => import('@/components/BrowserView').then((module) => module.BrowserView))
 
 /** Asks for a board, and for what it shows, as the pointer reaches for its button. */
-function reach(board: 'analytics' | 'health') {
+function reach(board: Exclude<Board, 'jobs'>) {
   if (board === 'analytics') return AnalyticsView.warm()
+  if (board === 'settings') return SettingsView.warm()
   HealthView.warm()
   reachMachine()
 }
@@ -71,7 +73,7 @@ export default function App({ onLogout, person }: Props) {
     () => (offerable ? { onTake: () => void start().then((done) => done || setNoticing(true)), onLeave: leave } : undefined),
     [offerable, start, leave],
   )
-  // The list of jobs, the analytics or the health of the machine take the place of the chat while asked for.
+  // The list of jobs, the analytics, the health of the machine or its settings take the place of the chat while asked for.
   const [board, setBoard] = useState<Board>()
   // What stands beside the chat when wide and over it when narrow: the browser the selected
   // session works on, or its terminal.
@@ -138,7 +140,6 @@ export default function App({ onLogout, person }: Props) {
     setTerminal(false)
     setCommand(undefined)
     setDraft(undefined)
-    setMenu(false)
   }
   // What the last session was set to is what the next one starts on.
   const { model, effort, browser, choose } = useChoice(options)
@@ -175,9 +176,10 @@ export default function App({ onLogout, person }: Props) {
     },
     () => read('sessions'),
   )
-  const select = (id: string) => {
+  const select = (id?: string) => {
     moved()
     pick(id)
+    setMenu(false)
   }
   const close = (id: string) =>
     run(async () => {
@@ -202,8 +204,7 @@ export default function App({ onLogout, person }: Props) {
   const toggleTemporary = () =>
     leaving(() => {
       if (!temporary) return void open(null, select)
-      moved()
-      pick()
+      select()
     })
   /** A temporary chat is closed, and the notices stopped, while the person may still ask for it. */
   const logout = async (out: () => void) => {
@@ -344,6 +345,8 @@ export default function App({ onLogout, person }: Props) {
           <HealthView sessions={sessions} onSelect={select} />
         ) : board === 'analytics' ? (
           <AnalyticsView />
+        ) : board === 'settings' ? (
+          <SettingsView options={options} usage={usage} />
         ) : board === 'jobs' ? (
           <Jobs
             jobs={jobs}

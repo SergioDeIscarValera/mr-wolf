@@ -14,6 +14,8 @@ import termios
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
+from wolf_agent.coauthor import git_env
+
 log = logging.getLogger(__name__)
 # What a viewer who arrives later is shown of what the shell said before: its end.
 HISTORY = 256 * 1024
@@ -241,12 +243,15 @@ class Terminals:
     def available() -> bool:
         return shutil.which("setsid") is not None
 
-    async def open(self, session_id: str, cwd: Path) -> Shell:
+    async def open(self, session_id: str, cwd: Path, acting: Path | None = None) -> Shell:
+        """`acting` says who git acts for in it, as in the spec of an agent."""
         async with self._starting:
             shell = self._shells.get(session_id)
             if shell is None or not shell.alive:
                 shell = self._shells[session_id] = await Shell.start(
-                    self._program or login_shell(), cwd, self._env
+                    self._program or login_shell(),
+                    cwd,
+                    {**self._env, **git_env(acting=acting)},
                 )
             return shell
 
