@@ -12,6 +12,11 @@
 export type Email = string;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Allowance".
+ */
+export type Allowance = number;
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Bytes".
  */
 export type Bytes = number;
@@ -19,7 +24,7 @@ export type Bytes = number;
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Changed".
  */
-export type Changed = "projects" | "sessions" | "jobs" | "browser" | "people";
+export type Changed = "projects" | "sessions" | "jobs" | "browser" | "people" | "settings";
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Cores".
@@ -32,6 +37,16 @@ export type Cores = number;
 export type Share = number;
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Effort".
+ */
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Permissions".
+ */
+export type Permissions = "ask" | "auto";
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Topic".
  */
 export type Topic = "waiting" | "finished" | "jobs" | "machine";
@@ -40,11 +55,6 @@ export type Topic = "waiting" | "finished" | "jobs" | "machine";
  * via the `definition` "DiskRole".
  */
 export type DiskRole = "projects" | "data" | "temporary";
-/**
- * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
- * via the `definition` "Effort".
- */
-export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Event".
@@ -408,6 +418,62 @@ export interface CpuReading {
    */
   load: [number, number, number];
   temperature?: number | null;
+}
+/**
+ * What a `SettingsChange` changes, as it stands.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "DeploymentSettings".
+ */
+export interface DeploymentSettings {
+  limits: {
+    [k: string]: WindowLimit;
+  };
+  hears: SpeechAbility;
+  speaks: SpeechAbility;
+  model: string;
+  effort: Effort;
+  levels: Level[];
+  permissions: Permissions;
+  coauthor: boolean;
+  terminal: boolean;
+  browser: string;
+  idle_seconds: number;
+  changed: boolean;
+}
+/**
+ * The share of a usage window sessions may spend. With a head start it is earned evenly as
+ * the window goes by, that part of it being there from its first moment.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "WindowLimit".
+ */
+export interface WindowLimit {
+  limit: Allowance;
+  head_start?: Allowance | null;
+}
+/**
+ * Hearing or speaking: whether it is wanted, and how its model on this machine is.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "SpeechAbility".
+ */
+export interface SpeechAbility {
+  on: boolean;
+  state: "absent" | "fetching" | "ready" | "failed";
+  megabytes: number;
+  fetched: number;
+}
+/**
+ * A model and an effort under one plain name, for whoever does not want to pick both.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "Level".
+ */
+export interface Level {
+  name: "Low" | "Medium" | "High";
+  model: string;
+  effort: Effort;
 }
 /**
  * A browser that takes notices with its page closed: where they are pushed, the keys only
@@ -821,17 +887,6 @@ export interface Joining {
   password: NewPassword;
 }
 /**
- * A model and an effort under one plain name, for whoever does not want to pick both.
- *
- * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
- * via the `definition` "Level".
- */
-export interface Level {
-  name: string;
-  model: string;
-  effort: Effort;
-}
-/**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "Login".
  */
@@ -1086,6 +1141,28 @@ export interface SessionRequest {
   model?: string | null;
   effort?: Effort | null;
   browser?: string | null;
+}
+/**
+ * What the administrator sets of the deployment while it runs. A field left out, or a window,
+ * stays as it is.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "SettingsChange".
+ */
+export interface SettingsChange {
+  limits?: {
+    [k: string]: WindowLimit;
+  } | null;
+  hears?: boolean | null;
+  speaks?: boolean | null;
+  model?: string | null;
+  effort?: Effort | null;
+  levels?: Level[] | null;
+  permissions?: Permissions | null;
+  coauthor?: boolean | null;
+  terminal?: boolean | null;
+  browser?: string | null;
+  idle_seconds?: number | null;
 }
 /**
  * A project shared, and the invitation to hand over when the person is new here.

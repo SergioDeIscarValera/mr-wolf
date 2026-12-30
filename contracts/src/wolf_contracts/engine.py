@@ -192,6 +192,9 @@ class PromptTaken(Message):
 
 
 type Effort = Literal["low", "medium", "high", "xhigh", "max"]
+# `ask`: every tool the settings do not allow waits for the person. `auto`: the engine
+# judges each one itself, runs what it finds safe and asks about the rest.
+type Permissions = Literal["ask", "auto"]
 
 
 class ModelOption(Message):

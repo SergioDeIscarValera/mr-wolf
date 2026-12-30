@@ -3,13 +3,18 @@
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Protocol
 
-from wolf_contracts.engine import Command, Effort, Event, ModelOption, Spend, UsageReported
+from wolf_contracts.engine import (
+    Command,
+    Effort,
+    Event,
+    ModelOption,
+    Permissions,
+    Spend,
+    UsageReported,
+)
 
-# `ask`: every tool the settings do not allow waits for the person. `auto`: the engine
-# judges each one itself, runs what it finds safe and asks about the rest.
-type Permissions = Literal["ask", "auto"]
 # The variable every process an engine starts for a session carries, set to the session's mark:
 # what it leaves running can be found when the session goes.
 MARK = "WOLF_SESSION"
