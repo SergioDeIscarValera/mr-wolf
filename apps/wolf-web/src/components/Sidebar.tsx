@@ -60,7 +60,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
   // A project shows its sessions unless it was folded, and hides an empty list unless unfolded.
   const [toggled, setToggled] = useStored<Record<string, boolean>>('wolf.sidebar.projects', {})
   const [asking, setAsking] = useState<Asking>()
-  const { me, admin } = usePeople()
+  const { me } = usePeople()
   const [account, setAccount] = useState(false)
   const [sharing, setSharing] = useState<string>()
   const shared = projects.find(({ name }) => name === sharing)
@@ -258,15 +258,13 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
       </ul>
       <div className="border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <FootRow icon={on.noticed ? 'notifications' : 'notifications_off'} label={t('notices.title')} onClick={on.onNotices} />
-        {admin && (
-          <FootRow
-            icon="settings"
-            label={t('settings.title')}
-            current={board === 'settings'}
-            onReach={() => onReach('settings')}
-            onClick={() => onBoard('settings')}
-          />
-        )}
+        <FootRow
+          icon="settings"
+          label={t('settings.title')}
+          current={board === 'settings'}
+          onReach={() => onReach('settings')}
+          onClick={() => onBoard('settings')}
+        />
         {me && <FootRow icon="account_circle" label={nameOf(me)} hint={t('people.account')} onClick={() => setAccount(true)} />}
         {on.onLogout && <FootRow icon="logout" label={t('app.logout')} onClick={on.onLogout} />}
       </div>

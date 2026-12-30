@@ -48,6 +48,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   held = SETTINGS
   sent.mockClear()
+  vi.spyOn(api, 'github').mockResolvedValue({ state: 'disconnected' })
   vi.spyOn(api, 'settings').mockImplementation(async () => held)
   vi.spyOn(api, 'changeSettings').mockImplementation(async (change: SettingsChange) => {
     sent(change)
@@ -187,6 +188,6 @@ test('what is of the deployment is neither shown nor asked for to whoever does n
       <SettingsView usage={USAGE} />
     </Crew>,
   )
-  expect(screen.queryByRole('region')).toBeNull()
+  expect(screen.getAllByRole('region').map((one) => one.getAttribute('aria-label'))).toEqual(['GitHub'])
   expect(api.settings).not.toHaveBeenCalled()
 })
