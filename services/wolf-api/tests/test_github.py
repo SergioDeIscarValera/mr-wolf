@@ -4,16 +4,28 @@ import asyncio
 import os
 import shutil
 import subprocess
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from wolf_agent.coauthor import git_env
+from wolf_agent.engine import SessionSpec
+from wolf_agent.fake import FakeEngine
+from wolf_agent.guarded import GuardedEngine
+from wolf_agent.usage import UsageGuard
+from wolf_api.app import create_app
+from wolf_api.auth import hash_password
 from wolf_api.people.accounts import People
 from wolf_api.people.database import connect
 from wolf_api.people.github import GitHub
+from wolf_api.sessions import LiveSession
+from wolf_api.settings import Settings
 from wolf_contracts.api import Joining
-from wolf_contracts.engine import ADMIN
+from wolf_contracts.engine import ADMIN, Prompt, PromptTaken, TurnFinished
 
 # A line from the film, not a secret.
 PASSWORD = "royale with cheese"  # noqa: S105
@@ -162,3 +174,100 @@ async def test_a_login_refused_or_given_up_leaves_the_one_before(
         await github.connect(mia)
     await github.forget(mia)
     assert github.account(mia).state == "disconnected"
+
+
+async def test_a_prompt_that_waits_changes_who_it_is_only_once_taken(
+    github: GitHub, people: People, tmp_path: Path
+) -> None:
+    mia, jules = joined(people), joined(people, "Jules")
+    engine = FakeEngine()
+    session = LiveSession("car", SessionSpec(cwd=tmp_path), engine.open)
+    session.github = github
+    acting = github.of(session.id)
+    await session.send(Prompt(text="Clean the car.", author=mia))
+    assert engine.opened[-1][0].acting == acting
+    await session.send(Prompt(text="And the garage.", author=jules))
+    assert author(acting).startswith("Mia ")
+    [waiting] = session._queued
+    taken = asyncio.Event()
+    session.hearing = lambda _session, entry: taken.set() if entry.type == "turn.finished" else None
+    for event in (PromptTaken(prompt_id=waiting), TurnFinished(outcome="completed")):
+        engine.session.queue.put_nowait(event)
+    await asyncio.wait_for(taken.wait(), 5)
+    assert author(acting).startswith("Jules ")
+
+
+@pytest.fixture
+def admin(desk: Path, engine: FakeEngine, tmp_path: Path) -> Iterator[TestClient]:
+    (tmp_path / "projects" / "car").mkdir(parents=True)
+    settings = Settings(
+        projects_root=tmp_path / "projects",
+        data_dir=tmp_path / "data",
+        password_hash=hash_password(PASSWORD),
+        secret="pretty please",  # noqa: S106
+    )
+    guarded = GuardedEngine(engine, UsageGuard(limits={"five_hour": 0.8}))
+    with TestClient(create_app(guarded, settings)) as running:
+        running.post("/login", json={"password": PASSWORD})
+        running.patch("/me", json={"name": "Winston", "email": "wolf@example.com"})
+        yield running
+
+
+@pytest.fixture
+def mia(admin: TestClient) -> TestClient:
+    hers = TestClient(admin.app)
+    hers.portal = admin.portal
+    token = admin.post("/people", json={"email": "mia@example.com"}).json()["token"]
+    joining = {"token": token, "name": "Mia", "password": PASSWORD}
+    assert hers.post("/join", json=joining).status_code == 200
+    return hers
+
+
+def wolf(client: TestClient) -> GitHub:
+    app: Any = client.app
+    github: GitHub = app.state.context.github
+    return github
+
+
+def until(done: Callable[[], bool]) -> None:
+    limit = time.monotonic() + 10
+    while not done():
+        assert time.monotonic() < limit
+        time.sleep(0.02)
+
+
+def test_each_person_connects_their_own_from_the_web(
+    admin: TestClient, mia: TestClient, desk: Path
+) -> None:
+    def state(who: TestClient) -> Any:
+        return who.get("/me/github").json()["state"]
+
+    begun = mia.post("/me/github")
+    assert begun.status_code == 201
+    assert begun.json()["code"] == "ABCD-1234"
+    assert begun.json()["address"] == "https://github.com/login/device"
+    assert (state(mia), state(admin)) == ("connecting", "disconnected")
+    (desk / "typed").write_text("yes")
+    until(lambda: state(mia) == "connected")
+    assert state(admin) == "disconnected"
+    assert mia.delete("/me/github").status_code == 204
+    assert state(mia) == "disconnected"
+
+
+def test_a_server_without_the_cli_says_so(mia: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", "/nowhere")
+    assert mia.get("/me/github").json()["state"] == "unavailable"
+    assert mia.post("/me/github").json()["code"] == "no_github_cli"
+
+
+def test_a_terminal_is_of_whoever_opens_it_and_goes_with_its_session(
+    admin: TestClient, mia: TestClient
+) -> None:
+    mine = admin.post("/sessions", json={"project": "car"}).json()["id"]
+    admin.post("/projects/car/members", json={"email": "mia@example.com"})
+    link = wolf(admin).of(f"{mine}-terminal")
+    with mia.websocket_connect(f"/sessions/{mine}/terminal"):
+        until(link.is_symlink)
+        assert "Mia" in (link / "gitconfig").read_text()
+    assert admin.delete(f"/sessions/{mine}").status_code < 300
+    assert not link.is_symlink()

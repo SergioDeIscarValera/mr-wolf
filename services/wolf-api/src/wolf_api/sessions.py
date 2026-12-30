@@ -28,6 +28,7 @@ from wolf_api import leftovers
 from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.journal import Journal
+from wolf_api.people.github import GitHub
 from wolf_api.people.introductions import Introduced, Introductions
 from wolf_api.people.sharing import Sharing
 from wolf_api.recall import Recalled
@@ -217,6 +218,8 @@ class LiveSession:
         # What says who a person is, for the agent to know who it works for.
         self.introductions: Introductions | None = None
         self._introduced = Introduced()
+        # Whom it acts for in git.
+        self.github: GitHub | None = None
         # The job that opened it, by name, and where the jobs are once it is among the sessions.
         self.job = job
         self.archived = archived
@@ -236,8 +239,8 @@ class LiveSession:
         self._waits: set[str] = set()
         # The tasks the agent left running beside its turns: they end with its engine.
         self._tasks: set[str] = set()
-        # The prompts that wait behind the work for the engine to take them in, by id.
-        self._queued: set[str] = set()
+        # Who said each prompt that waits behind the work for the engine to take it in, by its id.
+        self._queued: dict[str, str] = {}
         self.jobs: Jobs | None = None
         self.state: Literal["idle", "busy", "closed"] = "idle"
         self.journal = journal
@@ -288,7 +291,8 @@ class LiveSession:
     async def connect(self) -> None:
         """Starts the engine session, picking up where the last one of this session left off."""
         resume, rewind = self._resumes or self.spec.resume, self._rewind
-        spec = replace(self.spec, resume=resume, mark=self.id, rewind=rewind)
+        acting = self.github.of(self.id) if self.github else None
+        spec = replace(self.spec, resume=resume, mark=self.id, rewind=rewind, acting=acting)
         self._session = await self._opener(spec)
         self._collecting = asyncio.create_task(self._collect(self._session))
         if rewind is not None:
@@ -584,11 +588,13 @@ class LiveSession:
                 if not queued:
                     # The person speaks: whatever this turn says is for them, not for a session.
                     self._owes = None
+            author = command.author or self.owner
             if queued:
-                self._queued.add(command.id)
+                self._queued[command.id] = author
             else:
+                self._act_for(author)
                 await self._start()
-            self.author = command.author or self.owner
+            self.author = author
             await self._record(kept)
         if isinstance(command, PermissionAnswer | QuestionAnswer):
             self._waits.discard(command.request_id)
@@ -598,6 +604,10 @@ class LiveSession:
                 # Part of the transcript: every reader sees what was chosen.
                 await self._record(command)
             await self._session.send(command)
+
+    def _act_for(self, person: str) -> None:
+        if self.github is not None:
+            self.github.act(self.id, person)
 
     def introduction(self, person: str) -> str:
         """Who a person is, in words for the agent: only their name once it knows the rest.
@@ -879,7 +889,7 @@ class LiveSession:
                 if event.prompt_id not in self._queued:
                     # A prompt that started a turn of its own: that turn is already known.
                     continue
-                self._queued.discard(event.prompt_id)
+                self._act_for(self._queued.pop(event.prompt_id))
             # What a sub-agent says is said to its agent, in a turn of its own or after one.
             own = isinstance(event, Text | ToolCall) and event.parent is None
             if own and isinstance(event, Text) and self._owes is not None:
@@ -911,7 +921,7 @@ class LiveSession:
         self._session = self._collecting = None
         if self.working:
             self.state = "idle"
-            dropped, self._queued = sorted(self._queued), set()
+            dropped, self._queued = sorted(self._queued), {}
             end = TurnFinished(
                 outcome="failed", detail="The agent stopped before it finished.", dropped=dropped
             )

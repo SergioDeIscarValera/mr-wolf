@@ -3,6 +3,7 @@
 import logging
 
 from wolf_api.context import Context
+from wolf_api.people.github import typed_in
 from wolf_api.sessions import LiveSession
 
 log = logging.getLogger(__name__)
@@ -16,6 +17,9 @@ async def close(wolf: Context, session_id: str) -> None:
     await session.end()
     if wolf.terminals is not None:
         await wolf.terminals.close(session_id)
+    if wolf.github is not None:
+        wolf.github.leave(session_id)
+        wolf.github.leave(typed_in(session_id))
     if session.project is None:
         await wolf.workspaces.erase(session.spec.cwd)
 

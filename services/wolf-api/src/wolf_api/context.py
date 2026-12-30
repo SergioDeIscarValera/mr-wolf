@@ -18,6 +18,7 @@ from wolf_api.errors import ApiError
 from wolf_api.jobs import Jobs
 from wolf_api.machine.watch import Watch
 from wolf_api.people.accounts import People
+from wolf_api.people.github import GitHub
 from wolf_api.people.logins import UNAUTHENTICATED, Logins
 from wolf_api.people.sharing import Sharing
 from wolf_api.preferences import Preferences
@@ -53,6 +54,8 @@ class Context:
     browser: ManagedBrowser | None = None
     # The terminals of the sessions, where the machine can have them.
     shells: Terminals | None = None
+    # The accounts of GitHub of the people, when there is a directory to keep them in.
+    github: GitHub | None = None
     archive: Archive = field(default_factory=Archive)
     door: auth.Door = field(default_factory=auth.Door)
 
