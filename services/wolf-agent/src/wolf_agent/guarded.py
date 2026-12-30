@@ -5,18 +5,21 @@ import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from wolf_agent.engine import AskedBy, Engine, Session, SessionSpec, unnoted
+from wolf_agent.engine import AskedBy, CallSpec, Engine, Session, SessionSpec, unnoted
 from wolf_agent.usage import UsageGuard
 from wolf_contracts import engine as wire
 
 log = logging.getLogger(__name__)
 # A reading this recent is good enough to let a prompt through: the turns report their own.
 PROMPT_FRESH = 30
+# In a call a measurement would be heard as a silence, and what it could still spend is little.
+CALL_FRESH = 300
 
 
 class GuardedSession(Session):
-    def __init__(self, inner: Session, engine: GuardedEngine) -> None:
-        self._inner, self._engine = inner, engine
+    def __init__(self, inner: Session, engine: GuardedEngine, fresh: float) -> None:
+        """`fresh`: how old, in seconds, a reading may be to let a prompt through."""
+        self._inner, self._engine, self._fresh = inner, engine, fresh
         self._events: asyncio.Queue[wire.Event | None] = asyncio.Queue()
         self.busy = False
         self._relay = asyncio.create_task(self._forward())
@@ -27,7 +30,7 @@ class GuardedSession(Session):
 
     async def send(self, command: wire.Command) -> None:
         if isinstance(command, wire.Prompt):
-            if reason := await self._engine.refusal():
+            if reason := await self._engine.refusal(self._fresh):
                 self._events.put_nowait(wire.TurnFinished(outcome="refused", detail=reason))
                 return
             self.busy = True
@@ -53,9 +56,18 @@ class GuardedEngine(Engine):
         self._inner, self.guard = inner, guard
         self.sessions: set[GuardedSession] = set()
         self._measuring = asyncio.Lock()
+        self._ahead: asyncio.Task[None] | None = None
 
     async def open(self, spec: SessionSpec) -> GuardedSession:
-        session = GuardedSession(await self._inner.open(spec), self)
+        return self._guarded(await self._inner.open(spec), PROMPT_FRESH)
+
+    async def call(self, spec: CallSpec) -> GuardedSession:
+        # Ahead of the first prompt, which would wait for it: the greeting is being heard.
+        self._ahead = asyncio.create_task(self.measure(fresh=CALL_FRESH))
+        return self._guarded(await self._inner.call(spec), CALL_FRESH)
+
+    def _guarded(self, inner: Session, fresh: float) -> GuardedSession:
+        session = GuardedSession(inner, self, fresh)
         self.sessions.add(session)
         return session
 
@@ -71,8 +83,8 @@ class GuardedEngine(Engine):
     async def forget(self, cwd: Path) -> None:
         await self._inner.forget(cwd)
 
-    async def refusal(self) -> str | None:
-        await self.measure(fresh=PROMPT_FRESH)
+    async def refusal(self, fresh: float = PROMPT_FRESH) -> str | None:
+        await self.measure(fresh=fresh)
         return self.guard.refusal()
 
     async def watch(self, every: float) -> None:
