@@ -109,6 +109,15 @@ def browser_for(settings: Settings, name: str | None) -> Browser | None:
     return Browser(wanted, known[wanted])
 
 
+def _instructions(settings: Settings, browser: Browser | None, temporary: bool) -> str:
+    notes = (
+        TERMINAL if settings.terminal else "",
+        browser_note(browser) if browser else "",
+        TEMPORARY if temporary else "",
+    )
+    return WOLFE + "".join(notes)
+
+
 def spec_for(
     settings: Settings, request: SessionRequest, workspace: Path | None = None
 ) -> SessionSpec:
@@ -117,15 +126,10 @@ def spec_for(
     if directory is None:
         raise ApiError(404, "project_not_found", f"No project {request.project}.")
     browser = browser_for(settings, request.browser)
-    notes = (
-        TERMINAL if settings.terminal else "",
-        browser_note(browser) if browser else "",
-        TEMPORARY if request.project is None else "",
-    )
     return SessionSpec(
         cwd=directory,
         resume=request.resume,
-        instructions=WOLFE + "".join(notes),
+        instructions=_instructions(settings, browser, request.project is None),
         model=request.model or settings.model,
         effort=request.effort or settings.effort,
         browser=browser,
@@ -673,6 +677,18 @@ class LiveSession:
                 self.journal.describe(self.info)
             await self.rest(after=0, quiet=False)
         await self._record()
+
+    async def follow(self, settings: Settings) -> None:
+        """Takes what the deployment sets of every session, and keeps what was chosen for this
+        one: from its next turn when it is idle, and once its engine rests when it is not."""
+        self.spec = replace(
+            self.spec,
+            instructions=_instructions(settings, self.spec.browser, self.project is None),
+            permissions=settings.permissions,
+            terminal=settings.terminal,
+            coauthor=settings.coauthor,
+        )
+        await self.rest(after=0)
 
     def _peers(self) -> list[LiveSession]:
         """The other sessions its owner sees: an agent finds no more than its person would."""

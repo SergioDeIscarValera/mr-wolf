@@ -135,9 +135,7 @@ def create_app(
         browser = ManagedBrowser(settings.browser_command, profile)
     if browser is not None:
         browser.changed = lambda: changes.tell("browser")
-    if not settings.terminal:
-        terminals = None
-    elif terminals is None and Terminals.available():
+    if terminals is None and Terminals.available():
         terminals = Terminals()
     elif terminals is None:
         log.warning("no terminal for the sessions: this machine has no setsid")
