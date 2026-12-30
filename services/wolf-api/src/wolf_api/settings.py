@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import get_args
 
 from wolf_agent.usage import HEAD_STARTS, LIMITS
+from wolf_api.auth import cookie_of
 from wolf_contracts.api import Level
 from wolf_contracts.engine import Effort, Permissions
 
@@ -27,6 +28,8 @@ LEVELS = (
 @dataclass(frozen=True)
 class Settings:
     projects_root: Path
+    # What `./wolf` calls the deployment, for a machine that runs more than one.
+    name: str = "wolf"
     limits: Mapping[str, float] = field(default_factory=lambda: LIMITS)
     usage_check_seconds: float = 300
     # The windows whose limit is earned as they go by, and the part there is from the start.
@@ -71,6 +74,10 @@ class Settings:
         return self.browser or next(iter(self.browsers or {}), "")
 
     @property
+    def cookie(self) -> str:
+        return cookie_of(self.name)
+
+    @property
     def login(self) -> bool:
         return bool(self.password_hash)
 
@@ -80,6 +87,7 @@ class Settings:
         voice = _switch("WOLF_VOICE", env.get("WOLF_VOICE") or "off")
         return cls(
             projects_root=Path(env["WOLF_PROJECTS_ROOT"]).expanduser().resolve(),
+            name=env.get("WOLF_NAME") or "wolf",
             limits=_shares(limits) if limits else LIMITS,
             head_starts=_head_starts(env["WOLF_PACED"]) if "WOLF_PACED" in env else HEAD_STARTS,
             usage_check_seconds=float(env.get("WOLF_USAGE_CHECK_SECONDS", 300)),

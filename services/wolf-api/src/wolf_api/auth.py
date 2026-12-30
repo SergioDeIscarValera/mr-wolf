@@ -7,10 +7,15 @@ import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
-COOKIE = "wolf_session"
 LIFETIME = 30 * 24 * 3600
 # For how long a pass that `./wolf` signs for itself is good: one request.
 PASS_LIFETIME = 60
+
+
+def cookie_of(deployment: str) -> str:
+    """A browser keeps one cookie of a name for a machine, whatever the port: with a name of its
+    own, logging in to one deployment does not log anybody out of the one beside it."""
+    return f"{deployment}_session"
 
 
 def _derive(password: str, salt: bytes) -> bytes:

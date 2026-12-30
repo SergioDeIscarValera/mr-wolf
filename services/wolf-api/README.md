@@ -136,6 +136,7 @@ starting again, and what opens it to others.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `WOLF_PROJECTS_ROOT` | required | The directory whose children are the projects; `~` is the home |
+| `WOLF_NAME` | `wolf` | What the deployment is called. Its login cookie is called after it |
 | `WOLF_LIMITS` | `five_hour=0.8,seven_day=0.5` | The share of each usage window sessions may spend |
 | `WOLF_PACED` | `seven_day` | The windows whose limit is earned as they go by: a seventh from the reset, a day of a week, and the rest evenly. Empty paces none |
 | `WOLF_USAGE_CHECK_SECONDS` | `300` | How often the usage is measured while turns run |
@@ -411,12 +412,16 @@ is gone is forgotten. The key and the devices are in `devices.json` under
 
 ## Login
 
-Passwords are kept as scrypt hashes. A right one sets `wolf_session`, a cookie
+Passwords are kept as scrypt hashes. A right one sets `<name>_session`, a cookie
 scripts cannot read and other sites cannot send: a random token, good for 30
 days, of which only the digest is kept. HTTP routes answer `unauthenticated`
 (401) without it and the streams close with code 4401. Closing a login ends its
 streams at once. Five wrong passwords for one person in a minute
 close the login to them for that minute, with `too_many_attempts` (429).
+
+A browser does not tell the ports of a machine apart when it keeps a cookie, so it
+is called after the `WOLF_NAME` of the deployment: two on one machine keep a login
+each. With no name it is `wolf_session`.
 
 The administrator's password comes from `WOLF_PASSWORD_HASH`. When it is not the
 one of the last start, their logins are closed.
