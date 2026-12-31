@@ -4,6 +4,18 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.29.1 (2026-12-31)
+
+Git is quicker inside a session, and an open settings page keeps up with the others.
+
+- **Commits, branches and rebases cost less.** What Mr. Wolf adds to git to sign as
+  co-author started four programs for each hook, and now starts one. A commit went from 91
+  to 28 ms, and a rebase of five commits from 955 to 258 ms.
+- **`git init` says nothing it should not.** It printed "not a git repository" twice in a
+  session, though the repository was made, and it skipped the hooks of a template.
+- **The settings are the same on every screen.** A page that had them open shows a change
+  made on another one, without a reload, and so does a phone that was locked meanwhile.
+
 ## v0.29.0 (2026-12-30)
 
 Call a project and talk to it, set the server from the web, and let each person work with
