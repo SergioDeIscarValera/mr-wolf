@@ -2907,6 +2907,12 @@ async def test_screen_the_administrator_sets_the_deployment_with_a_finger_and_it
         shown = await screen.js(f"Number({top}.getAttribute('aria-valuenow'))")
         assert shown == round(kept["limit"] * 100)
 
+        # Set from another page, it shows on this one.
+        aloud = "by('[role=switch]', 'Read aloud')"
+        assert await screen.js(f"{aloud}.ariaChecked") == "false"
+        await stage.http.patch("/api/settings", json={"speaks": True})
+        await screen.until(f"{aloud}.ariaChecked === 'true'")
+
 
 async def test_screen_a_person_connects_their_github_with_a_finger(
     tmp_path: Path, desk: Path

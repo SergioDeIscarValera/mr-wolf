@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SessionInfo } from '@/contracts.gen'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { api } from '@/lib/api'
+import { told } from '@/lib/settings/told'
 
 type Socket = { onopen?: () => void; onmessage?: (message: { data: string }) => void; onclose?: () => void; close: () => void }
 let sockets: Socket[]
@@ -54,12 +55,17 @@ test('after the connection drops it listens again and reads what it may have mis
   const { result } = renderHook(() => useWorkspace())
   await waitFor(() => expect(result.current.projects).toHaveLength(1))
   vi.mocked(api.jobs).mockResolvedValue([{ id: 'j1', name: 'Morning', project: 'car', prompt: 'Check.', schedule: '0 9 * * *' }])
+  const heard = vi.fn()
+  told.addEventListener('change', heard, { once: true })
 
   act(() => sockets[0].onclose?.())
   await act(() => vi.advanceTimersByTimeAsync(1000))
   expect(sockets).toHaveLength(2)
   act(() => sockets[1].onopen?.())
   await waitFor(() => expect(result.current.jobs).toHaveLength(1))
+  await waitFor(() => expect(api.options).toHaveBeenCalledTimes(2))
+  expect(api.usage).toHaveBeenCalledTimes(2)
+  expect(heard).toHaveBeenCalledOnce()
   vi.useRealTimers()
 })
 
