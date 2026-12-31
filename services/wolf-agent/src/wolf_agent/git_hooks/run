@@ -3,7 +3,9 @@
 # as it would without this directory; prepare-commit-msg then adds the session's co-author.
 hook=$(basename "$0")
 here=$(cd "$(dirname "$0")" && pwd -P)
-own=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || own="$(git rev-parse --git-common-dir)/hooks"
+# While `git init` makes a repository there is none to ask about yet: only GIT_DIR names it.
+own=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) ||
+    own="$(git rev-parse --git-common-dir 2>/dev/null || echo "${GIT_DIR:-.git}")/hooks"
 if [ ! -x "$own/$hook" ] || [ "$(cd "$own" && pwd -P)" = "$here" ]; then
     own=
 fi

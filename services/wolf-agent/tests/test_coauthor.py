@@ -91,6 +91,14 @@ def test_hooks_kept_where_the_repository_points_run_with_their_arguments_and_inp
     assert "refs/heads/main" in (tmp_path / "pushed").read_text()
 
 
+def test_a_repository_being_made_runs_the_hooks_of_its_template(tmp_path: Path) -> None:
+    ran = tmp_path / "ran"
+    hook(tmp_path / "template" / "hooks", "reference-transaction", f'echo "$1" >> {ran}')
+    made = git(None, "init", "-q", f"--template={tmp_path / 'template'}", str(tmp_path / "car"))
+    assert (made.returncode, made.stderr) == (0, "")
+    assert ran.read_text().split() == ["prepared", "committed"]
+
+
 def acting_for(directory: Path, name: str) -> None:
     directory.mkdir()
     (directory / "gitconfig").write_text(f"[user]\n\tname = {name}\n\temail = {name}@example.com\n")
