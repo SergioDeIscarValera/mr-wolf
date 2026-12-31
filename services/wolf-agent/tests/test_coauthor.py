@@ -99,6 +99,17 @@ def test_a_repository_being_made_runs_the_hooks_of_its_template(tmp_path: Path) 
     assert "committed" in ran.read_text().split()
 
 
+def test_a_repository_being_made_runs_the_hooks_kept_for_every_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran = tmp_path / "ran"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    git(None, "config", "--global", "core.hooksPath", "~/hooks")
+    hook(tmp_path / "hooks", "reference-transaction", f'echo "$1" >> {ran}')
+    git(None, "init", "-q", str(tmp_path / "car"))
+    assert "committed" in ran.read_text().split()
+
+
 def acting_for(directory: Path, name: str) -> None:
     directory.mkdir()
     (directory / "gitconfig").write_text(f"[user]\n\tname = {name}\n\temail = {name}@example.com\n")
