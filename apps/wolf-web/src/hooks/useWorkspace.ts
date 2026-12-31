@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BrowserStatus, Change, Job, Options, Person, Project, SessionInfo, UsageStatus } from '@/contracts.gen'
 import { api } from '@/lib/api'
+import { tell } from '@/lib/settings/told'
+import { unchanged } from '@/lib/unchanged'
 
 // Nothing waits on this timer but the usage: every list is read again when the API says it changed.
 const REFRESH_MS = 30_000
 const RETRY_MS = 1000
-
-/** The value already held when the new one says the same: nothing is drawn again for it. */
-const unchanged =
-  <T,>(next: T) =>
-  (held: T) =>
-    JSON.stringify(held) === JSON.stringify(next) ? held : next
 
 /**
  * The projects, the sessions, the jobs, the usage and whether the browser of the server is
@@ -39,6 +35,7 @@ export function useWorkspace() {
     if (what === 'jobs') setJobs(unchanged(await api.jobs()))
     if (what === 'people') setPeople(unchanged(await api.people()))
     if (what === 'settings') {
+      tell()
       setOptions(unchanged<Options | undefined>(await api.options()))
       setUsage(unchanged<UsageStatus | undefined>(await api.usage()))
     }
@@ -91,7 +88,11 @@ export function useWorkspace() {
       socket.onopen = () => {
         read('browser').catch(() => {})
         read('people').catch(() => {})
-        if (dropped) void refresh()
+        if (dropped) {
+          optioned.current = false
+          tell()
+          void refresh()
+        }
       }
       socket.onmessage = (message) => {
         const { changed } = JSON.parse(message.data) as Change
