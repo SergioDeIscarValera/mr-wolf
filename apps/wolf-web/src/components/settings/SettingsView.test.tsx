@@ -5,6 +5,7 @@ import { SettingsView } from '@/components/settings/SettingsView'
 import type { DeploymentSettings, Options, SettingsChange, UsageStatus } from '@/contracts.gen'
 import { Crew } from '@/hooks/usePeople'
 import { api } from '@/lib/api'
+import { tell } from '@/lib/settings/told'
 
 const SETTINGS: DeploymentSettings = {
   limits: { five_hour: { limit: 0.8 }, seven_day: { limit: 0.7, head_start: 0.2 } },
@@ -125,6 +126,23 @@ test('a speech model is followed as it arrives, and tried again when it does not
   const asked = vi.mocked(api.settings).mock.calls.length
   await act(() => vi.advanceTimersByTimeAsync(5000))
   expect(api.settings).toHaveBeenCalledTimes(asked)
+})
+
+test('what is set from another page shows once it is told, and what went wrong on this one stays', async () => {
+  const user = userEvent.setup()
+  vi.mocked(api.changeSettings).mockRejectedValueOnce(new Error('No room.'))
+  const { unmount } = render(<SettingsView usage={USAGE} />)
+  const aloud = await screen.findByRole('switch', { name: 'Read aloud' })
+  await user.click(aloud)
+  await screen.findByText('No room.')
+  held = { ...SETTINGS, speaks: { ...SETTINGS.speaks, on: false } }
+  act(() => void tell())
+  await waitFor(() => expect(aloud.ariaChecked).toBe('false'))
+  expect(screen.getByText('No room.')).toBeTruthy()
+
+  unmount()
+  tell()
+  expect(api.settings).toHaveBeenCalledTimes(2)
 })
 
 test('the terminals are turned off only once the person says so again', async () => {
