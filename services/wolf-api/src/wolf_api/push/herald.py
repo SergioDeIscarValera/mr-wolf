@@ -11,6 +11,7 @@ from typing import Any
 from wolf_api.people.sharing import Sharing
 from wolf_api.push.devices import Devices
 from wolf_api.push.post import Post, deliver, over_https
+from wolf_api.saying import shortened, wanted
 from wolf_api.sessions import Entry, LiveSession
 from wolf_contracts.api import Device, Notice, Topic
 from wolf_contracts.engine import (
@@ -22,26 +23,10 @@ from wolf_contracts.engine import (
     TurnFinished,
 )
 
-# As much as a phone shows of a notice, and well under what a push may carry.
-SHORT = 240
-MARKS = str.maketrans("", "", "*`#>")
 # How often the disk is looked at, in seconds; how full it is told of, and told of again only
 # after it was under the second.
 DISK_EVERY = 600
 DISK_FULL, DISK_CALM = 0.9, 0.85
-
-
-def shortened(text: str) -> str:
-    """The start of what was said, with no marks of Markdown, cut at a word."""
-    plain = " ".join(text.translate(MARKS).split())
-    return plain if len(plain) <= SHORT else plain[:SHORT].rsplit(" ", 1)[0] + "…"
-
-
-def _wanted(request: PermissionRequest) -> str:
-    """What a tool asks leave for: the first thing it was given, a command or a file."""
-    given: dict[str, Any] = request.input
-    first = next((value for value in given.values() if isinstance(value, str)), "")
-    return f"{request.tool}: {first}" if first else request.tool
 
 
 @dataclass
@@ -79,7 +64,7 @@ class Herald:
         elif isinstance(entry, QuestionRequest):
             self._news(session, "waiting", "question", entry.questions[0].question)
         elif isinstance(entry, PermissionRequest):
-            self._news(session, "waiting", "permission", _wanted(entry))
+            self._news(session, "waiting", "permission", wanted(entry))
         elif isinstance(entry, TurnFinished):
             self._ended(session, entry, self._turns.pop(session.id))
 

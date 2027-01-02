@@ -14,7 +14,7 @@ from wolf_api.people.introductions import Introductions
 from wolf_api.people.sharing import Sharing
 from wolf_api.sessions import Entry, LiveSession, Opener, spec_for
 from wolf_api.settings import Settings
-from wolf_contracts.api import SessionRequest
+from wolf_contracts.api import Changed, SessionRequest
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ class SessionRegistry(Protocol):
     # Whom each acts for in git.
     github: GitHub | None
     # Who is told when a session comes, goes or changes.
-    changes: Changes | None
+    changes: Changes[Changed] | None
     # What every session awaits before a turn.
     waking: Callable[[LiveSession], Awaitable[None]] | None
     # What is handed each thing any session records.
@@ -53,7 +53,7 @@ class MemoryRegistry(SessionRegistry):
         self.sharing: Sharing | None = None
         self.introductions: Introductions | None = None
         self.github: GitHub | None = None
-        self.changes: Changes | None = None
+        self.changes: Changes[Changed] | None = None
         self.waking: Callable[[LiveSession], Awaitable[None]] | None = None
         self.hearing: Callable[[LiveSession, Entry], None] | None = None
 

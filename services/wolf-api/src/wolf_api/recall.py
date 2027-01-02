@@ -2,7 +2,8 @@
 
 from collections.abc import Iterable
 
-from wolf_contracts.api import Frame, Rewound
+from wolf_api.saying import gist
+from wolf_contracts.api import Frame, Rewound, SaidKind
 from wolf_contracts.engine import (
     MediaShared,
     Prompt,
@@ -23,6 +24,7 @@ class Recalled:
         # What each media is as its JSON, which takes less than the object, by its id.
         self.media: dict[str, str] = {}
         self.first_prompt: str | None = None
+        self.last: tuple[SaidKind, str] | None = None
         # The engine session the conversation goes on in: the last one started, or the one of a
         # version brought back after it.
         self.resumes: str | None = None
@@ -40,6 +42,7 @@ class Recalled:
 
     def _add(self, frame: Frame) -> None:
         event = frame.event
+        self.last = gist(event) or self.last
         if isinstance(event, Prompt | ToolResult | MediaShared):
             self.media |= {media.id: media.model_dump_json() for media in event.media if media.id}
         match event:

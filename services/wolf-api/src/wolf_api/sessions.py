@@ -32,12 +32,15 @@ from wolf_api.people.github import GitHub
 from wolf_api.people.introductions import Introduced, Introductions
 from wolf_api.people.sharing import Sharing
 from wolf_api.recall import Recalled
+from wolf_api.saying import gist, shortened
 from wolf_api.scratch import Scratch
 from wolf_api.settings import Settings
 from wolf_contracts.api import (
     Frame,
+    LastSaid,
     RewindRequest,
     Rewound,
+    SaidKind,
     SessionInfo,
     SessionRequest,
     VersionRequest,
@@ -277,6 +280,8 @@ class LiveSession:
         self._known = recalled.media
         # The name a person gave it, or else how its first prompt starts.
         self.title = title or _title(recalled.first_prompt)
+        self.last: LastSaid | None = None
+        self._note(recalled.last)
         # The engine session the next engine picks up from.
         self._resumes = recalled.resumes
         # Each time the conversation went back, in order.
@@ -929,6 +934,11 @@ class LiveSession:
             await self._after(end)
         self.tell()
 
+    def _note(self, said: tuple[SaidKind, str] | None) -> None:
+        if said is not None:
+            kind, text = said
+            self.last = LastSaid(session=self.id, kind=kind, text=shortened(text))
+
     async def _record(self, entry: Entry | None = None) -> None:
         self._active_at = time.monotonic()
         if isinstance(entry, ToolResult | MediaShared) and entry.media:
@@ -954,6 +964,7 @@ class LiveSession:
         async with self._changed:
             if entry is not None:
                 self.active_at = time.time()
+                self._note(gist(entry))
                 if self.title is None and isinstance(entry, Prompt):
                     self.title = _title(entry.text)
                 if isinstance(entry, SessionStarted):

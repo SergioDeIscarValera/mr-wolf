@@ -30,6 +30,7 @@ from wolf_api.sessions import LiveSession
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
+from wolf_contracts.api import Changed
 from wolf_contracts.engine import ADMIN
 from wolf_voice.ability import Ability
 from wolf_voice.speaker import Speaker
@@ -42,7 +43,9 @@ class Context:
     preferences: Preferences
     registry: SessionRegistry
     jobs: Jobs
-    changes: Changes
+    changes: Changes[Changed]
+    # The sessions that have just said something.
+    said: Changes[LiveSession]
     analyst: Analyst
     machine: Watch
     workspaces: Workspaces

@@ -26,8 +26,9 @@ from wolf_api.people.sharing import Sharing
 from wolf_api.push import herald as rules
 from wolf_api.push.devices import Devices
 from wolf_api.push.fake import Phone
-from wolf_api.push.herald import Herald, shortened
+from wolf_api.push.herald import Herald
 from wolf_api.push.seal import decode
+from wolf_api.saying import shortened
 from wolf_api.sessions import Letter, LiveSession
 from wolf_api.settings import Settings
 from wolf_contracts import engine as wire

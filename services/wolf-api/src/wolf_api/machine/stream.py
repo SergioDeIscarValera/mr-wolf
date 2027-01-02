@@ -5,6 +5,7 @@ import asyncio
 from fastapi import APIRouter, Depends, WebSocket
 
 from wolf_api.context import Context, Wolf, require_login
+from wolf_api.stream import until_left
 from wolf_contracts.api import MachineReading
 
 router = APIRouter(dependencies=[Depends(require_login)])
@@ -14,12 +15,7 @@ router = APIRouter(dependencies=[Depends(require_login)])
 async def machine(socket: WebSocket, wolf: Wolf) -> None:
     await socket.accept()
     with wolf.machine.watch() as readings:
-        sending = asyncio.create_task(_send(socket, wolf, readings))
-        try:
-            while (await socket.receive())["type"] != "websocket.disconnect":
-                pass
-        finally:
-            sending.cancel()
+        await until_left(socket, _send(socket, wolf, readings))
 
 
 async def _send(socket: WebSocket, wolf: Context, readings: asyncio.Queue[MachineReading]) -> None:
