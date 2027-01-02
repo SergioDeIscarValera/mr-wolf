@@ -152,6 +152,9 @@ MemoryMax={memory}
 MemorySwapMax=0
 # Ended for memory, that process dies alone: the API and the other sessions go on.
 OOMPolicy=continue
+# The API goes after what its sessions run, which it sets apart above this: short of memory
+# the kernel ends the highest first. It is the lowest a service of a user may ask for.
+OOMScoreAdjust=100
 
 [Install]
 WantedBy=default.target

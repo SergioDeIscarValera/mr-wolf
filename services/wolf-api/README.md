@@ -217,6 +217,12 @@ download over TLS that its reader cuts short, as a player does with a film,
 leaves a megabyte so. What the service is made of is set apart once it is up, or
 each of those collections would go through all of it.
 
+With no memory left the kernel ends the process with the highest score, and a child
+starts with the score of its parent. So every ten seconds `memory` raises the score of
+what the sessions started above that of the API, whoever started it: an engine, a
+terminal, a browser, and all they run. What starts between two looks has the score
+of the API until the next one.
+
 A session says two things for whoever is not looking at it. It is `unread`
 while its transcript is longer than what a stream has carried to somebody:
 an open stream is a person reading. It is `waiting` while a permission or a

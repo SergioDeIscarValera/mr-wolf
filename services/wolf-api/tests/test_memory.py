@@ -1,5 +1,6 @@
 import os
 import platform
+import signal
 import subprocess
 import sys
 import threading
@@ -101,11 +102,12 @@ def test_what_many_threads_read_at_once_goes_back_to_the_machine(tmp_path: Path)
     assert after - before < 20
 
 
-def test_memory_is_given_back_while_the_service_runs(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("upkeep", ["give_back", "go_last"])
+def test_the_memory_is_looked_after_while_the_service_runs(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, upkeep: str
 ) -> None:
     given = threading.Event()
-    monkeypatch.setattr(memory, "give_back", given.set)
+    monkeypatch.setattr(memory, upkeep, given.set)
     monkeypatch.setattr(app, "TICK", 0)
     with TestClient(client.app):
         assert given.wait(5)
@@ -121,3 +123,32 @@ def test_what_is_held_only_by_itself_is_given_back_too() -> None:
     assert held() is not None
     memory.give_back()
     assert held() is None
+
+
+def score(pid: int | str) -> int:
+    return int(Path(f"/proc/{pid}/oom_score_adj").read_text())
+
+
+# A tool, and one that asked by itself to be ended before anything else.
+TOOLS = """
+sleep 60 & echo $!
+sh -c 'echo 1000 > /proc/$$/oom_score_adj; echo $$; exec sleep 60' &
+wait
+"""
+
+
+def test_what_a_session_started_is_ended_before_the_api() -> None:
+    own = score("self")
+    sooner = min(own + memory.SOONER, memory.MOST)
+    with subprocess.Popen(  # noqa: S603 -- the script above
+        ["/bin/sh", "-c", TOOLS], stdout=subprocess.PIPE, text=True, start_new_session=True
+    ) as shell:
+        assert shell.stdout
+        tool, first = shell.stdout.readline().strip(), shell.stdout.readline().strip()
+        try:
+            for _ in range(2):
+                memory.go_last()
+                scores = [score(pid) for pid in ("self", shell.pid, tool, first)]
+                assert scores == [own, sooner, sooner, 1000]
+        finally:
+            os.killpg(shell.pid, signal.SIGKILL)

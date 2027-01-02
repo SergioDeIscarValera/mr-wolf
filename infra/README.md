@@ -252,6 +252,10 @@ than `data/` in the checkout.
   `WOLF_MEMORY`, half of the machine unless set. Past it the largest process
   is ended, a video being encoded for instance: its tool fails, and the API
   and the other sessions go on. `./wolf status` says how close it has been.
+- What a program takes on a graphics card that shares the memory of the machine
+  escapes that limit. A model or a render on it can leave the whole machine
+  without memory, and then programs outside the deployment are ended too. Of
+  the deployment, what the sessions run goes before the API.
 - The service gets the `PATH` of the shell that ran `./wolf up`. A tool
   installed later in a new directory needs another `./wolf up`.
 - It runs the checkout it was started from. Moving the directory needs another
