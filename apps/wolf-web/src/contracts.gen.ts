@@ -97,6 +97,11 @@ export type NewPassword = string;
 export type Language = "en" | "es";
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "SaidKind".
+ */
+export type SaidKind = "prompt" | "answer" | "question" | "failure";
+/**
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
  * via the `definition` "SessionName".
  */
 export type SessionName = string;
@@ -937,6 +942,17 @@ export interface Joining {
   token: string;
   name: PersonName;
   password: NewPassword;
+}
+/**
+ * The start of the last thing said in a session, by either side, with no Markdown.
+ *
+ * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
+ * via the `definition` "LastSaid".
+ */
+export interface LastSaid {
+  session: string;
+  kind: SaidKind;
+  text: string;
 }
 /**
  * This interface was referenced by `MrWolfApiV1`'s JSON-Schema
