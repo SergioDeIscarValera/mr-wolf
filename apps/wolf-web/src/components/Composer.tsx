@@ -31,6 +31,8 @@ interface Props {
   onAttach: (file: File) => Promise<Media>
   onPrompt: (text: string, media: Media[]) => void
   onStop: () => void
+  /** Nobody came here to write to this one: it does not take the focus. */
+  unasked?: boolean
   /** The person writes: what the message goes to may get ready for it. */
   onWrite?: () => void
 }
@@ -45,7 +47,7 @@ interface Attached {
   failed?: string
 }
 
-export function Composer({ session, busy, loading, voice, draft, controls, onAttach, onPrompt, onStop, onWrite }: Props) {
+export function Composer({ session, busy, loading, voice, draft, controls, onAttach, onPrompt, onStop, onWrite, unasked }: Props) {
   const [text, setText] = useDraft(session)
   const [attached, setAttached] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)
@@ -166,7 +168,7 @@ export function Composer({ session, busy, loading, voice, draft, controls, onAtt
       )}
       <textarea
         ref={field}
-        autoFocus={!touching()}
+        autoFocus={!unasked && !touching()}
         aria-label={t('composer.message')}
         placeholder={t(speaking ? 'voice.listening' : loading ? 'composer.loading' : busy ? 'composer.busy' : 'composer.idle')}
         rows={1}
