@@ -132,9 +132,9 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
     <nav
       aria-label={t('app.menu')}
       className={cn(
-        'absolute inset-y-0 left-0 z-40 flex w-[min(20rem,86vw)] shrink-0 flex-col border-r bg-card pt-3 transition-transform duration-200 md:static md:w-72 md:translate-x-0',
+        'absolute inset-y-0 left-0 z-40 flex w-[min(20rem,86vw)] shrink-0 flex-col border-r bg-card pt-3 transition-transform duration-200 docked:static docked:w-72 docked:translate-x-0',
         !open && '-translate-x-full',
-        folded && 'md:hidden',
+        folded && 'docked:hidden',
       )}
     >
       <label className="mx-2 mb-2 flex h-8 items-center gap-1.5 rounded-lg border border-input px-2 focus-within:border-ring/60 dark:bg-input/30">

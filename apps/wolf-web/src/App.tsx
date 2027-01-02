@@ -272,12 +272,12 @@ export default function App({ onLogout, person }: Props) {
     <CallView call={call} sessions={sessions} folded={callFolded} onFold={setCallFolded} onSelect={select} onClose={endCall} />
   )
   const page = (
-    <div className="flex h-(--screen) flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4">
+    <div className="flex h-(--screen) flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4 cramped:hidden">
         <button
           aria-label={t('app.menu')}
           aria-expanded={menu}
-          className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+          className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring docked:hidden"
           onClick={() => setMenu(!menu)}
         >
           <Icon name={menu ? 'close' : 'menu'} className="text-[1.375rem]!" />
@@ -286,7 +286,7 @@ export default function App({ onLogout, person }: Props) {
           aria-label={t(folded ? 'app.unfold' : 'app.fold')}
           title={t(folded ? 'app.unfold' : 'app.fold')}
           aria-expanded={!folded}
-          className="hidden size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:grid"
+          className="hidden size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring docked:grid"
           onClick={() => setFolded(!folded)}
         >
           <Icon name={folded ? 'left_panel_open' : 'left_panel_close'} className="text-[1.25rem]!" />
@@ -330,12 +330,12 @@ export default function App({ onLogout, person }: Props) {
         </div>
       </header>
       {callFolded && calling}
-      <div className="relative flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 overflow-x-clip">
         {!callFolded && calling}
         {menu && (
           <button
             aria-label={t('app.menu.close')}
-            className="absolute inset-0 z-30 bg-black/60 md:hidden"
+            className="absolute inset-0 z-30 bg-black/60 docked:hidden"
             onClick={() => setMenu(false)}
           />
         )}
@@ -423,7 +423,7 @@ export default function App({ onLogout, person }: Props) {
                 {t('app.empty')}
               </p>
               <button
-                className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:hidden"
+                className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background docked:hidden"
                 onClick={() => setMenu(true)}
               >
                 {t('app.pick')}
