@@ -105,7 +105,6 @@ Not ordered, not promised.
 
 - What a job may do without asking, and how much of the account it may spend
 - A browser added from the web, without writing its device id in a file
-- Many sessions and projects side by side
 - Web search wired into every session
 - A second engine behind the same contract
 - Reaching it over the open internet, behind more than a password

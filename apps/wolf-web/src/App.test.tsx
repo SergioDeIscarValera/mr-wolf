@@ -155,15 +155,15 @@ test('the projects and sessions are put away on a wide screen, and stay away the
   const user = userEvent.setup()
   const first = render(<App />)
   const side = () => screen.getByRole('navigation', { name: 'Projects and sessions' })
-  expect(side().className).not.toContain('md:hidden')
+  expect(side().className).not.toContain('docked:hidden')
   await user.click(screen.getByRole('button', { name: 'Hide projects and sessions' }))
-  expect(side().className).toContain('md:hidden')
+  expect(side().className).toContain('docked:hidden')
   first.unmount()
 
   render(<App />)
-  expect(side().className).toContain('md:hidden')
+  expect(side().className).toContain('docked:hidden')
   await user.click(screen.getByRole('button', { name: 'Show projects and sessions' }))
-  expect(side().className).not.toContain('md:hidden')
+  expect(side().className).not.toContain('docked:hidden')
 })
 
 const CHAT = { id: 't1', project: null, state: 'idle', title: 'Name a boat', active_at: 2 } as const

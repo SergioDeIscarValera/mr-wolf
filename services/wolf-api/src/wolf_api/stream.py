@@ -6,16 +6,18 @@ say with a `Look` whether somebody is there to see it."""
 
 import asyncio
 import contextlib
+from collections.abc import Coroutine
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from pydantic import TypeAdapter
 
 from wolf_api import closing
 from wolf_api.brief import brief
-from wolf_api.context import Me, Wolf, require_login, session_for
+from wolf_api.context import Context, Me, Wolf, require_login, session_for
 from wolf_api.errors import ApiError
 from wolf_api.push.herald import Herald
 from wolf_api.sessions import LiveSession
-from wolf_contracts.api import Change, Changed, Look
+from wolf_contracts.api import Change, Changed, LastSaid, Look
 
 router = APIRouter(dependencies=[Depends(require_login)])
 UNKNOWN_SESSION = 4404
@@ -24,6 +26,7 @@ UNKNOWN_SESSION = 4404
 LEFT, PAGE_GONE = 1000, 1001
 # For how long, in seconds, one can be cut before it is noticed: a ping, the wait for it and more.
 UNNOTICED = 45
+SAID = TypeAdapter(list[LastSaid])
 
 
 @router.websocket("/sessions/{session_id}/stream")
@@ -95,12 +98,43 @@ async def changes(socket: WebSocket, wolf: Wolf) -> None:
     """Says which list changed, each time one does, until the listener leaves."""
     await socket.accept()
     with wolf.changes.listen() as heard:
-        telling = asyncio.create_task(_tell(socket, heard))
-        try:
-            while (await socket.receive())["type"] != "websocket.disconnect":
-                pass
-        finally:
-            telling.cancel()
+        await until_left(socket, _tell(socket, heard))
+
+
+@router.websocket("/said")
+async def said(socket: WebSocket, me: Me, wolf: Wolf) -> None:
+    """The last thing said in every session the caller sees, then in each that says another. It
+    counts as reading none of them."""
+    await socket.accept()
+    with wolf.said.listen() as heard:
+        await until_left(socket, _say(socket, me, wolf, heard))
+
+
+async def until_left(socket: WebSocket, sending: Coroutine[None, None, None]) -> None:
+    """Sends for as long as the listener is there."""
+    task = asyncio.create_task(sending)
+    try:
+        while (await socket.receive())["type"] != "websocket.disconnect":
+            pass
+    finally:
+        task.cancel()
+
+
+async def _say(
+    socket: WebSocket, person: str, wolf: Context, heard: asyncio.Queue[LiveSession]
+) -> None:
+    speaking = set(wolf.registry.all())
+    while True:
+        lines = [
+            session.last
+            for session in speaking
+            if session.last and wolf.sharing.sees(person, session.project, session.owner)
+        ]
+        if lines:
+            await socket.send_text(SAID.dump_json(lines).decode())
+        speaking = {await heard.get()}
+        while not heard.empty():
+            speaking.add(heard.get_nowait())
 
 
 async def _tell(socket: WebSocket, heard: asyncio.Queue[Changed]) -> None:

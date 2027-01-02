@@ -184,6 +184,18 @@ def test_nobody_reaches_a_session_they_do_not_see(admin: TestClient, mia: TestCl
         assert admin.get(at).status_code == 200
 
 
+def test_nobody_hears_what_is_said_in_a_session_they_do_not_see(
+    admin: TestClient, mia: TestClient
+) -> None:
+    hidden = opened(admin, "car")
+    with mia.websocket_connect("/said") as listening:
+        admin.post(f"/sessions/{hidden}/commands", json=PROMPT)
+        mia.post("/projects", json={"name": "dance"})
+        hers = opened(mia, "dance")
+        mia.post(f"/sessions/{hers}/commands", json=PROMPT)
+        assert [said["session"] for said in listening.receive_json()] == [hers]
+
+
 def test_nobody_reaches_a_project_they_do_not_see(admin: TestClient, mia: TestClient) -> None:
     for refused in (
         mia.post("/sessions", json={"project": "car"}),

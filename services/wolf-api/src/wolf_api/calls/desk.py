@@ -13,7 +13,7 @@ from wolf_api.calls import state
 from wolf_api.calls.line import Line
 from wolf_api.context import Context, require_project
 from wolf_api.errors import ApiError
-from wolf_api.push.herald import shortened
+from wolf_api.saying import shortened
 from wolf_api.sessions import Entry, LiveSession, projects, spec_for
 from wolf_contracts.api import CallActed, SessionRequest
 from wolf_contracts.engine import PermissionRequest, Prompt, QuestionRequest, Text, TurnFinished

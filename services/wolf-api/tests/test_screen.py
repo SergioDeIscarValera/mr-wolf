@@ -38,6 +38,7 @@ from wolf_api.auth import hash_password
 from wolf_api.browser import ManagedBrowser
 from wolf_api.calls.exchange import Exchange
 from wolf_api.cdp import Cdp
+from wolf_api.machine.reader import Machine
 from wolf_api.push.devices import Devices
 from wolf_api.push.fake import Phone
 from wolf_api.push.herald import Herald
@@ -45,6 +46,7 @@ from wolf_api.settings import Settings
 from wolf_api.site import Site
 from wolf_api.terminal import Terminals
 from wolf_contracts import engine as wire
+from wolf_contracts.api import SessionLoad
 from wolf_voice.fake import COMMAND as HEARS
 from wolf_voice.fake import LINE, NOTICES, SPEAKS
 from wolf_voice.listener import Listener
@@ -677,6 +679,279 @@ async def test_screen_the_start_leads_back_to_the_sessions_touched_last(tmp_path
         assert await screen.js(f"{rows}[4].getBoundingClientRect().height") >= 44
         await screen.tap(f"{rows}[4]")
         await screen.until("!!by('p', 'Job 1 is done.')")
+
+
+SIGHT = "by('main section', 'Sessions in sight')"
+CARDS = f"[...({SIGHT}?.querySelectorAll('li:has([aria-current])') ?? [])]"
+SHOWN = f"{CARDS}.findIndex((one) => one.querySelector('[aria-current=true]'))"
+# Where the chat, its parts and the cards are in each frame, and what flies over them.
+PLACES = """(window.places = new Set(), (function look() {
+  const parts = document.querySelectorAll('main > div > *, main section > *, main ul > li')
+  places.add(JSON.stringify([...parts].map((one) => {
+    const { x, y, width, height } = one.getBoundingClientRect()
+    return [x, y, width, height].map(Math.round)
+  })))
+  for (const { effect } of document.getAnimations())
+    if (effect.pseudoElement) places.add(effect.pseudoElement)
+  requestAnimationFrame(look)
+})(), 1)"""
+
+
+async def test_screen_sessions_of_several_projects_are_followed_from_one_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    left = SessionLoad(session="gone", processes=90, cpu=2, memory=2**32, busiest="blender")
+    monkeypatch.setattr(Machine, "_sessions", staticmethod(lambda *_: [left]))
+    async with staged(tmp_path) as stage:
+        made = [await stage.session(wire.Text(text=f"Job {n} is done. " * 12)) for n in range(6)]
+        for n, session in enumerate(made):
+            await stage.http.patch(f"/api/sessions/{session}", json={"title": f"Job {n}"})
+        screen = stage.screen
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.press("by('nav button', 'Control')")
+        await screen.press("by('main button', 'Add sessions')")
+        for n in range(6):
+            await screen.press(f"by('[role=dialog] button', 'Job {n}')")
+        await screen.press("by('[role=dialog] button', 'Close')")
+        await screen.page.call("Page.reload")
+        # In sight is not read: only the session whose chat is shown is, and it has no more to say.
+        await screen.until(f"{CARDS}.filter((one) => /is done/.test(one.textContent)).length === 5")
+
+        # The chat takes one half and the cards the other, whatever is said in them.
+        told = "by('main section span', 'A closed session left')"
+        assert await screen.until(f"{told} && {told}.scrollWidth === {told}.clientWidth")
+        halves = "[...document.querySelector('main').firstElementChild.children]"
+        widths = await screen.js(f"{halves}.map((one) => one.getBoundingClientRect().width)")
+        assert abs(widths[0] - widths[1]) <= 1
+        spills = f"{CARDS}.filter((one) => one.firstChild.scrollHeight > one.clientHeight).length"
+        assert await screen.js(spills) == 0
+
+        await screen.js(PLACES)
+        await screen.press(f"{CARDS}[3].querySelector('button')")
+        await screen.until(f"{SHOWN} === 3")
+        await screen.until("document.activeElement.matches('textarea')")
+        # One takes the place of another where it stands: nothing on the page moves.
+        await screen.until("document.getAnimations().length === 0")
+        assert await screen.js("places.size") == 1
+
+        await screen.phone()
+        await screen.page.call("Page.reload")
+        await screen.until(f"{SHOWN} === 3")
+        assert await screen.js("document.documentElement.scrollWidth") == 390
+        # Over the chat there is one row, and no more.
+        assert await screen.js(f"{SIGHT}.offsetHeight") < 56
+        await screen.until(f"{CARDS}[3].getBoundingClientRect().right <= 390")
+        await screen.tap(f"{CARDS}[2]")
+        await screen.until(f"{SHOWN} === 2")
+
+
+async def test_screen_a_finger_pulls_the_cards_down_to_half_a_phone_and_back(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        made = [
+            await stage.session(wire.Text(text=f"Job {n} is done.\n\n" * 60 + "The end."))
+            for n in range(6)
+        ]
+        screen = stage.screen
+        await screen.phone()
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.js(f"localStorage.setItem('wolf.control', '{json.dumps(made)}')")
+        # How high the row is in each frame, from the first one.
+        await screen.page.call("Page.enable")
+        await screen.page.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""window.rows = new Set(), (function look() {
+              const row = document.querySelector('main section ul')?.closest('section')
+              if (row) rows.add(row.offsetHeight)
+              requestAnimationFrame(() => setTimeout(look))
+            })()""",
+        )
+        await screen.page.call("Page.navigate", url=f"{stage.http.base_url}/.control")
+        await screen.until(f"{SHOWN} === 0 && rows.size")
+        share = f"{SIGHT}.offsetHeight / document.querySelector('main').offsetHeight"
+        handle = "by('main button', 'Show the cards whole')"
+        chat = "document.querySelector('main section .overflow-y-auto:not(ul)')"
+        at_end = f"{chat}.scrollHeight - {chat}.scrollTop - {chat}.clientHeight < 2"
+        row = await screen.js(share)
+        assert row < 0.1
+        assert await screen.js("rows.size") == 1
+
+        # Along the row the finger looks for a card, and the row stays one.
+        await screen.slide(f"{CARDS}[2]", across=-120)
+        await screen.until(f"{SIGHT}.querySelector('ul').scrollLeft > 50")
+        assert await screen.js(share) == row
+
+        await screen.slide(f"{CARDS}[2]", down=300)
+        await screen.until(f"{share} === 0.5")
+        assert await screen.until(at_end)
+        seen = f"{CARDS}.every((one) => one.getBoundingClientRect().bottom <= innerHeight / 2 + 48)"
+        assert await screen.js(seen)
+        # One after another, and they stay there.
+        for n in (5, 1):
+            await screen.tap(f"{CARDS}[{n}]")
+            await screen.until(f"{SHOWN} === {n} && {at_end}")
+        assert await screen.js(share) == 0.5
+
+        # The keyboard leaves no room for both, and gives it back.
+        size = {"width": 390, "deviceScaleFactor": 1, "mobile": True}
+        await screen.page.call("Emulation.setDeviceMetricsOverride", height=460, **size)
+        await screen.until(f"{SIGHT}.offsetHeight < 56 && {at_end}")
+        await screen.page.call("Emulation.setDeviceMetricsOverride", height=800, **size)
+        await screen.until(f"{share} === 0.5")
+
+        await screen.slide(f"{CARDS}[3]", down=-200)
+        await screen.until(f"{share} === {row}")
+        assert await screen.js(SHOWN) == 1
+        await screen.tap(handle)
+        await screen.until(f"{share} === 0.5")
+
+        # Cards that do not all fit go by under the finger, and fold once there are no more.
+        await screen.page.call("Emulation.setDeviceMetricsOverride", height=600, **size)
+        cards = f"{SIGHT}.querySelector('ul')"
+        left = f"{cards}.scrollHeight - {cards}.scrollTop - {cards}.clientHeight"
+        await screen.until(f"{left} > 20 && {share} === 0.5")
+        await screen.slide(f"{CARDS}[3]", down=-150)
+        await screen.until(f"{left} < 2")
+        assert await screen.js(share) == 0.5
+        await screen.slide(f"{CARDS}[3]", down=-150)
+        await screen.until(f"{SIGHT}.offsetHeight < 56")
+
+
+async def test_screen_a_phone_on_its_side_has_the_cards_beside_the_chat(tmp_path: Path) -> None:
+    async with staged(tmp_path) as stage:
+        asks = wire.QuestionRequest(
+            request_id="q",
+            questions=[
+                wire.Question(question=f"Lots of {what}?", options=[wire.Choice(label="Lots")])
+                for what in ("cream", "sugar", "soap", "towels")
+            ],
+        )
+        # As many projects as push the sessions under the end of the screen, in the menu.
+        for n in range(12):
+            (tmp_path / "projects" / f"a{n}").mkdir()
+        made = [await stage.session(asks) for _ in range(6)]
+        # A title of one line and a half, as the first words of a job are.
+        named = await stage.http.patch(
+            f"/api/sessions/{made[0]}",
+            json={"title": "Wash the car, dry it and bring it back before nine"},
+        )
+        named.raise_for_status()
+        screen = stage.screen
+
+        async def held(width: int, height: int) -> None:
+            await screen.page.call(
+                "Emulation.setDeviceMetricsOverride",
+                **{"width": width, "height": height, "deviceScaleFactor": 1, "mobile": True},
+            )
+
+        await screen.phone()
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.js(f"localStorage.setItem('wolf.control', '{json.dumps(made)}')")
+        await held(844, 346)
+        await screen.page.call("Page.navigate", url=f"{stage.http.base_url}/.control")
+        await screen.until(f"{SHOWN} === 0")
+        box = "document.querySelector('main section').getBoundingClientRect()"
+        cards = f"{SIGHT}.getBoundingClientRect()"
+        # The menu is a drawer there too, and the chat has the most of what it leaves.
+        assert await screen.js(f"{box}.x") == 0
+        assert await screen.js(f"[{box}.right < {cards}.x, {box}.width > 2 * {cards}.width]") == [
+            True,
+            True,
+        ]
+        whole = f"{CARDS}.filter((one) => one.getBoundingClientRect().bottom <= innerHeight)"
+        assert await screen.js(f"{whole}.length") >= 6
+        spilt = f"{CARDS}.filter((one) => one.getBoundingClientRect().right > innerWidth).length"
+        assert await screen.js(spilt) == 0
+        await screen.press("by('header button', 'Projects and sessions')")
+        await screen.until("document.querySelector('nav').getBoundingClientRect().x === 0")
+        await screen.press("by('button', 'Close the menu')")
+
+        # Its keyboard leaves room to write, and the page is where it was once it goes.
+        write = "document.querySelector('main textarea').closest('form, div:has(> textarea)')"
+        seen = f"{write}.getBoundingClientRect().bottom <= innerHeight"
+        for width, high, low in ((844, 346, 170), (390, 780, 440)):
+            await held(width, high)
+            # The browser looks for the field while the page is still as high as it was.
+            await held(width, low)
+            await screen.js("(document.querySelector('main textarea').focus(), 1)")
+            await screen.until(f"innerHeight === {low} && {seen}")
+            assert await screen.js(f"{write}.getBoundingClientRect().top") >= 0
+            await held(width, high)
+            await screen.js("(document.activeElement.blur(), 1)")
+            await screen.until(f"innerHeight === {high} && {seen}")
+            assert (
+                await screen.js("document.querySelector('header').getBoundingClientRect().y") == 0
+            )
+
+
+async def test_screen_the_cards_take_the_whole_screen_of_a_phone_until_it_is_left(
+    tmp_path: Path,
+) -> None:
+    async with staged(tmp_path) as stage:
+        made = await stage.session(wire.Text(text="The car is clean."))
+        screen = stage.screen
+        await screen.phone()
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.js(f"localStorage.setItem('wolf.control', '{json.dumps([made])}')")
+        await screen.page.call("Page.reload")
+        bar = "document.querySelector('header').offsetHeight"
+        whole = f"!!document.fullscreenElement && {bar} === 0"
+        ends = f"!document.fullscreenElement && {bar} > 0"
+
+        async def enter() -> None:
+            await screen.tap("by('header button', 'Projects and sessions')")
+            await screen.until("document.querySelector('nav').getBoundingClientRect().x === 0")
+            await screen.tap("by('nav button', 'Control')")
+            await screen.until(whole)
+
+        await enter()
+        await screen.tap("by('main button', 'Leave the full screen')")
+        await screen.until(ends)
+        await screen.tap("by('main button', 'Fill the screen')")
+        await screen.until(whole)
+        # The way out the phone itself has.
+        await screen.js("document.exitFullscreen().then(() => 1)")
+        await screen.until(f"{ends} && !!by('main button', 'Fill the screen')")
+        # It is of this page alone: whoever goes on to the session has the rest back.
+        await enter()
+        await screen.tap("document.querySelector('main button[aria-label$=\"in full\"]')")
+        await screen.until(f"{ends} && !{SIGHT}")
+
+
+async def test_screen_whoever_asks_comes_up_by_itself_only_while_followed(tmp_path: Path) -> None:
+    async with staged(tmp_path) as stage:
+        made = [await stage.session(wire.Text(text=f"Job {n} is done.")) for n in range(2)]
+        screen = stage.screen
+        for session in made:
+            await stage.http.patch(f"/api/sessions/{session}", json={"title": "Wash"})
+        await screen.page.call("Page.navigate", url=str(stage.http.base_url))
+        await screen.js(f"(localStorage.setItem('wolf.control', '{json.dumps(made)}'), 1)")
+        await screen.page.call("Page.navigate", url=f"{stage.http.base_url}/.control")
+        await screen.until(f"{SHOWN} === 0")
+        # Both read, so nobody needs the person yet.
+        await screen.press(f"{CARDS}[1].querySelector('button')")
+        await screen.until(f"{SHOWN} === 1")
+        await screen.press(f"{CARDS}[0].querySelector('button')")
+        await screen.until(f"{SHOWN} === 0 && !by('main button', '1 need you')")
+        auto = "document.querySelector('main [role=switch]')"
+        place = await screen.until(f"middle({auto})")
+
+        prompt = {"type": "prompt", "text": "Now the tyres."}
+        await stage.http.post(f"/api/sessions/{made[1]}/commands", json=prompt)
+        # Smooth, each card at work has the browser draw sixty times a second.
+        turning = "getComputedStyle(document.querySelector('main li .animate-spin'))"
+        await screen.until("!!document.querySelector('main li .animate-spin')")
+        assert (await screen.js(f"{turning}.animationTimingFunction")).startswith("steps(")
+        ask = wire.PermissionRequest(request_id="p1", tool="Bash", input={"command": "wash"})
+        stage.engine.session.queue.put_nowait(ask)
+        # Who waits is told, and nothing the person was about to press moves for it.
+        await screen.until("!!by('main button', '1 need you')")
+        assert await screen.js(f"middle({auto})") == place
+        await asyncio.sleep(1.5)
+        assert await screen.js(SHOWN) == 0
+        await screen.press(auto)
+        await screen.until(f"{SHOWN} === 1 && !!by('main button', 'Allow')", seconds=4)
 
 
 async def test_screen_a_folded_project_is_still_folded_when_the_page_is_opened_again(
@@ -2004,7 +2279,7 @@ MACHINE = """
 const Stream = WebSocket;
 WebSocket = class extends Stream {
   set onmessage(hear) {
-    if (!this.url.endsWith('/machine')) return void (super.onmessage = hear);
+    if (!this.url.includes('/machine?')) return void (super.onmessage = hear);
     super.onmessage = ({ data }) => {
       super.onmessage = null;
       const reading = JSON.parse(data);

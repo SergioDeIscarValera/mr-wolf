@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from wolf_api.context import Context
-from wolf_api.push.herald import shortened
+from wolf_api.saying import shortened
 from wolf_api.sessions import LiveSession
 from wolf_contracts.api import Frame, MachineReading
 from wolf_contracts.engine import Prompt, Text, ToolCall

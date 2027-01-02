@@ -9,7 +9,7 @@ import { late } from '@/components/Late'
 import { Logo, Wordmark } from '@/components/Logo'
 import { Notices } from '@/components/Notices'
 import { Recent } from '@/components/Recent'
-import { type Board, Sidebar } from '@/components/Sidebar'
+import { Sidebar } from '@/components/Sidebar'
 import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
 import type { Person, SessionChange, SessionInfo } from '@/contracts.gen'
@@ -19,11 +19,12 @@ import { forgetAnalytics, readAnalytics } from '@/hooks/useAnalytics'
 import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
 import { reachMachine } from '@/hooks/useMachine'
+import { onPhone, useFocus } from '@/hooks/useFocus'
 import { useNotices } from '@/hooks/useNotices'
 import { Crew } from '@/hooks/usePeople'
 import { useTemporary } from '@/hooks/useTemporary'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import type { Address } from '@/lib/address'
+import type { Address, Board } from '@/lib/address'
 import { api } from '@/lib/api'
 import { type Call, dial } from '@/lib/call/dial'
 import { prepareGreeting } from '@/lib/call/greeting'
@@ -38,6 +39,7 @@ const AnalyticsView = late(() => {
   void readAnalytics().catch(() => {})
   return import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView)
 })
+const ControlView = late(() => import('@/components/control/ControlView').then((module) => module.ControlView))
 const HealthView = late(() => import('@/components/health/HealthView').then((module) => module.HealthView))
 const SettingsView = late(() => import('@/components/settings/SettingsView').then((module) => module.SettingsView))
 const BrowserView = late(() => import('@/components/BrowserView').then((module) => module.BrowserView))
@@ -46,6 +48,7 @@ const BrowserView = late(() => import('@/components/BrowserView').then((module) 
 function reach(board: Exclude<Board, 'jobs'>) {
   if (board === 'analytics') return AnalyticsView.warm()
   if (board === 'settings') return SettingsView.warm()
+  if (board === 'control') return ControlView.warm()
   HealthView.warm()
   reachMachine()
 }
@@ -77,8 +80,12 @@ export default function App({ onLogout, person }: Props) {
     () => (offerable ? { onTake: () => void start().then((done) => done || setNoticing(true)), onLeave: leave } : undefined),
     [offerable, start, leave],
   )
-  // The list of jobs, the analytics, the health of the machine or its settings take the place of the chat while asked for.
+  // A board takes the place of the chat while asked for.
   const [board, setBoard] = useState<Board>()
+  const [focused, focus] = useFocus()
+  useEffect(() => {
+    if (board !== 'control') focus(false)
+  }, [board, focus])
   // What stands beside the chat when wide and over it when narrow: the browser the selected
   // session works on, or its terminal.
   const [side, setSide] = useState<Side>()
@@ -182,9 +189,11 @@ export default function App({ onLogout, person }: Props) {
       show(opened.id)
     })
   const moved = useAddress(
-    temporary ? { project: null } : session && !board ? { project: session.project, session: session.id } : {},
+    board ? { board } : temporary ? { project: null } : session ? { project: session.project, session: session.id } : {},
     loaded,
     (asked: Address) => {
+      setBoard(asked.board)
+      if (asked.board) return
       const found = sessions.find(({ id, project }) => id === asked.session && project === asked.project)
       if (found) return pick(found.id)
       // A project alone asks for a new session of it, as its New session does.
@@ -220,6 +229,15 @@ export default function App({ onLogout, person }: Props) {
           onConfirm: next,
         })
       : next()
+  const turnTo = (shown: Board) =>
+    leaving(() => {
+      moved()
+      setBoard(shown)
+      if (shown === 'control' && onPhone()) focus(true)
+      setSide(undefined)
+      setMenu(false)
+      setCallFolded(true)
+    })
   const toggleTemporary = () =>
     leaving(() => {
       if (!temporary) return void open(null, select)
@@ -270,12 +288,12 @@ export default function App({ onLogout, person }: Props) {
     <CallView call={call} sessions={sessions} folded={callFolded} onFold={setCallFolded} onSelect={select} onClose={endCall} />
   )
   const page = (
-    <div className="flex h-(--screen) flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4">
+    <div className="flex h-(--screen) flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+      <header className={cn('flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4 cramped:hidden', focused && 'hidden')}>
         <button
           aria-label={t('app.menu')}
           aria-expanded={menu}
-          className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+          className="grid size-9 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring docked:hidden"
           onClick={() => setMenu(!menu)}
         >
           <Icon name={menu ? 'close' : 'menu'} className="text-[1.375rem]!" />
@@ -284,7 +302,7 @@ export default function App({ onLogout, person }: Props) {
           aria-label={t(folded ? 'app.unfold' : 'app.fold')}
           title={t(folded ? 'app.unfold' : 'app.fold')}
           aria-expanded={!folded}
-          className="hidden size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:grid"
+          className="hidden size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring docked:grid"
           onClick={() => setFolded(!folded)}
         >
           <Icon name={folded ? 'left_panel_open' : 'left_panel_close'} className="text-[1.25rem]!" />
@@ -328,12 +346,12 @@ export default function App({ onLogout, person }: Props) {
         </div>
       </header>
       {callFolded && calling}
-      <div className="relative flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 overflow-x-clip">
         {!callFolded && calling}
         {menu && (
           <button
             aria-label={t('app.menu.close')}
-            className="absolute inset-0 z-30 bg-black/60 md:hidden"
+            className="absolute inset-0 z-30 bg-black/60 docked:hidden"
             onClick={() => setMenu(false)}
           />
         )}
@@ -346,15 +364,7 @@ export default function App({ onLogout, person }: Props) {
           jobs={jobs.length}
           board={board}
           onReach={reach}
-          onBoard={(shown) =>
-            leaving(() => {
-              moved()
-              setBoard(shown)
-              setSide(undefined)
-              setMenu(false)
-              setCallFolded(true)
-            })
-          }
+          onBoard={turnTo}
           onSelect={(id) => leaving(() => select(id))}
           onOpen={(project) =>
             leaving(() => {
@@ -377,7 +387,19 @@ export default function App({ onLogout, person }: Props) {
           }}
           onLogout={onLogout && (() => leaving(() => void logout(onLogout)))}
         />
-        {board === 'health' ? (
+        {board === 'control' ? (
+          <ControlView
+            projects={projects}
+            sessions={sessions}
+            options={options}
+            conversations={conversations}
+            onSelect={select}
+            onChange={change}
+            onHealth={() => turnTo('health')}
+            focused={focused}
+            onFocus={focus}
+          />
+        ) : board === 'health' ? (
           <HealthView sessions={sessions} onSelect={select} />
         ) : board === 'analytics' ? (
           <AnalyticsView />
@@ -421,7 +443,7 @@ export default function App({ onLogout, person }: Props) {
                 {t('app.empty')}
               </p>
               <button
-                className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:hidden"
+                className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background docked:hidden"
                 onClick={() => setMenu(true)}
               >
                 {t('app.pick')}

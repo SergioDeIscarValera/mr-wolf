@@ -1,6 +1,7 @@
 import { useNow } from '@/hooks/useNow'
 import { Mark } from '@/components/SessionLink'
 import type { Project, SessionInfo } from '@/contracts.gen'
+import { atWork } from '@/lib/atWork'
 import { unread } from '@/lib/attention'
 import { t } from '@/lib/i18n'
 import { ago } from '@/lib/time'
@@ -19,8 +20,7 @@ interface Props {
 /** The sessions touched last, to go on with one without looking for it among the projects. */
 export function Recent({ projects, sessions, onSelect }: Props) {
   const now = useNow(MINUTE_MS)
-  const working = new Set(projects.filter(({ archived }) => !archived).map(({ name }) => name))
-  const recent = sessions.filter(({ project, archived }) => !archived && project !== null && working.has(project)).slice(0, SHOWN)
+  const recent = atWork(projects, sessions).slice(0, SHOWN)
   if (recent.length === 0) return null
   return (
     <section aria-label={t('recent.title')} className="mt-8 text-left">

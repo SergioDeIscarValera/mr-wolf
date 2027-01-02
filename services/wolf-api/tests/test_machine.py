@@ -381,6 +381,22 @@ async def test_a_watcher_slow_to_take_gets_the_newest_reading_not_a_queue(tmp_pa
         assert slow.qsize() == 1
 
 
+async def test_the_machine_is_read_as_often_as_the_most_eager_watcher_asks(tmp_path: Path) -> None:
+    counted = Counted(tmp_path)
+    watch = Watch(lambda: cast(Machine, counted), dict, every=0.01)
+    with watch.watch(every=60) as calm:
+        await asyncio.wait_for(calm.get(), 2)
+        read = counted.reads
+        await asyncio.sleep(0.1)
+        assert counted.reads == read
+        with watch.watch(every=60) as late:
+            assert late.qsize() == 1
+        with watch.watch(every=0.01) as eager:
+            for _ in range(3):
+                await asyncio.wait_for(eager.get(), 2)
+        assert counted.reads >= read + 2
+
+
 def test_the_machine_streams_to_whoever_is_logged_in(client: TestClient) -> None:
     with client.websocket_connect("/machine") as socket:
         reading = MachineReading.model_validate_json(socket.receive_text())

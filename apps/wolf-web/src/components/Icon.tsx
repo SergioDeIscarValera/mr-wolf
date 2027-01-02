@@ -9,6 +9,9 @@ import touch_app from '@material-symbols/svg-400/outlined/touch_app.svg?raw'
 import visibility from '@material-symbols/svg-400/outlined/visibility.svg?raw'
 import add from '@material-symbols/svg-400/outlined/add.svg?raw'
 import archive from '@material-symbols/svg-400/outlined/archive.svg?raw'
+import arrow_outward from '@material-symbols/svg-400/outlined/arrow_outward.svg?raw'
+import fullscreen from '@material-symbols/svg-400/outlined/fullscreen.svg?raw'
+import fullscreen_exit from '@material-symbols/svg-400/outlined/fullscreen_exit.svg?raw'
 import attach_file from '@material-symbols/svg-400/outlined/attach_file.svg?raw'
 import arrow_upward from '@material-symbols/svg-400/outlined/arrow_upward.svg?raw'
 import block from '@material-symbols/svg-400/outlined/block.svg?raw'
@@ -67,6 +70,7 @@ import keyboard_tab from '@material-symbols/svg-400/outlined/keyboard_tab.svg?ra
 import restart_alt from '@material-symbols/svg-400/outlined/restart_alt.svg?raw'
 import monitoring from '@material-symbols/svg-400/outlined/monitoring.svg?raw'
 import query_stats from '@material-symbols/svg-400/outlined/query_stats.svg?raw'
+import space_dashboard from '@material-symbols/svg-400/outlined/space_dashboard.svg?raw'
 import table from '@material-symbols/svg-400/outlined/table.svg?raw'
 import monitor_heart from '@material-symbols/svg-400/outlined/monitor_heart.svg?raw'
 import speed from '@material-symbols/svg-400/outlined/speed.svg?raw'
@@ -90,7 +94,7 @@ import ios_share from '@material-symbols/svg-400/outlined/ios_share.svg?raw'
 import { cn } from '@/lib/utils'
 
 // Only the symbols drawn somewhere: the whole set as a font weighs four megabytes.
-const SYMBOLS = { account_circle, add, archive, arrow_back, arrow_downward, arrow_forward, arrow_upward, attach_file, block, build, call, call_end, chat_dashed, check, check_circle, chevron_left, chevron_right, close, collapse_content, content_copy, crown, delete: delete_, developer_board, devices, download, draft, edit, error, fit_screen, folder, forum, forward_to_inbox, group, hard_drive, help, inventory_2, ios_share, keep, keep_fill, keyboard, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, link, lock, login, logout, memory, menu, mic, mic_off, monitor_heart, monitoring, more_horiz, notifications, notifications_off, pause, person_add, phone_in_talk, play_arrow, query_stats, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, settings, settings_ethernet, shield, shield_question, smart_toy, sort, speed, stop, stop_circle, tab_close_right, table, terminal, thermostat, touch_app, tune, unarchive, visibility, volume_up, warning }
+const SYMBOLS = { account_circle, add, archive, arrow_back, arrow_downward, arrow_forward, arrow_outward, arrow_upward, attach_file, block, build, call, call_end, chat_dashed, check, check_circle, chevron_left, chevron_right, close, collapse_content, content_copy, crown, delete: delete_, developer_board, devices, download, draft, edit, error, fit_screen, folder, forum, forward_to_inbox, fullscreen, fullscreen_exit, group, hard_drive, help, inventory_2, ios_share, keep, keep_fill, keyboard, keyboard_arrow_down, keyboard_arrow_up, keyboard_tab, language, left_panel_close, left_panel_open, link, lock, login, logout, memory, menu, mic, mic_off, monitor_heart, monitoring, more_horiz, notifications, notifications_off, pause, person_add, phone_in_talk, play_arrow, query_stats, refresh, restart_alt, right_panel_close, right_panel_open, schedule, search, settings, settings_ethernet, shield, shield_question, smart_toy, sort, space_dashboard, speed, stop, stop_circle, tab_close_right, table, terminal, thermostat, touch_app, tune, unarchive, visibility, volume_up, warning }
 
 export type SymbolName = keyof typeof SYMBOLS
 

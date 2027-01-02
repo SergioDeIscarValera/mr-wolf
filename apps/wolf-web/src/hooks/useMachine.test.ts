@@ -88,3 +88,10 @@ test('a stream opened ahead that no view takes is closed', () => {
   renderHook(() => useMachine())
   expect(sockets).toHaveLength(2)
 })
+
+test('who asks for fewer readings leaves the stream opened ahead alone', () => {
+  reachMachine()
+  renderHook(() => useMachine(5))
+  expect(api.machine).toHaveBeenLastCalledWith(5)
+  expect(sockets).toHaveLength(2)
+})
