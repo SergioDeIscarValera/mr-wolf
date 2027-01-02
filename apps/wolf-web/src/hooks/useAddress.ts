@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { type Address, addressOf, readAddress } from '@/lib/address'
 
 /**
  * The address of the page names what is `shown`, and an address opened, reloaded or gone back to
  * is handed to `answer` once the workspace is `loaded`. Until answered, the address stays as typed.
  * One that a notice names is answered once `renew` has read what there is: the page may have slept.
- * Returns what to call when the person moves on, so the move is a step back can undo.
+ * Returns what to call when the person moves on, so the move is a step back can undo, and an
+ * address not answered yet no longer takes them anywhere.
  */
 export function useAddress(shown: Address, loaded: boolean, answer: (asked: Address) => unknown, renew: () => Promise<unknown>) {
   const [asked, setAsked] = useState<Address | undefined>(() => readAddress(location.pathname))
@@ -29,7 +30,8 @@ export function useAddress(shown: Address, loaded: boolean, answer: (asked: Addr
     }
   }, [])
 
-  useEffect(() => {
+  // As it is drawn, not after: a press in between would be taken back.
+  useLayoutEffect(() => {
     if (!asked || !loaded) return
     void Promise.resolve(answering(asked)).finally(() => setAsked(undefined))
   }, [asked, loaded])
@@ -43,5 +45,6 @@ export function useAddress(shown: Address, loaded: boolean, answer: (asked: Addr
 
   return useCallback(() => {
     moving.current = true
+    setAsked(undefined)
   }, [])
 }

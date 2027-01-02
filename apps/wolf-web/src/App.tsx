@@ -9,7 +9,7 @@ import { late } from '@/components/Late'
 import { Logo, Wordmark } from '@/components/Logo'
 import { Notices } from '@/components/Notices'
 import { Recent } from '@/components/Recent'
-import { type Board, Sidebar } from '@/components/Sidebar'
+import { Sidebar } from '@/components/Sidebar'
 import { Spinner } from '@/components/Spinner'
 import { UsageBar } from '@/components/UsageBar'
 import type { Person, SessionChange, SessionInfo } from '@/contracts.gen'
@@ -23,7 +23,7 @@ import { useNotices } from '@/hooks/useNotices'
 import { Crew } from '@/hooks/usePeople'
 import { useTemporary } from '@/hooks/useTemporary'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import type { Address } from '@/lib/address'
+import type { Address, Board } from '@/lib/address'
 import { api } from '@/lib/api'
 import { type Call, dial } from '@/lib/call/dial'
 import { prepareGreeting } from '@/lib/call/greeting'
@@ -182,9 +182,11 @@ export default function App({ onLogout, person }: Props) {
       show(opened.id)
     })
   const moved = useAddress(
-    temporary ? { project: null } : session && !board ? { project: session.project, session: session.id } : {},
+    board ? { board } : temporary ? { project: null } : session ? { project: session.project, session: session.id } : {},
     loaded,
     (asked: Address) => {
+      setBoard(asked.board)
+      if (asked.board) return
       const found = sessions.find(({ id, project }) => id === asked.session && project === asked.project)
       if (found) return pick(found.id)
       // A project alone asks for a new session of it, as its New session does.
