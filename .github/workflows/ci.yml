@@ -37,7 +37,7 @@ jobs:
 
       - id: uv
         if: ${{ !cancelled() }}
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.13.9"
           enable-cache: false
@@ -73,7 +73,7 @@ jobs:
         with:
           package_json_file: apps/wolf-web/package.json
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         if: ${{ !cancelled() && steps.pnpm.outcome == 'success' }}
         with:
           node-version: "24"
