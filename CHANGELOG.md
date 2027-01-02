@@ -4,6 +4,29 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.30.0 (2027-01-02)
+
+Follow many sessions of several projects from one page.
+
+- **Control.** A new page beside Health and Analytics: the chat of one session, and a card
+  for each of those you follow, whatever their project. Put sessions on it and take them
+  off: none of them stops for it nor is deleted. The list stays in that browser.
+- **Dark while all goes well.** A card has colour and words only when its session needs
+  you: a question, a failure or an answer you have not read. Press a card, or its number
+  from 1 to 9, to bring up its chat. Looking at the cards marks nothing as read.
+- **Auto.** Off at first. Turned on, it brings up whoever needs you, and never takes you
+  from a message you are writing.
+- **On a phone.** It takes the whole screen, and a finger pulls the cards down to half of
+  it. On an iPhone the bars of Safari stay.
+- **A phone on its side.** The menu of the whole web is a drawer there, and the page keeps
+  clear of the notch.
+- **The page no longer stays shifted up** after the keyboard of a phone closes, which
+  happened with many projects.
+- **Each board has an address**, so a reload or a link opens it again: `/.control`,
+  `/.health`, `/.analytics`, `/.jobs` and `/.settings`.
+- **The browser works less while sessions do.** What turns does it in twelve steps and not
+  sixty times a second.
+
 ## v0.29.1 (2026-12-31)
 
 Git is quicker inside a session, and an open settings page keeps up with the others.
