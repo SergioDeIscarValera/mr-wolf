@@ -50,11 +50,12 @@ from wolf_api.push import routes as push
 from wolf_api.push.devices import Devices
 from wolf_api.push.herald import Herald
 from wolf_api.registry import DiskRegistry, MemoryRegistry, SessionRegistry
+from wolf_api.saying import gist
 from wolf_api.sessions import Entry, LiveSession
 from wolf_api.settings import Settings
 from wolf_api.terminal import Terminals
 from wolf_api.workspaces import Workspaces
-from wolf_contracts.api import DiskRole
+from wolf_contracts.api import Changed, DiskRole
 from wolf_voice.ability import Ability
 from wolf_voice.model import HEARING, NOTICING, SPEAKING, Model
 from wolf_voice.speaker import Speaker
@@ -132,7 +133,8 @@ def create_app(
     registry.sharing = sharing
     registry.introductions = Introductions(people, sharing)
     registry.jobs = jobs or Jobs(data / "jobs.json" if data else None)
-    registry.changes = changes = Changes()
+    registry.changes = changes = Changes[Changed]()
+    said = Changes[LiveSession]()
     registry.jobs.changed = lambda: changes.tell("jobs")
     github = GitHub(data / "github", people, lambda: changes.tell("people")) if data else None
     registry.github = github
@@ -159,6 +161,8 @@ def create_app(
     def hear(session: LiveSession, entry: Entry) -> None:
         for one in listening:
             one(session, entry)
+        if gist(entry) is not None:
+            said.tell(session)
 
     registry.hearing = hear
     archive = Archive(data / "archive.json" if data else None)
@@ -171,6 +175,7 @@ def create_app(
         registry,
         registry.jobs,
         changes,
+        said,
         analyst,
         machine,
         workspaces,

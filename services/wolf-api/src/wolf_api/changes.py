@@ -4,22 +4,20 @@ import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from wolf_contracts.api import Changed
 
-
-class Changes:
+class Changes[T]:
     """Listeners, each with a queue of what changed since it last looked."""
 
     def __init__(self) -> None:
-        self._listeners: set[asyncio.Queue[Changed]] = set()
+        self._listeners: set[asyncio.Queue[T]] = set()
 
-    def tell(self, what: Changed) -> None:
+    def tell(self, what: T) -> None:
         for listener in self._listeners:
             listener.put_nowait(what)
 
     @contextmanager
-    def listen(self) -> Iterator[asyncio.Queue[Changed]]:
-        heard: asyncio.Queue[Changed] = asyncio.Queue()
+    def listen(self) -> Iterator[asyncio.Queue[T]]:
+        heard: asyncio.Queue[T] = asyncio.Queue()
         self._listeners.add(heard)
         try:
             yield heard

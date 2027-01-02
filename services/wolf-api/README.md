@@ -49,6 +49,7 @@ Without a password it has no login: bind it to `127.0.0.1` and nothing else.
 | `GET /usage` | Measures the account and returns it beside the limits |
 | `GET /analytics` | What the agents of this deployment did and spent, as tables by hour: see [Analytics](#analytics) |
 | `DELETE /machine/sessions/{id}/processes` | Ends what a session runs while it is not working: its engine, which starts again at its next prompt, and whatever it left running. Of a closed session, what it left behind. `409 session_busy` during a turn |
+| `WS /said` | Sends a list of `LastSaid`: the start of the last thing said in every session the caller sees, then in each that says another. Unlike a stream, it marks nothing as read |
 | `WS /machine` | Sends a `MachineReading` a second while it is open: see [The machine](#the-machine) |
 | `GET /health` | Says the service is up |
 | `GET /access` | Says whether a login is asked for, whether several people use the deployment, and who the caller is |
