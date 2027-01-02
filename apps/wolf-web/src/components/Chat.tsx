@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Composer } from '@/components/Composer'
 import { ContextLeft } from '@/components/ContextLeft'
 import { Elapsed } from '@/components/Elapsed'
@@ -26,7 +26,8 @@ interface Props {
   session: SessionInfo
   options?: Options
   onChange: (id: string, change: SessionChange) => void
-  onTurn: () => void
+  /** The session began or ended a turn: for a list that shows it. */
+  onTurn?: () => void
   /** Set when this session holds the browser the server opens: the way to see it. */
   onWatch?: () => void
   /** Set when the browser this session drives is signed out of Claude: the way to sign it in. */
@@ -42,6 +43,10 @@ interface Props {
   conversations?: Conversations
   /** Set while this device was not offered notices yet: what to do when they are taken, or not. */
   offer?: { onTake: () => void; onLeave: () => void }
+  /** Set where the chat is one among others: what its header offers in place of its own buttons. */
+  tools?: ReactNode
+  /** Nobody came here to write to this one: it does not take the focus. */
+  unasked?: boolean
 }
 
 const NEAR_PX = 80
@@ -55,7 +60,7 @@ const PAGE = 60
 const WAKE_EVERY = 30_000
 
 /** One session: its transcript and the box to answer it. Key it by the session id. */
-export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore, conversations, offer }: Props) {
+export const Chat = memo(function Chat({ session, options, onChange, onTurn, onWatch, onSignIn, onTerminal, draft, archived, onRestore, conversations, offer, tools, unasked }: Props) {
   const { transcript, dropped, loaded } = useSession(session.id, conversations)
   const { items, queue, versions, busy, since, last, context, tasks, gauges } = transcript
   // Settings change between turns: not while one runs, nor while a message waits for one.
@@ -136,18 +141,19 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
   }, [away, more, shown])
 
   // What is said grows after it is drawn too: a picture loads, a font arrives, the chat gets
-  // narrower. The reader who was at the end stays at the end.
+  // narrower or lower. The reader who was at the end stays at the end.
   const said = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!said.current || typeof ResizeObserver === 'undefined') return
     const grown = new ResizeObserver(follow)
     grown.observe(said.current)
+    if (scroller.current) grown.observe(scroller.current)
     return () => grown.disconnect()
   }, [follow])
 
   // The list of sessions shows who is busy: tell it when that changes here.
   useEffect(() => {
-    onTurn()
+    onTurn?.()
   }, [busy, onTurn])
 
   const settle = useCallback(
@@ -207,36 +213,41 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
               {t('chat.reconnecting')}
             </span>
           )}
-          <button
-            aria-label={t('chat.work')}
-            title={t('chat.work')}
-            aria-pressed={!quiet}
-            className={cn(
-              'grid size-8 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-              !quiet && 'text-foreground',
-            )}
-            onClick={() => setQuiet(!quiet)}
-          >
-            <Icon name="terminal" className="text-[1.125rem]!" />
-          </button>
-          <button
-            aria-label={t(panel ? 'panel.close' : 'panel.open')}
-            aria-expanded={panel}
-            className="relative grid size-8 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => (panel ? close() : setPanel(true))}
-          >
-            <Icon name={panel ? 'right_panel_close' : 'right_panel_open'} className="text-[1.125rem]!" />
-            {/* The agent is on the web, or has work going beside it: here is where that is seen. */}
-            {((onWatch && web) || running) && !panel && (
-              <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
-            )}
-          </button>
+          {tools ?? (
+            <>
+              <button
+                aria-label={t('chat.work')}
+                title={t('chat.work')}
+                aria-pressed={!quiet}
+                className={cn(
+                  'grid size-8 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+                  !quiet && 'text-foreground',
+                )}
+                onClick={() => setQuiet(!quiet)}
+              >
+                <Icon name="terminal" className="text-[1.125rem]!" />
+              </button>
+              <button
+                aria-label={t(panel ? 'panel.close' : 'panel.open')}
+                aria-expanded={panel}
+                className="relative grid size-8 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => (panel ? close() : setPanel(true))}
+              >
+                <Icon name={panel ? 'right_panel_close' : 'right_panel_open'} className="text-[1.125rem]!" />
+                {/* The agent is on the web, or has work going beside it: here is where that is seen. */}
+                {((onWatch && web) || running) && !panel && (
+                  <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
+                )}
+              </button>
+            </>
+          )}
         </span>
       </header>
 
       <div
         ref={scroller}
-        className="min-h-0 flex-1 overflow-y-auto"
+        // Among others it changes in its place: what is said comes in, and nothing travels.
+        className={cn('min-h-0 flex-1 overflow-y-auto', tools && 'duration-150 fade-in-0 motion-safe:animate-in')}
         onScroll={({ currentTarget: box }) => {
           // Only a reader who goes up stops it following. Being short of the end is no reason,
           // nor is moving up: what was said grows and shrinks under the chat as it loads.
@@ -405,6 +416,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
             loading={!loaded}
             voice={options?.voice}
             draft={draft}
+            unasked={unasked}
             controls={
               <>
                 <Thinking
@@ -441,6 +453,7 @@ export const Chat = memo(function Chat({ session, options, onChange, onTurn, onW
         transcript={transcript}
         web={web}
         opened={opened}
+        over={Boolean(tools)}
         onOpen={setOpened}
         onClose={close}
         onTerminal={

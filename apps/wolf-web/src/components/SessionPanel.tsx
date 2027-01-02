@@ -7,7 +7,8 @@ import type { Transcript } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 
 const PANEL =
-  'absolute inset-y-0 right-0 z-10 flex max-w-full flex-col border-l bg-background shadow-lg lg:static lg:shrink-0 lg:shadow-none'
+  'absolute inset-y-0 right-0 z-10 flex max-w-full flex-col border-l bg-background shadow-lg'
+const BESIDE = 'lg:static lg:shrink-0 lg:shadow-none'
 
 interface Props {
   session: string
@@ -21,12 +22,15 @@ interface Props {
   /** The task looked at up close, if any. */
   opened?: string
   onOpen: (task?: string) => void
+  /** The chat has no room beside it, however wide the page: the panel goes over it. */
+  over?: boolean
   onClose: () => void
 }
 
 /** What a session has beside its chat. Each thing it gains is one more part here. */
-export function SessionPanel({ session, transcript, onWatch, web, onTerminal, opened, onOpen, onClose }: Props) {
+export function SessionPanel({ session, transcript, onWatch, web, onTerminal, opened, onOpen, over, onClose }: Props) {
   const { items, inner, tasks, gauges } = transcript
+  const panel = cn(PANEL, !over && BESIDE)
   const task = tasks.find(({ id }) => id === opened)
   // Open, the panel is a hand on its way to the terminal: it is fetched meanwhile.
   const terminal = Boolean(onTerminal)
@@ -36,7 +40,7 @@ export function SessionPanel({ session, transcript, onWatch, web, onTerminal, op
   if (task)
     return (
       // What a sub-agent does reads like a chat: it takes the room of one.
-      <aside aria-label={task.description} className={cn(PANEL, 'w-full sm:w-md')}>
+      <aside aria-label={task.description} className={cn(panel, 'w-full sm:w-md')}>
         <TaskDetail
           session={session}
           task={task}
@@ -49,7 +53,7 @@ export function SessionPanel({ session, transcript, onWatch, web, onTerminal, op
       </aside>
     )
   return (
-    <aside aria-label={t('panel.label')} className={cn(PANEL, 'w-96 overflow-y-auto')}>
+    <aside aria-label={t('panel.label')} className={cn(panel, 'w-96 overflow-y-auto')}>
       <header className="sticky top-0 flex h-11 shrink-0 items-center border-b bg-background pr-2 pl-4">
         <h2 className="font-medium">{t('panel.label')}</h2>
         <button
