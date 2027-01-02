@@ -178,6 +178,8 @@ export const api = {
   endProcesses: (session: string) => call<void>('DELETE', `/machine/sessions/${encodeURIComponent(session)}/processes`),
   /** Says which list changed, each time one does. */
   changes: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/changes`),
+  /** The last thing said in each session, and then in each that says another. */
+  said: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/said`),
   stream: (id: string, after: number) => {
     const origin = location.origin.replace(/^http/, 'ws')
     return new WebSocket(`${origin}/api/sessions/${id}/stream?after=${after}&batch=true&brief=true`)
