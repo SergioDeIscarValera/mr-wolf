@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Archive, type Shelf } from '@/components/Archive'
 import { type Asking, Confirm } from '@/components/Confirm'
+import { Find } from '@/components/Find'
 import { Icon, type SymbolName } from '@/components/Icon'
 import { Name } from '@/components/Name'
 import { Account } from '@/components/people/Account'
@@ -137,16 +138,7 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
         folded && 'docked:hidden',
       )}
     >
-      <label className="mx-2 mb-2 flex h-8 items-center gap-1.5 rounded-lg border border-input px-2 focus-within:border-ring/60 dark:bg-input/30">
-        <Icon name="search" className="text-[1rem]! text-muted-foreground" />
-        <input
-          aria-label={t('side.find')}
-          placeholder={t('side.find')}
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-xs"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-        />
-      </label>
+      <Find label={t('side.find')} value={filter} onChange={setFilter} className="mx-2 mb-2" />
 
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         <BoardRow current={board === 'health'} icon="monitor_heart" label={t('health.title')} onReach={() => onReach('health')} onClick={() => onBoard('health')} />
