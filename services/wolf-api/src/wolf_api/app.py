@@ -66,8 +66,8 @@ log = logging.getLogger(__name__)
 
 # What comes with a tool that needs no model fetched for it.
 NO_MODEL = Model("none", "", {})
-# How often, in seconds, the sessions are looked over for an engine to let go, and the memory
-# the API freed is given back.
+# How often, in seconds, the sessions are looked over for an engine to let go, what they started
+# is set to be ended before the API, and the memory the API freed is given back.
 TICK = 10
 
 
@@ -90,6 +90,7 @@ async def _rest(wolf: Context) -> None:
         await asyncio.sleep(TICK)
         await let_go(wolf.registry, wolf.settings.idle_seconds, memory.taken())
         await closing.close_abandoned(wolf)
+        memory.go_last()
         memory.give_back()
 
 
