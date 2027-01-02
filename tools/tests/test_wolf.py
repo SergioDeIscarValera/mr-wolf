@@ -194,6 +194,7 @@ class WolfTest(unittest.TestCase):
     def test_a_process_ended_for_memory_does_not_take_the_api_with_it(self) -> None:
         text = unit(Path("/srv/wolf"), "/usr/bin")
         self.assertIn("OOMPolicy=continue\n", text)
+        self.assertIn("OOMScoreAdjust=100\n", text)
         self.assertIn("MemoryMax=50%\nMemorySwapMax=0\n", text)
         self.assertIn("MemoryMax=8G\n", unit(Path("/srv/wolf"), "/usr/bin", memory="8G"))
         self.assertEqual(problems({**PORTS, "WOLF_MEMORY": "8G"}), problems(PORTS))
