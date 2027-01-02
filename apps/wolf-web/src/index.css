@@ -70,6 +70,7 @@
    page sixty times a second for a dot, which costs as much as the rest of what the screen does. */
 @theme {
   --animate-pulse: pulse 2s steps(4) infinite;
+  --animate-spin: spin 1s steps(12) infinite;
   --ease-notched: steps(6);
 }
 
