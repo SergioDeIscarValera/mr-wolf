@@ -4,6 +4,13 @@ Written by hand at each release from the merged pull requests.
 
 ## Unreleased
 
+## v0.30.1 (2027-01-02)
+
+- **The server stays up when the machine runs out of memory.** What the sessions run is
+  ended before the API, whichever of them took it. A model on a graphics card that shares
+  the memory of the machine could have the API ended with the rest. It can still leave the
+  machine without memory, and end programs outside the deployment.
+
 ## v0.30.0 (2027-01-02)
 
 Follow many sessions of several projects from one page.
