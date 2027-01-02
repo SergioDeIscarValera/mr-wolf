@@ -12,13 +12,11 @@ import { useOrder } from '@/hooks/useOrder'
 import { nameOf, usePeople } from '@/hooks/usePeople'
 import { pinnedFirst, usePins } from '@/hooks/usePins'
 import { useStored } from '@/hooks/useStored'
+import type { Board } from '@/lib/address'
 import { type Order, ORDERS, alphabet, ordered } from '@/lib/order'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { placeOf } from '@/lib/place'
-
-/** What takes the place of a chat: the scheduled jobs, what the agents did, the machine now, or how it is set. */
-export type Board = 'jobs' | 'analytics' | 'health' | 'settings'
 
 interface Props {
   /** On a narrow screen it is a drawer: whether it is out. A wide one always shows it. */
