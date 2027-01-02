@@ -2004,7 +2004,7 @@ MACHINE = """
 const Stream = WebSocket;
 WebSocket = class extends Stream {
   set onmessage(hear) {
-    if (!this.url.endsWith('/machine')) return void (super.onmessage = hear);
+    if (!this.url.includes('/machine?')) return void (super.onmessage = hear);
     super.onmessage = ({ data }) => {
       super.onmessage = null;
       const reading = JSON.parse(data);

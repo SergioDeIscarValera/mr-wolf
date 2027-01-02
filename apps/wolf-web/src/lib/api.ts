@@ -172,8 +172,8 @@ export const api = {
   pushKey: () => call<PushKey>('GET', '/push/key'),
   putDevice: (id: string, wanted: Device) => call<void>('PUT', `/push/devices/${id}`, wanted),
   dropDevice: (id: string) => call<void>('DELETE', `/push/devices/${id}`),
-  /** The machine as it is now, one reading a second, while it is open. */
-  machine: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/machine`),
+  /** The machine as it is now, a reading every so many seconds, while it is open. */
+  machine: (every = 1) => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/machine?every=${every}`),
   /** Ends what a session runs while it does not work, or what a closed one left behind. */
   endProcesses: (session: string) => call<void>('DELETE', `/machine/sessions/${encodeURIComponent(session)}/processes`),
   /** Says which list changed, each time one does. */
