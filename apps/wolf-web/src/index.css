@@ -6,6 +6,10 @@
 @import '@fontsource/alfa-slab-one/latin-400.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* The height is next to nothing: `fit` in main.tsx tells. */
+@custom-variant cramped (&:where([data-cramped] *));
+/* The menu has a side of its own: not on a phone, whichever way it is held. */
+@custom-variant docked (@media (width >= 48rem) and ((height >= 30rem) or (width >= 62rem)));
 
 /*
  * The palette, once, under the role names shadcn/ui components expect. It is the poster of
@@ -93,6 +97,8 @@
     overscroll-behavior: none;
   }
   body {
+    /* What is hidden still scrolls to a field that takes the keys, and stays there: what is clipped does not. */
+    overflow: clip;
     /* Larger where a finger does the pointing and a field under 16px makes a phone zoom in. */
     @apply bg-background font-sans text-sm text-foreground antialiased md:text-[0.8125rem];
     font-feature-settings: 'cv11', 'ss03';
