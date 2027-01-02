@@ -47,6 +47,11 @@ nothing else. It listens where `WOLF_WEB_HOST` says.
 | `src/lib/awake.ts` | The screen kept on, asked for again when the person comes back |
 | `src/lib/call/` | A call: its link and its microphone (`dial`), what it is picked up with, had beforehand (`greeting`), the voice at the other end (`voice`), where a phone sounds (`route`) and what is being said, pure (`talk`) |
 | `src/lib/notices/` | What runs with no page open (`sw`), a notice as the device shows it (`shown`) and signing up for them (`push`) |
+| `src/hooks/useControlled.ts`, `src/lib/control.ts` | The sessions on the control page and the one shown; how each stands to the person, and who needs them next. Pure, the second |
+| `src/hooks/useSaid.ts` | The last thing said in each session, as it is said |
+| `src/hooks/useShape.ts`, `src/lib/shape.ts` | How the chat and the cards share the page, by the room there is |
+| `src/hooks/useMachine.ts`, `src/lib/health/` | The machine while it is looked at, as often as asked for, and what is wrong with it (`findings`) |
+| `src/lib/whileShown.ts` | A stream held open only while the page is looked at |
 | `src/lib/look.ts` | Whether somebody is there to see the page |
 | `src/hooks/useNotices.ts` | The notices of this device: whether it gets them, of what, and what keeps it from them |
 | `src/hooks/useChoice.ts` | The model and effort of the next session: the last picked, else the API defaults |
@@ -72,7 +77,7 @@ Icons are [Material Symbols](https://fonts.google.com/icons) through `Icon`,
 which builds in the SVG of each one it names and nothing else. Fonts and icons
 ship with the app: nothing is fetched from another host.
 
-Below 768 px the sessions and projects are a drawer behind the menu button,
+Below 768 px, or on a phone on its side, the sessions and projects are a drawer,
 the usage meters lose their labels, and anything that only showed on hover is
 always there, sized for a finger. Under a finger the buttons of a sidebar row
 that do not fit wait behind its More button, which stays last in the row: one
@@ -82,7 +87,8 @@ The address names what is shown: `/<project>/<session>` is that session, so a
 reload or a link opens it again, and `/<project>` opens a new session of the
 project, whose address then takes its place. Back and forward go through the
 sessions opened. `/.temporary` opens a new temporary chat: no project has a
-hidden name. It is listed nowhere, and it ends when the person goes anywhere
+hidden name. `/.control`, `/.health` and the other boards have theirs for the same
+reason. A temporary chat is listed nowhere, and it ends when the person goes anywhere
 else, reloads or closes the page. An address that names nothing there leads to
 the start. The server answers any address a browser opens with the web, and a
 file the page asks for and the build lacks with 404.
@@ -161,6 +167,30 @@ with a bar for what is spent, so a limit that would stop the sessions is seen
 before it does. What it sets and what stays in the file of the deployment is in
 [`infra/`](../../infra/README.md).
 
+## Control
+
+One page to follow many sessions of several projects: the chat of one of them,
+and a card for each. Its person puts sessions on it and takes them
+off, which neither stops nor deletes anything. The list, the session shown and
+whether the cards are pulled down stay in this browser (`localStorage`,
+`wolf.control*`). One archived is back in its place once it is at work again.
+
+It is dark while all goes well. Colour is for who needs the person, and a card
+has words only when it has something for them: a question, a failure or an
+answer not read yet. Nothing changes place by itself. `Auto`, off at first,
+brings up whoever needs the person, but never over a message half written nor
+over a session that waits for an answer. The digits 1 to 9 bring up a card.
+
+| Shape | When | What is seen |
+| --- | --- | --- |
+| `wide` | 960 px or more | The chat on one half, the cards on the other |
+| `flat` | A phone on its side | The chat, and the cards as a list beside it |
+| `tall` | A phone standing | A row of cards over the chat, that a finger pulls down to half the screen |
+| `short` | A phone with its keyboard up | The row alone |
+
+On a phone it takes the whole screen when it is opened from the menu, and gives
+it back with its button or the way back of the phone.
+
 ## A picture to share
 
 "Share", in the analytics, makes a picture of the range on screen, with the address
@@ -202,6 +232,11 @@ The boards, the view of the browser and the terminal are files of their own,
 fetched the first time each is shown (`Late`, `lib/terminal.ts`): what every
 visit loads is the chat and the list of sessions.
 
+What turns or beats for as long as it is looked at does it in steps
+(`src/index.css`): smoothly, six spinners took the browser from a tenth to a
+quarter of a core. The control page asks for the machine every five seconds,
+where the health of it asks every second.
+
 ## Where it breaks
 
 - A file attached is sent to the session the moment it is picked, pasted or
@@ -220,6 +255,10 @@ visit loads is the chat and the list of sessions.
 - What a device is told is kept in this browser (`localStorage`,
   `wolf.notices`): clearing it signs the device up again as a new one, and the
   old one is forgotten when its service says it is gone.
+- An iPhone keeps the bars of its browser over the control page: Safari gives the
+  whole screen to a video and to nothing else.
+- The sessions on the control page are those of this browser: another device has
+  a list of its own.
 - A project is binned, not erased: it moves to `.trash` under the projects
   root, and nothing in the web brings it back or empties that folder.
 - A project or a session archived leaves the list for the Archived section
