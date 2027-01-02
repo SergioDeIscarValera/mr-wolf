@@ -1,5 +1,5 @@
-const BOARDS = ['health', 'analytics', 'jobs', 'settings'] as const
-/** What takes the place of a chat: the machine now, what the agents did, the scheduled jobs, or how it is set. */
+const BOARDS = ['control', 'health', 'analytics', 'jobs', 'settings'] as const
+/** What takes the place of a chat: the sessions followed at once, the machine now, what the agents did, the scheduled jobs, or how it is set. */
 export type Board = (typeof BOARDS)[number]
 
 /** What an address of the web names: a board, a session of a project, a project alone, or none of them. */
