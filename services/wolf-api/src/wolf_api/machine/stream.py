@@ -1,10 +1,12 @@
-"""The machine for whoever watches it: one `MachineReading` a second, until they leave."""
+"""The machine for whoever watches it: a `MachineReading` as often as they ask, until they leave."""
 
 import asyncio
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, WebSocket
+from fastapi import APIRouter, Depends, Query, WebSocket
 
 from wolf_api.context import Context, Wolf, require_login
+from wolf_api.machine.watch import EVERY
 from wolf_api.stream import until_left
 from wolf_contracts.api import MachineReading
 
@@ -12,9 +14,11 @@ router = APIRouter(dependencies=[Depends(require_login)])
 
 
 @router.websocket("/machine")
-async def machine(socket: WebSocket, wolf: Wolf) -> None:
+async def machine(
+    socket: WebSocket, wolf: Wolf, every: Annotated[float, Query(ge=EVERY, le=60)] = EVERY
+) -> None:
     await socket.accept()
-    with wolf.machine.watch() as readings:
+    with wolf.machine.watch(every) as readings:
         await until_left(socket, _send(socket, wolf, readings))
 
 
