@@ -39,8 +39,9 @@ export function SessionLink({ session, selected, onSelect }: Props) {
   )
 }
 
-/** What a session is doing, before its name: waiting for the person, working, in a turn or beside it, unread, or nothing. */
-export function Mark({ session, unread }: { session: SessionInfo; unread: boolean }) {
+/** What a session is doing, before its name: waiting for the person, working, in a turn or beside it, unread, or nothing.
+ * `quiet` leaves the colour to those that need the person. */
+export function Mark({ session, unread, quiet }: { session: SessionInfo; unread: boolean; quiet?: boolean }) {
   const said = session.waiting
     ? t('side.session.waiting')
     : session.background
@@ -53,7 +54,7 @@ export function Mark({ session, unread }: { session: SessionInfo; unread: boolea
       {session.waiting ? (
         <Icon name="help" className="text-[1rem]! text-warning" />
       ) : session.state === 'busy' ? (
-        <Spinner className="size-3.5 text-primary" />
+        <Spinner className={cn('size-3.5', quiet ? 'text-muted-foreground' : 'text-primary')} />
       ) : session.background ? (
         // Still: it may last for hours, and one that turns keeps the browser at work all along.
         <Spinner className="size-3.5 animate-none text-muted-foreground" />
