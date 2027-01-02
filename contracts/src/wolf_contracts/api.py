@@ -109,6 +109,17 @@ class SessionInfo(Message):
     owner: str = ADMIN
 
 
+type SaidKind = Literal["prompt", "answer", "question", "failure"]
+
+
+class LastSaid(Message):
+    """The start of the last thing said in a session, by either side, with no Markdown."""
+
+    session: str
+    kind: SaidKind
+    text: str
+
+
 class JobChange(Message):
     """What a person changes of a job from the list: whether it is paused, and the model and
     the effort its runs get. A field left out stays as it is."""
@@ -1039,6 +1050,7 @@ def schema() -> dict[str, Any]:
         SessionRequest,
         SessionChange,
         SessionInfo,
+        LastSaid,
         Job,
         JobChange,
         Change,
