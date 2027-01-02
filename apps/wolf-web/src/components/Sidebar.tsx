@@ -141,6 +141,13 @@ export function Sidebar({ open, folded, projects, sessions, selected, onSelect, 
       <Find label={t('side.find')} value={filter} onChange={setFilter} className="mx-2 mb-2" />
 
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <BoardRow
+          current={board === 'control'}
+          icon="space_dashboard"
+          label={t('control.title')}
+          onReach={() => onReach('control')}
+          onClick={() => onBoard('control')}
+        />
         <BoardRow current={board === 'health'} icon="monitor_heart" label={t('health.title')} onReach={() => onReach('health')} onClick={() => onBoard('health')} />
         <BoardRow
           current={board === 'analytics'}

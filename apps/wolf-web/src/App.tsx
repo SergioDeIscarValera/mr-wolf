@@ -19,6 +19,7 @@ import { forgetAnalytics, readAnalytics } from '@/hooks/useAnalytics'
 import { forgetDraft } from '@/hooks/useDraft'
 import { useKept } from '@/hooks/useKept'
 import { reachMachine } from '@/hooks/useMachine'
+import { onPhone, useFocus } from '@/hooks/useFocus'
 import { useNotices } from '@/hooks/useNotices'
 import { Crew } from '@/hooks/usePeople'
 import { useTemporary } from '@/hooks/useTemporary'
@@ -38,6 +39,7 @@ const AnalyticsView = late(() => {
   void readAnalytics().catch(() => {})
   return import('@/components/analytics/AnalyticsView').then((module) => module.AnalyticsView)
 })
+const ControlView = late(() => import('@/components/control/ControlView').then((module) => module.ControlView))
 const HealthView = late(() => import('@/components/health/HealthView').then((module) => module.HealthView))
 const SettingsView = late(() => import('@/components/settings/SettingsView').then((module) => module.SettingsView))
 const BrowserView = late(() => import('@/components/BrowserView').then((module) => module.BrowserView))
@@ -46,6 +48,7 @@ const BrowserView = late(() => import('@/components/BrowserView').then((module) 
 function reach(board: Exclude<Board, 'jobs'>) {
   if (board === 'analytics') return AnalyticsView.warm()
   if (board === 'settings') return SettingsView.warm()
+  if (board === 'control') return ControlView.warm()
   HealthView.warm()
   reachMachine()
 }
@@ -77,8 +80,12 @@ export default function App({ onLogout, person }: Props) {
     () => (offerable ? { onTake: () => void start().then((done) => done || setNoticing(true)), onLeave: leave } : undefined),
     [offerable, start, leave],
   )
-  // The list of jobs, the analytics, the health of the machine or its settings take the place of the chat while asked for.
+  // A board takes the place of the chat while asked for.
   const [board, setBoard] = useState<Board>()
+  const [focused, focus] = useFocus()
+  useEffect(() => {
+    if (board !== 'control') focus(false)
+  }, [board, focus])
   // What stands beside the chat when wide and over it when narrow: the browser the selected
   // session works on, or its terminal.
   const [side, setSide] = useState<Side>()
@@ -222,6 +229,15 @@ export default function App({ onLogout, person }: Props) {
           onConfirm: next,
         })
       : next()
+  const turnTo = (shown: Board) =>
+    leaving(() => {
+      moved()
+      setBoard(shown)
+      if (shown === 'control' && onPhone()) focus(true)
+      setSide(undefined)
+      setMenu(false)
+      setCallFolded(true)
+    })
   const toggleTemporary = () =>
     leaving(() => {
       if (!temporary) return void open(null, select)
@@ -273,7 +289,7 @@ export default function App({ onLogout, person }: Props) {
   )
   const page = (
     <div className="flex h-(--screen) flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4 cramped:hidden">
+      <header className={cn('flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:px-4 cramped:hidden', focused && 'hidden')}>
         <button
           aria-label={t('app.menu')}
           aria-expanded={menu}
@@ -348,15 +364,7 @@ export default function App({ onLogout, person }: Props) {
           jobs={jobs.length}
           board={board}
           onReach={reach}
-          onBoard={(shown) =>
-            leaving(() => {
-              moved()
-              setBoard(shown)
-              setSide(undefined)
-              setMenu(false)
-              setCallFolded(true)
-            })
-          }
+          onBoard={turnTo}
           onSelect={(id) => leaving(() => select(id))}
           onOpen={(project) =>
             leaving(() => {
@@ -379,7 +387,19 @@ export default function App({ onLogout, person }: Props) {
           }}
           onLogout={onLogout && (() => leaving(() => void logout(onLogout)))}
         />
-        {board === 'health' ? (
+        {board === 'control' ? (
+          <ControlView
+            projects={projects}
+            sessions={sessions}
+            options={options}
+            conversations={conversations}
+            onSelect={select}
+            onChange={change}
+            onHealth={() => turnTo('health')}
+            focused={focused}
+            onFocus={focus}
+          />
+        ) : board === 'health' ? (
           <HealthView sessions={sessions} onSelect={select} />
         ) : board === 'analytics' ? (
           <AnalyticsView />
